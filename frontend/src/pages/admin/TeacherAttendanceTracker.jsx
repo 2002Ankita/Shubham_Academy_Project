@@ -56,6 +56,10 @@ export default function TeacherAttendanceTracker() {
 
   // Branch filter state
   const [selectedBranch, setSelectedBranch] = useState(isSuperAdmin ? 'ALL' : userBranch);
+  const effectiveBranch = isSuperAdmin ? selectedBranch : userBranch;
+
+  // Search state
+  const [search, setSearch] = useState('');
 
   // Staff Leave Requests & Approvals State
   const [leaveRequests, setLeaveRequests] = useState([]);
@@ -100,14 +104,14 @@ export default function TeacherAttendanceTracker() {
       if (leaveStatusFilter !== 'ALL' && String(l.status || '').toLowerCase() !== leaveStatusFilter.toLowerCase()) {
         return false;
       }
-      if (searchQuery) {
-        const q = searchQuery.toLowerCase();
+      if (search) {
+        const q = search.toLowerCase();
         const hay = `${l.teacher_name || ''} ${l.leave_type || ''} ${l.reason || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [leaveRequests, leaveStatusFilter, searchQuery]);
+  }, [leaveRequests, leaveStatusFilter, search]);
 
   const handleSubmitLeaveRequest = async (e) => {
     e.preventDefault();
@@ -170,8 +174,6 @@ export default function TeacherAttendanceTracker() {
     }
   }, [userBranch, isSuperAdmin]);
 
-  const effectiveBranch = isSuperAdmin ? selectedBranch : userBranch;
-
   // View Mode: 'daily' (Daily Punch Ledger) or 'monthly' (Monthly Working Hours & Salary Calculator)
   const [viewMode, setViewMode] = useState('daily');
 
@@ -180,7 +182,6 @@ export default function TeacherAttendanceTracker() {
     const today = new Date();
     return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
   });
-  const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
   const [records, setRecords] = useState([]);
   const [summary, setSummary] = useState(null);
