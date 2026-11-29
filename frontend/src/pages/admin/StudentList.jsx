@@ -248,6 +248,7 @@ export default function StudentList() {
       discountAmount: discAmount,
       discountReason: stu.discountReason || 'Academic Merit Scholarship',
       discountRecommendedBy: stu.discountRecommendedBy || 'Miss Shilpa (Counselor)',
+      concessionApprovalMode: (stu.discountStatus === 'APPROVED' || !stu.discountStatus || stu.discountStatus === 'NONE') ? 'ADMIN_APPROVED' : 'REQUEST_SUPERADMIN',
       paidFees: paidFees,
       totalFees: effectiveTotal,
       remainingFees: remaining
@@ -369,6 +370,8 @@ export default function StudentList() {
         batch: `${editFormData.academicBatch} ${editFormData.branch}${editFormData.session ? ` (${editFormData.session})` : ''}`,
         originalFees: origFees,
         discountAmount: discAmount,
+        discountStatus: discAmount > 0 ? (editFormData.concessionApprovalMode === 'ADMIN_APPROVED' ? 'APPROVED' : 'PENDING') : 'NONE',
+        discountApprovedBy: (discAmount > 0 && editFormData.concessionApprovalMode === 'ADMIN_APPROVED') ? (user?.name || user?.full_name || 'Admin') : '',
         discountReason: editFormData.discountReason || (discAmount > 0 ? 'Scholarship / Merit Concession' : ''),
         discountRecommendedBy: discAmount > 0 ? (editFormData.discountRecommendedBy || 'Miss Shilpa (Counselor)') : '',
         paidFees: paidFees,
@@ -380,25 +383,54 @@ export default function StudentList() {
       await studentService.update(editingStudent.id, payload);
 
       if (discAmount > 0) {
-        notificationService.addNotification({
-          id: `NTF-DISC-${editingStudent.id}-${Date.now()}`,
-          title: `🔔 Fee Concession Approval: ${editFormData.fullName}`,
-          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-          date: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
-          formattedDateTime: new Date().toLocaleString(),
-          type: 'discount_approval',
-          category: 'Discount & Fees',
-          priority: 'High',
-          author: editFormData.discountRecommendedBy?.trim() || 'Miss Shilpa (Counselor)',
-          details: `${editFormData.discountRecommendedBy?.trim() || 'Counselor'} recommended a concession of ₹${discAmount.toLocaleString()} for ${editFormData.fullName} (${editFormData.academicBatch}). Superadmin approval is required.`,
-          read: false,
-          forSuperAdminOnly: true,
-          branch: editFormData.branch,
-          studentId: editingStudent.id,
-          studentName: editFormData.fullName,
-          discountAmount: discAmount,
-          recommendedBy: editFormData.discountRecommendedBy?.trim() || 'Miss Shilpa'
-        });
+        const pct = origFees > 0 ? Math.round((discAmount / origFees) * 100) : 0;
+        const approverName = user?.name || user?.full_name || 'Admin';
+
+        if (editFormData.concessionApprovalMode === 'ADMIN_APPROVED') {
+          // Notify Super Admin of direct admin approval
+          notificationService.addNotification({
+            id: `NTF-DISC-ADMIN-${editingStudent.id}-${Date.now()}`,
+            title: `📢 Concession Approved by Admin: ${editFormData.fullName}`,
+            time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+            date: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
+            formattedDateTime: new Date().toLocaleString(),
+            type: 'discount_approval',
+            category: 'Discount & Fees',
+            priority: 'High',
+            author: approverName,
+            details: `Admin ${approverName} has approved a fee concession of ₹${discAmount.toLocaleString('en-IN')} (${pct}%) for student ${editFormData.fullName} (${editFormData.academicBatch}) on ${new Date().toLocaleString()}.`,
+            read: false,
+            forSuperAdminOnly: true,
+            branch: editFormData.branch,
+            studentId: editingStudent.id,
+            studentName: editFormData.fullName,
+            discountAmount: discAmount,
+            discountPercentage: pct,
+            approvedBy: approverName,
+            approvalDate: new Date().toISOString()
+          });
+        } else {
+          // Request Super Admin review
+          notificationService.addNotification({
+            id: `NTF-DISC-${editingStudent.id}-${Date.now()}`,
+            title: `🔔 Fee Concession Approval: ${editFormData.fullName}`,
+            time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+            date: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
+            formattedDateTime: new Date().toLocaleString(),
+            type: 'discount_approval',
+            category: 'Discount & Fees',
+            priority: 'High',
+            author: editFormData.discountRecommendedBy?.trim() || 'Miss Shilpa (Counselor)',
+            details: `${editFormData.discountRecommendedBy?.trim() || 'Counselor'} recommended a concession of ₹${discAmount.toLocaleString('en-IN')} (${pct}%) for ${editFormData.fullName} (${editFormData.academicBatch}). Superadmin approval is required.`,
+            read: false,
+            forSuperAdminOnly: true,
+            branch: editFormData.branch,
+            studentId: editingStudent.id,
+            studentName: editFormData.fullName,
+            discountAmount: discAmount,
+            recommendedBy: editFormData.discountRecommendedBy?.trim() || 'Miss Shilpa'
+          });
+        }
       }
 
       toast.success(`Onboarding & fee confirmation for ${editFormData.fullName} saved successfully!`);
@@ -1941,16 +1973,113 @@ export default function StudentList() {
                   </div>
                 </div>
 
+                {/* Concession Approval Authority Selection */}
+                {Number(editFormData.discountAmount) > 0 && (
+                  <div className="col-12 mt-2">
+                    <div className="p-3 rounded-3 border bg-white" style={{ borderColor: '#E2E8F0' }}>
+                      <label className="form-label small fw-bold text-sa-charcoal mb-2 d-flex align-items-center gap-1.5">
+                        <ShieldCheck size={16} className="text-sa-primary" />
+                        <span>Concession Approval Authority</span>
+                        <span className="badge bg-light text-muted border ms-1" style={{ fontSize: '10px' }}>Admin / Super Admin</span>
+                      </label>
+                      <div className="row g-2">
+                        {/* Option A: Approved by Admin Itself */}
+                        <div className="col-12 col-md-6">
+                          <div
+                            role="button"
+                            onClick={() => setEditFormData(prev => ({ ...prev, concessionApprovalMode: 'ADMIN_APPROVED' }))}
+                            className="p-2.5 rounded-2 border transition-all h-100 d-flex flex-column justify-content-between"
+                            style={{
+                              cursor: 'pointer',
+                              backgroundColor: editFormData.concessionApprovalMode === 'ADMIN_APPROVED' ? '#FFFFFF' : '#F1F5F9',
+                              borderColor: editFormData.concessionApprovalMode === 'ADMIN_APPROVED' ? '#16A34A' : '#CBD5E1',
+                              borderWidth: editFormData.concessionApprovalMode === 'ADMIN_APPROVED' ? '2px' : '1px',
+                              boxShadow: editFormData.concessionApprovalMode === 'ADMIN_APPROVED' ? '0 2px 8px rgba(22, 163, 74, 0.12)' : 'none'
+                            }}
+                          >
+                            <div className="d-flex align-items-center gap-2 mb-1">
+                              <input
+                                type="radio"
+                                className="form-check-input m-0"
+                                name="concessionApprovalMode"
+                                value="ADMIN_APPROVED"
+                                checked={editFormData.concessionApprovalMode === 'ADMIN_APPROVED'}
+                                onChange={() => setEditFormData(prev => ({ ...prev, concessionApprovalMode: 'ADMIN_APPROVED' }))}
+                                style={{ accentColor: '#16A34A', cursor: 'pointer', width: '16px', height: '16px' }}
+                              />
+                              <strong className="text-success small" style={{ fontSize: '13px' }}>
+                                Approved by Admin Itself
+                              </strong>
+                            </div>
+                            <span className="text-muted small ps-4" style={{ fontSize: '11px', lineHeight: 1.4 }}>
+                              Admin approves this concession directly. Super Admin receives an instant notification detailing <strong>who approved</strong> ({user?.name || 'Admin'}), <strong>how much</strong> (₹{Number(editFormData.discountAmount).toLocaleString('en-IN')}), and <strong>to whom</strong> ({editFormData.fullName || 'Student'}).
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Option B: Request for Super Admin Approval */}
+                        <div className="col-12 col-md-6">
+                          <div
+                            role="button"
+                            onClick={() => setEditFormData(prev => ({ ...prev, concessionApprovalMode: 'REQUEST_SUPERADMIN' }))}
+                            className="p-2.5 rounded-2 border transition-all h-100 d-flex flex-column justify-content-between"
+                            style={{
+                              cursor: 'pointer',
+                              backgroundColor: editFormData.concessionApprovalMode === 'REQUEST_SUPERADMIN' ? '#FFFFFF' : '#F1F5F9',
+                              borderColor: editFormData.concessionApprovalMode === 'REQUEST_SUPERADMIN' ? '#D97706' : '#CBD5E1',
+                              borderWidth: editFormData.concessionApprovalMode === 'REQUEST_SUPERADMIN' ? '2px' : '1px',
+                              boxShadow: editFormData.concessionApprovalMode === 'REQUEST_SUPERADMIN' ? '0 2px 8px rgba(217, 119, 6, 0.14)' : 'none'
+                            }}
+                          >
+                            <div className="d-flex align-items-center gap-2 mb-1">
+                              <input
+                                type="radio"
+                                className="form-check-input m-0"
+                                name="concessionApprovalMode"
+                                value="REQUEST_SUPERADMIN"
+                                checked={editFormData.concessionApprovalMode === 'REQUEST_SUPERADMIN'}
+                                onChange={() => setEditFormData(prev => ({ ...prev, concessionApprovalMode: 'REQUEST_SUPERADMIN' }))}
+                                style={{ accentColor: '#D97706', cursor: 'pointer', width: '16px', height: '16px' }}
+                              />
+                              <strong className="text-warning-emphasis small" style={{ fontSize: '13px' }}>
+                                Request Super Admin Approval
+                              </strong>
+                            </div>
+                            <span className="text-muted small ps-4" style={{ fontSize: '11px', lineHeight: 1.4 }}>
+                              Forward this concession request to the Super Admin approval queue. Concession remains pending until Super Admin review &amp; sign-off.
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
                 {/* Concession Notice when discount > 0 */}
                 {Number(editFormData.discountAmount) > 0 && (
                   <div className="col-12">
                     <div
                       className="p-2.5 rounded-2 d-flex align-items-center gap-2 small"
-                      style={{ backgroundColor: '#FEF3C7', border: '1px solid #FDE68A', color: '#92400E' }}
+                      style={{
+                        backgroundColor: editFormData.concessionApprovalMode === 'ADMIN_APPROVED' ? '#F0FDF4' : '#FEF3C7',
+                        border: `1px solid ${editFormData.concessionApprovalMode === 'ADMIN_APPROVED' ? '#BBF7D0' : '#FDE68A'}`,
+                        color: editFormData.concessionApprovalMode === 'ADMIN_APPROVED' ? '#166534' : '#92400E'
+                      }}
                     >
-                      <ShieldCheck size={16} className="text-warning-emphasis flex-shrink-0" />
+                      <ShieldCheck
+                        size={16}
+                        className={`${editFormData.concessionApprovalMode === 'ADMIN_APPROVED' ? 'text-success' : 'text-warning-emphasis'} flex-shrink-0`}
+                      />
                       <span style={{ fontSize: '11.5px', lineHeight: 1.4 }}>
-                        <strong>Concession Policy:</strong> Concession request of ₹{Number(editFormData.discountAmount).toLocaleString('en-IN')} reduces standard course fee from ₹{Number(editFormData.originalFees).toLocaleString('en-IN')} to ₹{Math.max(0, Number(editFormData.originalFees) - Number(editFormData.discountAmount)).toLocaleString('en-IN')}. Super Admin approval is logged automatically.
+                        {editFormData.concessionApprovalMode === 'ADMIN_APPROVED' ? (
+                          <>
+                            <strong>Concession Policy (Approved by Admin):</strong> Concession of <strong>₹{Number(editFormData.discountAmount).toLocaleString('en-IN')}</strong> will be approved by <strong>{user?.name || user?.full_name || 'Admin'}</strong> directly, reducing standard course fee from ₹{Number(editFormData.originalFees).toLocaleString('en-IN')} to ₹{Math.max(0, Number(editFormData.originalFees) - Number(editFormData.discountAmount)).toLocaleString('en-IN')}. Super Admin will receive an automated notification with full approval details.
+                          </>
+                        ) : (
+                          <>
+                            <strong>Concession Policy (Super Admin Requested):</strong> Concession request of <strong>₹{Number(editFormData.discountAmount).toLocaleString('en-IN')}</strong> reduces standard course fee from ₹{Number(editFormData.originalFees).toLocaleString('en-IN')} to ₹{Math.max(0, Number(editFormData.originalFees) - Number(editFormData.discountAmount)).toLocaleString('en-IN')} upon Super Admin review &amp; sign-off.
+                          </>
+                        )}
                       </span>
                     </div>
                   </div>

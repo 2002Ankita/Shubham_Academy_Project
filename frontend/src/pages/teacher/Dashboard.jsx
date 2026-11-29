@@ -117,15 +117,41 @@ export default function TeacherDashboard() {
 
   // Homework & Class Announcement states
   const [batchesList, setBatchesList] = useState([]);
+  const defaultTeacherBranch = (userBranch && String(userBranch).toLowerCase().includes('tarabai')) ? 'Tarabai Park' : 'Mangalvar Peth';
   const [showHomeworkModal, setShowHomeworkModal] = useState(false);
   const [homeworkLoading, setHomeworkLoading] = useState(false);
   const [homeworkForm, setHomeworkForm] = useState({
     title: '',
     subject: 'Physics',
-    targetClass: '',
+    branch: defaultTeacherBranch,
+    standard: '11th',
+    stream: 'PCM',
+    targetClass: `11th PCM (${defaultTeacherBranch})`,
     dueDate: new Date(Date.now() + 86400000).toISOString().split('T')[0],
     content: ''
   });
+
+  const handleHomeworkBatchChange = (newBranch, newStd, newStream) => {
+    let resolved = '';
+    if (newBranch === 'Both') {
+      if (newStd === 'All' && newStream === 'All') resolved = 'All Assigned Batches';
+      else if (newStd === 'All') resolved = `${newStream} (Both Campuses)`;
+      else if (newStream === 'All') resolved = `${newStd} All Streams (Both Campuses)`;
+      else resolved = `${newStd} ${newStream} (Both Campuses)`;
+    } else {
+      if (newStd === 'All' && newStream === 'All') resolved = `All Batches (${newBranch})`;
+      else if (newStd === 'All') resolved = `${newStream} (${newBranch})`;
+      else if (newStream === 'All') resolved = `${newStd} All Streams (${newBranch})`;
+      else resolved = `${newStd} ${newStream} (${newBranch})`;
+    }
+    setHomeworkForm(prev => ({
+      ...prev,
+      branch: newBranch,
+      standard: newStd,
+      stream: newStream,
+      targetClass: resolved
+    }));
+  };
 
   const [showAnnounceClassModal, setShowAnnounceClassModal] = useState(false);
   const [announceLoading, setAnnounceLoading] = useState(false);
@@ -1771,18 +1797,140 @@ export default function TeacherDashboard() {
                   />
                 </div>
               </div>
+              {/* Target Branch / Campus Selection */}
               <div>
-                <label className="form-label small fw-semibold mb-1">Target Class / Batch</label>
-                <select
-                  className="form-select form-select-sm"
-                  value={homeworkForm.targetClass}
-                  onChange={(e) => setHomeworkForm({ ...homeworkForm, targetClass: e.target.value })}
-                >
-                  <option value="">All Assigned Batches</option>
-                  {batchesList.map((b) => (
-                    <option key={b.id} value={b.name}>{b.name}</option>
-                  ))}
-                </select>
+                <label className="form-label small fw-semibold mb-1 d-flex align-items-center justify-content-between">
+                  <span>Target Campus / Branch *</span>
+                  <span className="badge bg-light text-sa-charcoal border" style={{ fontSize: '10.5px' }}>
+                    {homeworkForm.branch === 'Both' ? '🌐 Both Branches' : (homeworkForm.branch === 'Mangalvar Peth' ? '🏛️ Mangalvar Peth' : '🌲 Tarabai Park')}
+                  </span>
+                </label>
+                <div className="d-flex align-items-center gap-1.5 p-1 bg-light border rounded-3">
+                  <button
+                    type="button"
+                    onClick={() => handleHomeworkBatchChange('Mangalvar Peth', homeworkForm.standard, homeworkForm.stream)}
+                    className={`btn btn-sm flex-grow-1 py-1 px-2 rounded-2 fw-semibold transition-all ${
+                      homeworkForm.branch === 'Mangalvar Peth'
+                        ? 'btn-danger text-white shadow-xs'
+                        : 'btn-light text-sa-charcoal bg-white border'
+                    }`}
+                    style={{
+                      fontSize: '11.5px',
+                      backgroundColor: homeworkForm.branch === 'Mangalvar Peth' ? '#8B1216' : undefined,
+                      borderColor: homeworkForm.branch === 'Mangalvar Peth' ? '#8B1216' : undefined
+                    }}
+                  >
+                    🏛️ Mangalvar Peth
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleHomeworkBatchChange('Tarabai Park', homeworkForm.standard, homeworkForm.stream)}
+                    className={`btn btn-sm flex-grow-1 py-1 px-2 rounded-2 fw-semibold transition-all ${
+                      homeworkForm.branch === 'Tarabai Park'
+                        ? 'btn-danger text-white shadow-xs'
+                        : 'btn-light text-sa-charcoal bg-white border'
+                    }`}
+                    style={{
+                      fontSize: '11.5px',
+                      backgroundColor: homeworkForm.branch === 'Tarabai Park' ? '#8B1216' : undefined,
+                      borderColor: homeworkForm.branch === 'Tarabai Park' ? '#8B1216' : undefined
+                    }}
+                  >
+                    🌲 Tarabai Park
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleHomeworkBatchChange('Both', homeworkForm.standard, homeworkForm.stream)}
+                    className={`btn btn-sm py-1 px-2 rounded-2 fw-semibold transition-all ${
+                      homeworkForm.branch === 'Both'
+                        ? 'btn-danger text-white shadow-xs'
+                        : 'btn-light text-secondary bg-white border'
+                    }`}
+                    style={{
+                      fontSize: '11px',
+                      backgroundColor: homeworkForm.branch === 'Both' ? '#8B1216' : undefined,
+                      borderColor: homeworkForm.branch === 'Both' ? '#8B1216' : undefined
+                    }}
+                    title="Assign to both campuses"
+                  >
+                    🌐 Both
+                  </button>
+                </div>
+              </div>
+
+              {/* Standard (11th or 12th) & Stream (PCM, PCB, PCMB) */}
+              <div className="p-2.5 rounded-3 border bg-light d-flex flex-column gap-2" style={{ borderColor: '#CBD5E1' }}>
+                <div>
+                  <div className="d-flex align-items-center justify-content-between mb-1">
+                    <span className="small fw-semibold text-sa-charcoal" style={{ fontSize: '11px' }}>
+                      Standard:
+                    </span>
+                    <span className="badge rounded-pill bg-white text-dark border px-2 py-0.5" style={{ fontSize: '10px' }}>
+                      {homeworkForm.standard === 'All' ? '11th & 12th' : `${homeworkForm.standard} Standard`}
+                    </span>
+                  </div>
+                  <div className="d-flex align-items-center gap-1.5">
+                    {['11th', '12th', 'All'].map((std) => (
+                      <button
+                        key={std}
+                        type="button"
+                        onClick={() => handleHomeworkBatchChange(homeworkForm.branch, std, homeworkForm.stream)}
+                        className={`btn btn-sm flex-grow-1 py-1 px-2 rounded-2 fw-bold transition-all ${
+                          homeworkForm.standard === std
+                            ? 'text-white shadow-xs'
+                            : 'bg-white text-sa-charcoal border'
+                        }`}
+                        style={{
+                          fontSize: '11.5px',
+                          backgroundColor: homeworkForm.standard === std ? '#8B1216' : '#FFFFFF',
+                          borderColor: homeworkForm.standard === std ? '#8B1216' : '#CBD5E1'
+                        }}
+                      >
+                        {std === 'All' ? 'All Standards' : `${std === '11th' ? '📘 11th' : '📙 12th'}`}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="d-flex align-items-center justify-content-between mb-1">
+                    <span className="small fw-semibold text-sa-charcoal" style={{ fontSize: '11px' }}>
+                      Batch / Stream:
+                    </span>
+                    <span className="badge rounded-pill bg-white text-dark border px-2 py-0.5" style={{ fontSize: '10px' }}>
+                      {homeworkForm.stream}
+                    </span>
+                  </div>
+                  <div className="d-flex align-items-center gap-1.5 flex-wrap">
+                    {['PCM', 'PCB', 'PCMB', 'All'].map((strm) => (
+                      <button
+                        key={strm}
+                        type="button"
+                        onClick={() => handleHomeworkBatchChange(homeworkForm.branch, homeworkForm.standard, strm)}
+                        className={`btn btn-sm flex-grow-1 py-1 px-2 rounded-2 fw-bold transition-all ${
+                          homeworkForm.stream === strm
+                            ? 'text-white shadow-xs'
+                            : 'bg-white text-sa-charcoal border'
+                        }`}
+                        style={{
+                          fontSize: '11.5px',
+                          backgroundColor: homeworkForm.stream === strm ? '#166534' : '#FFFFFF',
+                          borderColor: homeworkForm.stream === strm ? '#166534' : '#CBD5E1'
+                        }}
+                      >
+                        {strm === 'All' ? 'All Streams' : strm}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Target Assignment Confirmation Pill */}
+                <div className="mt-1 pt-1.5 border-top d-flex align-items-center justify-content-between flex-wrap gap-1">
+                  <span className="text-muted" style={{ fontSize: '10.5px' }}>Selected Target Batch:</span>
+                  <span className="badge bg-white text-danger border px-2 py-0.5 fw-bold shadow-2xs" style={{ fontSize: '11px', borderColor: '#FECACA' }}>
+                    🎯 {homeworkForm.targetClass}
+                  </span>
+                </div>
               </div>
               <div>
                 <label className="form-label small fw-semibold mb-1">Homework Instructions *</label>

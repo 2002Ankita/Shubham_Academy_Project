@@ -94,9 +94,27 @@ export const notesService = {
         if (n.studentName && n.studentName.toLowerCase() === studentName) return true;
       }
       if (n.recipientType === 'Class') {
-        if (n.targetClass === 'All Classes') return true;
-        if (n.targetClass && n.targetClass.includes(studentStandard)) return true;
-        if (studentStandard && studentStandard.includes(n.targetClass)) return true;
+        const tc = (n.targetClass || '').toLowerCase();
+        if (!tc || tc === 'all classes' || tc === 'all assigned batches' || tc === 'all students' || tc.includes('all batches')) return true;
+
+        const sStd = String(studentStandard || '').toLowerCase();
+        const sBatch = String(student?.batch || student?.academic_batch || student?.academicBatch || '').toLowerCase();
+        const sBranch = String(student?.branch || '').toLowerCase();
+
+        // Branch / Campus check
+        if (tc.includes('mangal') && !sBranch.includes('mangal') && !sBatch.includes('mangal')) return false;
+        if (tc.includes('tarabai') && !sBranch.includes('tarabai') && !sBatch.includes('tarabai')) return false;
+
+        // Standard check
+        if (tc.includes('11th') && (sStd.includes('12') || sBatch.includes('12'))) return false;
+        if (tc.includes('12th') && (sStd.includes('11') || sBatch.includes('11'))) return false;
+
+        // Stream check
+        if (tc.includes('pcmb') && !sBatch.includes('pcmb')) return false;
+        if (tc.includes('pcm') && !tc.includes('pcmb') && !sBatch.includes('pcm')) return false;
+        if (tc.includes('pcb') && !tc.includes('pcmb') && !sBatch.includes('pcb')) return false;
+
+        return true;
       }
       return false;
     });
