@@ -40,7 +40,14 @@ export default function EnterMarks() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const userBranch = getUserBranch(user);
-  const isSuperAdmin = (user?.role || '').toLowerCase().includes('super');
+  const isAdminOrSuperAdmin = (user?.role || '').toLowerCase().includes('admin');
+  const handleBackToDashboard = () => {
+    if (isAdminOrSuperAdmin || window.location.pathname.startsWith('/admin')) {
+      navigate('/admin/dashboard');
+    } else {
+      navigate('/teacher/dashboard');
+    }
+  };
 
   const [marks, setMarks] = useState([]);
   const [students, setStudents] = useState([]);
@@ -438,7 +445,7 @@ export default function EnterMarks() {
         <div className="d-flex align-items-start gap-2.5 gap-sm-3">
           <button
             type="button"
-            onClick={() => navigate('/teacher/dashboard')}
+            onClick={handleBackToDashboard}
             className="btn btn-light d-inline-flex align-items-center justify-content-center border shadow-sm flex-shrink-0 mt-0.5"
             style={{
               width: '38px',
@@ -526,8 +533,9 @@ export default function EnterMarks() {
       {/* Student Marks Recording Sheet */}
       <div ref={formRef}>
         <MarksForm
-          students={scopedStudents}
-          exams={scopedExams}
+          students={students}
+          batches={batches}
+          exams={exams}
           onSubmit={handleMarksSubmit}
           loading={loading}
           editingMark={editingMark}

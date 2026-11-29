@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { Bookmark, Send, BookText, X, Search, Check } from 'lucide-react';
+import { Bookmark, Send, BookText, X, Search, Check, Filter, CheckCircle2 } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { formatStudentBatchDisplay } from '../../config/branchBatchConfig';
 
 export default function MarksForm({
   students = [],
   exams = [],
+  batches = [],
   onSubmit,
   loading = false,
   editingMark = null,
@@ -22,8 +23,12 @@ export default function MarksForm({
 
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Direct Student Search Bar states
+  // Direct Student Search Bar states & Filtering
   const [studentSearchQuery, setStudentSearchQuery] = useState('');
+  const [studentCampusFilter, setStudentCampusFilter] = useState('All'); // 'All' | 'Mangalvar Peth' | 'Tarabai Park'
+  const [studentStandardFilter, setStudentStandardFilter] = useState('All'); // 'All' | '11th' | '12th'
+  const [studentSessionFilter, setStudentSessionFilter] = useState('All'); // 'All' | 'Morning' | 'Afternoon'
+  const [studentStreamFilter, setStudentStreamFilter] = useState('All'); // 'All' | 'PCM' | 'PCB' | 'PCMB'
   const [isStudentDropdownOpen, setIsStudentDropdownOpen] = useState(false);
   const [isStudentFocused, setIsStudentFocused] = useState(false);
   const studentSearchRef = useRef(null);
@@ -47,16 +52,62 @@ export default function MarksForm({
   }, []);
 
   const filteredStudents = useMemo(() => {
-    if (!studentSearchQuery) return students;
-    const q = studentSearchQuery.toLowerCase().trim();
     return students.filter(s => {
-      const name = (s.name || '').toLowerCase();
-      const roll = String(s.rollNumber || s.student_id || '').toLowerCase();
-      const std = (s.standard || '').toLowerCase();
-      const batch = (s.batch || '').toLowerCase();
-      return name.includes(q) || roll.includes(q) || std.includes(q) || batch.includes(q);
+      const sBranch = String(s.branch || '').toLowerCase();
+      const sBatch = String(s.batch || s.academicBatch || s.academic_batch || '').toLowerCase();
+      const sStd = String(s.standard || '').toLowerCase();
+      const sSession = String(s.session || '').toLowerCase();
+      const sRoll = String(s.rollNumber || s.student_id || '').toLowerCase();
+
+      // 1. Campus Filter
+      if (studentCampusFilter !== 'All') {
+        const isMP = studentCampusFilter.toLowerCase().includes('mangal');
+        if (isMP && !sBranch.includes('mangal') && !sBatch.includes('mangal') && !sRoll.includes('mp')) {
+          return false;
+        }
+        if (!isMP && !sBranch.includes('tarabai') && !sBatch.includes('tarabai') && !sRoll.includes('tp')) {
+          return false;
+        }
+      }
+
+      // 2. Standard Filter (11th or 12th)
+      if (studentStandardFilter !== 'All') {
+        if (studentStandardFilter === '11th') {
+          if (!sStd.includes('11') && !sBatch.includes('11')) return false;
+        } else if (studentStandardFilter === '12th') {
+          if (!sStd.includes('12') && !sBatch.includes('12')) return false;
+        }
+      }
+
+      // 3. Mangalvar Peth Session Filter (Morning or Afternoon)
+      const currentBranchIsMP = studentCampusFilter.toLowerCase().includes('mangal') || sBranch.includes('mangal') || sBatch.includes('mangal');
+      if (currentBranchIsMP && studentSessionFilter !== 'All') {
+        const targetSession = studentSessionFilter.toLowerCase();
+        if (!sSession.includes(targetSession) && !sBatch.includes(targetSession)) {
+          return false;
+        }
+      }
+
+      // 4. Stream / Batch Filter (PCM, PCB, PCMB)
+      if (studentStreamFilter !== 'All') {
+        const strm = studentStreamFilter.toLowerCase();
+        if (strm === 'pcmb' && !sBatch.includes('pcmb')) return false;
+        if (strm === 'pcm' && (!sBatch.includes('pcm') || sBatch.includes('pcmb'))) return false;
+        if (strm === 'pcb' && (!sBatch.includes('pcb') || sBatch.includes('pcmb'))) return false;
+      }
+
+      // 5. Search query text
+      if (studentSearchQuery.trim()) {
+        const q = studentSearchQuery.toLowerCase().trim();
+        const name = (s.name || s.fullName || '').toLowerCase();
+        const roll = String(s.rollNumber || s.student_id || '').toLowerCase();
+        const combined = `${name} ${roll} ${sStd} ${sBatch} ${sSession}`;
+        if (!combined.includes(q)) return false;
+      }
+
+      return true;
     });
-  }, [students, studentSearchQuery]);
+  }, [students, studentCampusFilter, studentStandardFilter, studentSessionFilter, studentStreamFilter, studentSearchQuery]);
 
   const handleSelectStudent = (student) => {
     const sId = student.id || student._id || student.student_id;
@@ -276,6 +327,217 @@ export default function MarksForm({
         )}
       </div>
 
+      {/* Student Search & Quick Batch / Session Filter Panel */}
+      <div
+        className="p-3 mb-3 rounded-3"
+        style={{
+          backgroundColor: '#F8FAFC',
+          border: '1px solid #E2E8F0'
+        }}
+      >
+        <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2 pb-2 border-bottom" style={{ borderColor: '#E2E8F0' }}>
+          <div className="d-flex align-items-center gap-2">
+            <span
+              className="d-flex align-items-center justify-content-center rounded-circle"
+              style={{ width: '24px', height: '24px', backgroundColor: '#FEF2F2', color: '#8B1216' }}
+            >
+              <Filter size={13} strokeWidth={2.5} />
+            </span>
+            <span style={{ fontSize: '12.5px', fontWeight: 700, color: '#1E293B', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
+              Student Filters (11th / 12th & Batch Session)
+            </span>
+          </div>
+
+          <div className="d-flex align-items-center gap-2">
+            <span
+              className="badge"
+              style={{
+                backgroundColor: filteredStudents.length > 0 ? '#ECFDF5' : '#FEF2F2',
+                color: filteredStudents.length > 0 ? '#047857' : '#B91C1C',
+                border: `1px solid ${filteredStudents.length > 0 ? '#A7F3D0' : '#FECACA'}`,
+                fontSize: '11.5px',
+                fontWeight: 600,
+                padding: '4px 10px',
+                borderRadius: '6px'
+              }}
+            >
+              {filteredStudents.length} student{filteredStudents.length === 1 ? '' : 's'} match
+            </span>
+            {(studentCampusFilter !== 'All' || studentStandardFilter !== 'All' || studentSessionFilter !== 'All' || studentStreamFilter !== 'All' || studentSearchQuery) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setStudentCampusFilter('All');
+                  setStudentStandardFilter('All');
+                  setStudentSessionFilter('All');
+                  setStudentStreamFilter('All');
+                  setStudentSearchQuery('');
+                }}
+                className="btn btn-sm btn-link text-decoration-none p-0"
+                style={{ fontSize: '11.5px', color: '#8B1216', fontWeight: 600 }}
+              >
+                Reset Filters
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Filter Buttons Controls */}
+        <div className="d-flex flex-wrap align-items-center gap-3 pt-1">
+          {/* 1. Campus / Branch Filter */}
+          <div className="d-flex align-items-center gap-1.5 flex-wrap">
+            <span style={{ fontSize: '12px', fontWeight: 600, color: '#475569' }}>Campus:</span>
+            <div className="d-flex align-items-center gap-1 bg-white p-1 rounded-2 border" style={{ borderColor: '#E2E8F0' }}>
+              {[
+                { id: 'All', label: 'All Campuses' },
+                { id: 'Mangalvar Peth', label: 'Mangalvar Peth' },
+                { id: 'Tarabai Park', label: 'Tarabai Park' }
+              ].map(c => {
+                const active = studentCampusFilter === c.id;
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => {
+                      setStudentCampusFilter(c.id);
+                      if (c.id === 'Tarabai Park') {
+                        setStudentSessionFilter('All');
+                      }
+                    }}
+                    style={{
+                      border: 'none',
+                      outline: 'none',
+                      backgroundColor: active ? '#8B1216' : 'transparent',
+                      color: active ? '#FFFFFF' : '#475569',
+                      fontSize: '11.5px',
+                      fontWeight: active ? 700 : 500,
+                      padding: '4px 10px',
+                      borderRadius: '5px',
+                      cursor: 'pointer',
+                      transition: 'all 0.15s'
+                    }}
+                  >
+                    {c.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 2. Standard Filter (11th or 12th) */}
+          <div className="d-flex align-items-center gap-1.5 flex-wrap">
+            <span style={{ fontSize: '12px', fontWeight: 600, color: '#475569' }}>Standard:</span>
+            <div className="d-flex align-items-center gap-1 bg-white p-1 rounded-2 border" style={{ borderColor: '#E2E8F0' }}>
+              {[
+                { id: 'All', label: 'All Standards' },
+                { id: '11th', label: '11th Standard' },
+                { id: '12th', label: '12th Standard' }
+              ].map(std => {
+                const active = studentStandardFilter === std.id;
+                return (
+                  <button
+                    key={std.id}
+                    type="button"
+                    onClick={() => setStudentStandardFilter(std.id)}
+                    style={{
+                      border: 'none',
+                      outline: 'none',
+                      backgroundColor: active ? '#8B1216' : 'transparent',
+                      color: active ? '#FFFFFF' : '#475569',
+                      fontSize: '11.5px',
+                      fontWeight: active ? 700 : 500,
+                      padding: '4px 10px',
+                      borderRadius: '5px',
+                      cursor: 'pointer',
+                      transition: 'all 0.15s'
+                    }}
+                  >
+                    {std.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 3. Session Filter (Morning / Afternoon) - for Mangalvar Peth */}
+          {(studentCampusFilter === 'Mangalvar Peth' || studentCampusFilter === 'All') && (
+            <div className="d-flex align-items-center gap-1.5 flex-wrap">
+              <span style={{ fontSize: '12px', fontWeight: 600, color: '#475569' }}>
+                Mangalvar Peth Session:
+              </span>
+              <div className="d-flex align-items-center gap-1 bg-white p-1 rounded-2 border" style={{ borderColor: '#E2E8F0' }}>
+                {[
+                  { id: 'All', label: 'All Sessions' },
+                  { id: 'Morning', label: '☀️ Morning' },
+                  { id: 'Afternoon', label: '🌤️ Afternoon' }
+                ].map(sess => {
+                  const active = studentSessionFilter === sess.id;
+                  return (
+                    <button
+                      key={sess.id}
+                      type="button"
+                      onClick={() => setStudentSessionFilter(sess.id)}
+                      style={{
+                        border: 'none',
+                        outline: 'none',
+                        backgroundColor: active ? '#8B1216' : 'transparent',
+                        color: active ? '#FFFFFF' : '#475569',
+                        fontSize: '11.5px',
+                        fontWeight: active ? 700 : 500,
+                        padding: '4px 10px',
+                        borderRadius: '5px',
+                        cursor: 'pointer',
+                        transition: 'all 0.15s'
+                      }}
+                    >
+                      {sess.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* 4. Stream / Batch Filter (PCM, PCB, PCMB) */}
+          <div className="d-flex align-items-center gap-1.5 flex-wrap">
+            <span style={{ fontSize: '12px', fontWeight: 600, color: '#475569' }}>
+              {studentCampusFilter === 'Tarabai Park' ? 'Tarabai Batch / Stream:' : 'Batch / Stream:'}
+            </span>
+            <div className="d-flex align-items-center gap-1 bg-white p-1 rounded-2 border" style={{ borderColor: '#E2E8F0' }}>
+              {[
+                { id: 'All', label: 'All' },
+                { id: 'PCM', label: 'PCM' },
+                { id: 'PCB', label: 'PCB' },
+                { id: 'PCMB', label: 'PCMB' }
+              ].map(strm => {
+                const active = studentStreamFilter === strm.id;
+                return (
+                  <button
+                    key={strm.id}
+                    type="button"
+                    onClick={() => setStudentStreamFilter(strm.id)}
+                    style={{
+                      border: 'none',
+                      outline: 'none',
+                      backgroundColor: active ? '#8B1216' : 'transparent',
+                      color: active ? '#FFFFFF' : '#475569',
+                      fontSize: '11.5px',
+                      fontWeight: active ? 700 : 500,
+                      padding: '4px 10px',
+                      borderRadius: '5px',
+                      cursor: 'pointer',
+                      transition: 'all 0.15s'
+                    }}
+                  >
+                    {strm.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </div>
+
       <div className="row g-3">
         {/* Row 1: Select Student with Direct Search Bar + Button, Examination, Subject */}
         <div className="col-12 col-md-4 position-relative" ref={studentSearchRef}>
@@ -465,9 +727,35 @@ export default function MarksForm({
                           {s.name ? s.name.charAt(0).toUpperCase() : 'S'}
                         </div>
                         <div className="d-flex flex-column text-truncate">
-                          <span style={{ fontSize: '13px', fontWeight: isSelected ? 700 : 600, color: isSelected ? '#8B1216' : '#1E293B' }}>
-                            {s.name || s.student_id}
-                          </span>
+                          <div className="d-flex align-items-center gap-1.5 flex-wrap">
+                            <span style={{ fontSize: '13px', fontWeight: isSelected ? 700 : 600, color: isSelected ? '#8B1216' : '#1E293B' }}>
+                              {s.name || s.student_id}
+                            </span>
+                            {s.standard && (
+                              <span style={{ fontSize: '10.5px', backgroundColor: '#F1F5F9', color: '#475569', padding: '1px 5px', borderRadius: '4px', fontWeight: 600 }}>
+                                {s.standard}
+                              </span>
+                            )}
+                            {s.branch && (
+                              <span
+                                style={{
+                                  fontSize: '10px',
+                                  backgroundColor: s.branch.toLowerCase().includes('tarabai') ? '#EFF6FF' : '#FEF2F2',
+                                  color: s.branch.toLowerCase().includes('tarabai') ? '#1D4ED8' : '#8B1216',
+                                  padding: '1px 5px',
+                                  borderRadius: '4px',
+                                  fontWeight: 600
+                                }}
+                              >
+                                {s.branch}
+                              </span>
+                            )}
+                            {s.session && (
+                              <span style={{ fontSize: '10px', backgroundColor: '#FEF3C7', color: '#B45309', padding: '1px 5px', borderRadius: '4px', fontWeight: 600 }}>
+                                {s.session}
+                              </span>
+                            )}
+                          </div>
                           <span style={{ fontSize: '11px', color: '#64748B' }}>
                             Roll: {s.rollNumber || s.student_id || 'N/A'} • {formatStudentBatchDisplay(s)}
                           </span>

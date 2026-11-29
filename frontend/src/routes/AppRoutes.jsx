@@ -189,7 +189,8 @@ export default function AppRoutes() {
         <Route path="/admin/fees/reminder-history" element={<FeeReminderHistory />} />
         <Route path="/admin/fees/reminders/history" element={<FeeReminderHistory />} />
         <Route path="/admin/exams" element={<CreateExam />} />
-        <Route path="/admin/marks/entry" element={<MarksEntry />} />
+        <Route path="/admin/marks" element={<TeacherEnterMarks />} />
+        <Route path="/admin/marks/entry" element={<TeacherEnterMarks />} />
         <Route path="/admin/results" element={<Results />} />
         <Route path="/admin/notes" element={<TeacherNotes />} />
         <Route path="/admin/books/stock" element={<BooksStock />} />
