@@ -248,7 +248,7 @@ export const notificationService = {
     }
   },
 
-  // Requirement 32: Notify Super Admin when an Admin approves a discount within permitted limit
+  // Requirement 32: Notify Super Admin when an Admin approves a discount (who approved, how much, and whom)
   notifyAdminDiscountApprovedToSuperAdmin: ({
     studentId,
     studentName = 'Student',
@@ -258,7 +258,11 @@ export const notificationService = {
     adminName = 'Campus Admin',
     branch = 'Kolhapur',
     approvalDate = null,
-    approvalTime = null
+    approvalTime = null,
+    batch = '',
+    originalFees = 0,
+    finalFees = 0,
+    reason = ''
   } = {}) => {
     try {
       const current = getCustomNotifications();
@@ -268,9 +272,18 @@ export const notificationService = {
       const formattedAmt = Number(discountAmount || 0).toLocaleString();
       const pctStr = discountPercentage ? ` (${discountPercentage})` : '';
 
+      const detailLines = [
+        `• Who Approved: ${adminName} (${branch} Administrator)`,
+        `• How Much: ₹${formattedAmt}${pctStr}`,
+        `• Whom: ${studentName} (Roll No: ${rollNumber}${batch ? `, Batch: ${batch}` : ''})`,
+        originalFees > 0 ? `• Fee Impact: ₹${Number(originalFees).toLocaleString()} (Gross) → ₹${Number(finalFees || (originalFees - discountAmount)).toLocaleString()} (Net Payable)` : null,
+        reason ? `• Reason: ${reason}` : null,
+        `• Approved At: ${dateStr} at ${timeStr}`
+      ].filter(Boolean).join('\n');
+
       const notif = {
-        id: `NTF-ADMIN-DISC-${studentId}-${Date.now()}`,
-        title: `✅ Admin Discount Approved: ${studentName} - ₹${formattedAmt}`,
+        id: `NTF-ADMIN-DISC-${studentId || Date.now()}-${Date.now()}`,
+        title: `✅ Concession Approved by Admin: ${adminName} → ${studentName} (₹${formattedAmt})`,
         time: timeStr,
         date: dateStr,
         formattedDateTime: `${dateStr}, ${timeStr}`,
@@ -278,15 +291,21 @@ export const notificationService = {
         category: 'Discount & Fees',
         priority: 'Normal',
         author: adminName,
-        details: `Campus Admin ${adminName} approved a fee concession of ₹${formattedAmt}${pctStr} for ${studentName} (Roll: ${rollNumber}) at ${branch} on ${dateStr} at ${timeStr} within the permitted limit. Student ledger updated.`,
+        details: detailLines,
+        summary: `Admin ${adminName} approved concession of ₹${formattedAmt}${pctStr} for student ${studentName}.`,
         read: false,
         forSuperAdminOnly: true,
         branch,
         studentId,
         studentName,
+        rollNumber,
+        batch,
         discountAmount: Number(discountAmount || 0),
         discountPercentage,
         adminName,
+        originalFees,
+        finalFees,
+        reason,
         approvalDateTime: `${dateStr}, ${timeStr}`
       };
 

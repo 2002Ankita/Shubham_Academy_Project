@@ -737,6 +737,68 @@ export default function Header({ onToggleSidebar, globalDateFilter, setGlobalDat
                       );
                     }
 
+                    // For Admin-approved discounts (Notifying Super Admin who approved, how much, and whom)
+                    if (item.type === 'admin_discount_approved') {
+                      return (
+                        <div
+                          key={item.id}
+                          className="w-100 p-2.5 rounded-3 border d-flex flex-column gap-1.5"
+                          style={{
+                            width: '100%',
+                            boxSizing: 'border-box',
+                            cursor: 'pointer',
+                            backgroundColor: '#F0FDF4',
+                            borderColor: '#BBF7D0',
+                            borderLeft: '4px solid #16A34A',
+                            transition: 'all 0.18s cubic-bezier(0.16, 1, 0.3, 1)'
+                          }}
+                          onClick={() => handleNotificationClick(item)}
+                        >
+                          <div className="d-flex align-items-center justify-content-between gap-2">
+                            <div className="d-flex align-items-center gap-1.5 flex-grow-1 min-w-0">
+                              <span
+                                className="badge rounded-pill fw-bold"
+                                style={{
+                                  backgroundColor: '#DCFCE7',
+                                  color: '#15803D',
+                                  fontSize: '0.68rem',
+                                  padding: '0.25em 0.55em'
+                                }}
+                              >
+                                ✓ Admin Concession Approved
+                              </span>
+                              <span className="fw-bold text-dark text-truncate" style={{ fontSize: '0.82rem' }}>
+                                {item.studentName}
+                              </span>
+                            </div>
+                            <span
+                              className="badge rounded-pill fw-medium d-inline-flex align-items-center"
+                              style={{
+                                backgroundColor: '#FFFFFF',
+                                color: '#64748B',
+                                border: '1px solid #E2E8F0',
+                                fontSize: '0.68rem',
+                                padding: '0.25em 0.5em',
+                                whiteSpace: 'nowrap'
+                              }}
+                            >
+                              <Clock size={10} className="me-1 align-text-top flex-shrink-0" />
+                              <span>{item.time}</span>
+                            </span>
+                          </div>
+
+                          <div className="small text-secondary" style={{ fontSize: '0.76rem', lineHeight: 1.35 }}>
+                            <strong>{item.adminName || item.author}</strong> approved a concession of <strong className="text-success">₹{Number(item.discountAmount || 0).toLocaleString()}</strong> for <strong>{item.studentName}</strong> (Roll: {item.rollNumber || 'N/A'}) at <em>{item.branch || 'Campus'}</em>.
+                          </div>
+
+                          <div className="d-flex align-items-center justify-content-between pt-1 border-top border-success-subtle text-muted" style={{ fontSize: '0.70rem' }}>
+                            <span>Approved by: <strong>{item.adminName || item.author}</strong></span>
+                            <span>{item.approvalDateTime || item.formattedDateTime}</span>
+                          </div>
+                        </div>
+                      );
+                    }
+
                     // For lecture cancellation alerts
                     if (item.type === 'lecture_cancelled') {
                       return (

@@ -137,6 +137,7 @@ export default function StudentRegistration() {
     originalFees: 55000,
     concessionType: 'fixed', // 'fixed', 'percentage', 'custom'
     concessionValue: 0,
+    concessionApprovalMode: 'ADMIN_APPROVED', // 'ADMIN_APPROVED' or 'REQUEST_SUPERADMIN'
     discountAmount: 0,
     discountReason: '',
     discountRecommendedBy: 'Miss Shilpa (Counselor)',
@@ -639,6 +640,12 @@ export default function StudentRegistration() {
         discount_recommended_by: discAmount > 0 ? (formData.discountRecommendedBy || 'Miss Shilpa (Counselor)') : '',
         discountOfferedBy: discAmount > 0 ? (formData.discountRecommendedBy || 'Miss Shilpa (Counselor)') : '',
         discount_offered_by: discAmount > 0 ? (formData.discountRecommendedBy || 'Miss Shilpa (Counselor)') : '',
+        discount_approval_mode: isSuperAdmin ? 'SUPERADMIN_APPROVED' : (formData.concessionApprovalMode || 'ADMIN_APPROVED'),
+        discountApprovalMode: isSuperAdmin ? 'SUPERADMIN_APPROVED' : (formData.concessionApprovalMode || 'ADMIN_APPROVED'),
+        discount_status: isSuperAdmin ? 'APPROVED' : (formData.concessionApprovalMode === 'ADMIN_APPROVED' ? 'APPROVED' : 'PENDING'),
+        discount_approved_by: isSuperAdmin ? (user?.full_name || user?.name || 'Super Admin') : (formData.concessionApprovalMode === 'ADMIN_APPROVED' ? (user?.name || user?.full_name || 'Campus Admin') : null),
+        discountApprovedBy: isSuperAdmin ? (user?.full_name || user?.name || 'Super Admin') : (formData.concessionApprovalMode === 'ADMIN_APPROVED' ? (user?.name || user?.full_name || 'Campus Admin') : null),
+        discount_approved_at: (isSuperAdmin || formData.concessionApprovalMode === 'ADMIN_APPROVED') ? new Date().toISOString() : null,
         paidFees: paidFees,
         paid_fees: paidFees,
         remainingFees: remainingFees,
@@ -659,30 +666,56 @@ export default function StudentRegistration() {
 
       const result = await studentService.create(payload);
 
-      // If discount was recommended, submit real-time notification to Superadmin dashboard
+      // Concession Notification Engine (Notifies Super Admin who approved, how much, and whom)
       if (discAmount > 0) {
         try {
-          notificationService.addNotification({
-            id: `NTF-DISC-${result?.id || Date.now()}`,
-            title: `🔔 Fee Concession Approval: ${formData.fullName}`,
-            time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-            date: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
-            formattedDateTime: new Date().toLocaleString(),
-            type: 'discount_approval',
-            category: 'Discount & Fees',
-            priority: 'High',
-            author: formData.discountRecommendedBy?.trim() || 'Miss Shilpa (Counselor)',
-            details: `${formData.discountRecommendedBy?.trim() || 'Counselor'} recommended a concession of ₹${discAmount.toLocaleString()} for ${formData.fullName} (${formData.batch || formData.standard || 'Course'}). Superadmin approval is required before student ledger updates.`,
-            read: false,
-            forSuperAdminOnly: true,
-            branch: activeBranch,
-            studentId: result?.id,
-            studentName: formData.fullName,
-            discountAmount: discAmount,
-            recommendedBy: formData.discountRecommendedBy?.trim() || 'Miss Shilpa'
-          });
+          const now = new Date();
+          const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          const dateStr = now.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+          const pct = origFees > 0 ? `${Math.round((discAmount / origFees) * 100)}%` : '';
+          const adminApproverName = user?.name || user?.full_name || 'Campus Admin';
+
+          if (formData.concessionApprovalMode === 'ADMIN_APPROVED' && !isSuperAdmin) {
+            // Admin approved directly -> Notify Superadmin who approved, how much, and whom
+            notificationService.notifyAdminDiscountApprovedToSuperAdmin({
+              studentId: result?.id || result?.student_id,
+              studentName: formData.fullName,
+              rollNumber: result?.student_id || formData.rollNumber || 'N/A',
+              discountAmount: discAmount,
+              discountPercentage: pct,
+              adminName: adminApproverName,
+              branch: formData.branch || activeBranch,
+              approvalDate: dateStr,
+              approvalTime: timeStr,
+              batch: formData.academicBatch || formData.batch,
+              originalFees: origFees,
+              finalFees: effectiveTotalFees,
+              reason: formData.discountReason || 'Concession'
+            });
+          } else if (formData.concessionApprovalMode === 'REQUEST_SUPERADMIN' && !isSuperAdmin) {
+            // Requested Super Admin approval -> Add to pending queue
+            notificationService.addNotification({
+              id: `NTF-DISC-${result?.id || Date.now()}`,
+              title: `🔔 Fee Concession Request: ${formData.fullName}`,
+              time: timeStr,
+              date: dateStr,
+              formattedDateTime: `${dateStr}, ${timeStr}`,
+              type: 'discount_approval',
+              category: 'Discount & Fees',
+              priority: 'High',
+              author: formData.discountRecommendedBy?.trim() || adminApproverName,
+              details: `Admin ${adminApproverName} requested Super Admin approval for a concession of ₹${discAmount.toLocaleString()} (${pct}) for ${formData.fullName} (Roll: ${result?.student_id || formData.rollNumber || 'N/A'}, ${formData.batch || formData.standard}). Awaiting Super Admin sign-off.`,
+              read: false,
+              forSuperAdminOnly: true,
+              branch: activeBranch,
+              studentId: result?.id,
+              studentName: formData.fullName,
+              discountAmount: discAmount,
+              recommendedBy: formData.discountRecommendedBy?.trim() || adminApproverName
+            });
+          }
         } catch (notifErr) {
-          console.warn('Could not add local concession notification:', notifErr);
+          console.warn('Could not add concession notification:', notifErr);
         }
       }
 
@@ -694,10 +727,13 @@ export default function StudentRegistration() {
         console.warn('Could not dispatch parent admission confirmation:', admNotifErr);
       }
 
+      const isDirectApproved = isSuperAdmin || formData.concessionApprovalMode === 'ADMIN_APPROVED';
       toast.success(
         discAmount > 0
-          ? `Student ${formData.fullName} registered! Admission confirmation & Terms sent to parents (Pending Parent Acceptance).`
-          : `Student ${formData.fullName} registered! Admission confirmation & Terms sent to parents (Pending Parent Acceptance).`
+          ? (isDirectApproved
+              ? `Student ${formData.fullName} registered! Concession of ₹${discAmount.toLocaleString()} approved by Admin and notified to Super Admin.`
+              : `Student ${formData.fullName} registered! Concession request of ₹${discAmount.toLocaleString()} submitted for Super Admin approval.`)
+          : `Student ${formData.fullName} registered successfully!`
       );
       if (dispatchInfo) {
         setConfirmationDispatch({ student: result || payload, ...dispatchInfo });
@@ -1561,15 +1597,128 @@ export default function StudentRegistration() {
                   </div>
                 )}
 
+                {/* Concession Approval Decision: Admin Approval vs Super Admin Request */}
+                {Number(formData.discountAmount) > 0 && (
+                  <div className="col-12 mt-2">
+                    <div className="p-3 rounded-2" style={{ backgroundColor: '#F8FAFC', border: '1px solid #CBD5E1' }}>
+                      <div className="d-flex align-items-center justify-content-between mb-2 flex-wrap gap-1">
+                        <label className="form-label small fw-bold text-sa-charcoal m-0 d-flex align-items-center gap-1.5">
+                          <ShieldCheck size={16} style={{ color: '#8B1216' }} />
+                          <span>Concession Approval Option:</span>
+                        </label>
+                        <span
+                          className="badge rounded-pill fw-semibold"
+                          style={{
+                            backgroundColor: formData.concessionApprovalMode === 'ADMIN_APPROVED' ? '#DCFCE7' : '#FEF3C7',
+                            color: formData.concessionApprovalMode === 'ADMIN_APPROVED' ? '#15803D' : '#B45309',
+                            border: `1px solid ${formData.concessionApprovalMode === 'ADMIN_APPROVED' ? '#86EFAC' : '#FDE68A'}`,
+                            fontSize: '11px',
+                            padding: '4px 10px'
+                          }}
+                        >
+                          {formData.concessionApprovalMode === 'ADMIN_APPROVED'
+                            ? '✓ Approved by Admin Itself (Notifies Super Admin)'
+                            : '⏳ Request for Super Admin Approval'}
+                        </span>
+                      </div>
+
+                      <div className="row g-2">
+                        {/* Option A: Approved by Admin Itself */}
+                        <div className="col-12 col-md-6">
+                          <div
+                            role="button"
+                            onClick={() => handleInputChange({ target: { name: 'concessionApprovalMode', value: 'ADMIN_APPROVED' } })}
+                            className="p-2.5 rounded-2 border transition-all h-100 d-flex flex-column justify-content-between"
+                            style={{
+                              cursor: 'pointer',
+                              backgroundColor: formData.concessionApprovalMode === 'ADMIN_APPROVED' ? '#FFFFFF' : '#F1F5F9',
+                              borderColor: formData.concessionApprovalMode === 'ADMIN_APPROVED' ? '#16A34A' : '#CBD5E1',
+                              borderWidth: formData.concessionApprovalMode === 'ADMIN_APPROVED' ? '2px' : '1px',
+                              boxShadow: formData.concessionApprovalMode === 'ADMIN_APPROVED' ? '0 2px 8px rgba(22, 163, 74, 0.14)' : 'none'
+                            }}
+                          >
+                            <div className="d-flex align-items-center gap-2 mb-1">
+                              <input
+                                type="radio"
+                                className="form-check-input m-0"
+                                name="concessionApprovalMode"
+                                value="ADMIN_APPROVED"
+                                checked={formData.concessionApprovalMode === 'ADMIN_APPROVED'}
+                                onChange={() => handleInputChange({ target: { name: 'concessionApprovalMode', value: 'ADMIN_APPROVED' } })}
+                                style={{ accentColor: '#16A34A', cursor: 'pointer', width: '16px', height: '16px' }}
+                              />
+                              <strong className="text-success small" style={{ fontSize: '13px' }}>
+                                Approved by Admin Itself
+                              </strong>
+                            </div>
+                            <span className="text-muted small ps-4" style={{ fontSize: '11px', lineHeight: 1.4 }}>
+                              Admin approves this concession directly. Super Admin receives an instant notification detailing <strong>who approved</strong> ({user?.name || 'Admin'}), <strong>how much</strong> (₹{Number(formData.discountAmount).toLocaleString()}), and <strong>to whom</strong> ({formData.fullName || 'Student'}).
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Option B: Request for Super Admin Approval */}
+                        <div className="col-12 col-md-6">
+                          <div
+                            role="button"
+                            onClick={() => handleInputChange({ target: { name: 'concessionApprovalMode', value: 'REQUEST_SUPERADMIN' } })}
+                            className="p-2.5 rounded-2 border transition-all h-100 d-flex flex-column justify-content-between"
+                            style={{
+                              cursor: 'pointer',
+                              backgroundColor: formData.concessionApprovalMode === 'REQUEST_SUPERADMIN' ? '#FFFFFF' : '#F1F5F9',
+                              borderColor: formData.concessionApprovalMode === 'REQUEST_SUPERADMIN' ? '#D97706' : '#CBD5E1',
+                              borderWidth: formData.concessionApprovalMode === 'REQUEST_SUPERADMIN' ? '2px' : '1px',
+                              boxShadow: formData.concessionApprovalMode === 'REQUEST_SUPERADMIN' ? '0 2px 8px rgba(217, 119, 6, 0.14)' : 'none'
+                            }}
+                          >
+                            <div className="d-flex align-items-center gap-2 mb-1">
+                              <input
+                                type="radio"
+                                className="form-check-input m-0"
+                                name="concessionApprovalMode"
+                                value="REQUEST_SUPERADMIN"
+                                checked={formData.concessionApprovalMode === 'REQUEST_SUPERADMIN'}
+                                onChange={() => handleInputChange({ target: { name: 'concessionApprovalMode', value: 'REQUEST_SUPERADMIN' } })}
+                                style={{ accentColor: '#D97706', cursor: 'pointer', width: '16px', height: '16px' }}
+                              />
+                              <strong className="text-warning-emphasis small" style={{ fontSize: '13px' }}>
+                                Request Super Admin Approval
+                              </strong>
+                            </div>
+                            <span className="text-muted small ps-4" style={{ fontSize: '11px', lineHeight: 1.4 }}>
+                              Forward this concession request to the Super Admin approval queue. Concession remains pending until Super Admin review &amp; sign-off.
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
                 {Number(formData.discountAmount) > 0 && (
                   <div className="col-12">
                     <div
                       className="p-2.5 rounded-2 d-flex align-items-center gap-2 small"
-                      style={{ backgroundColor: '#FEF3C7', border: '1px solid #FDE68A', color: '#92400E' }}
+                      style={{
+                        backgroundColor: formData.concessionApprovalMode === 'ADMIN_APPROVED' ? '#F0FDF4' : '#FEF3C7',
+                        border: `1px solid ${formData.concessionApprovalMode === 'ADMIN_APPROVED' ? '#BBF7D0' : '#FDE68A'}`,
+                        color: formData.concessionApprovalMode === 'ADMIN_APPROVED' ? '#166534' : '#92400E'
+                      }}
                     >
-                      <ShieldCheck size={16} className="text-warning-emphasis flex-shrink-0" />
+                      <ShieldCheck
+                        size={16}
+                        className={`${formData.concessionApprovalMode === 'ADMIN_APPROVED' ? 'text-success' : 'text-warning-emphasis'} flex-shrink-0`}
+                      />
                       <span style={{ fontSize: '11.5px', lineHeight: 1.4 }}>
-                        <strong>Concession Policy:</strong> Concession request of ₹{Number(formData.discountAmount).toLocaleString('en-IN')} reduces gross fees from ₹{Number(formData.originalFees).toLocaleString('en-IN')} to ₹{Math.max(0, Number(formData.originalFees) - Number(formData.discountAmount)).toLocaleString('en-IN')}. Superadmin approval is logged automatically.
+                        {formData.concessionApprovalMode === 'ADMIN_APPROVED' ? (
+                          <>
+                            <strong>Concession Policy (Approved by Admin):</strong> Concession of <strong>₹{Number(formData.discountAmount).toLocaleString('en-IN')}</strong> will be approved by <strong>{user?.name || user?.full_name || 'Admin'}</strong> directly, reducing gross fees from ₹{Number(formData.originalFees).toLocaleString('en-IN')} to ₹{Math.max(0, Number(formData.originalFees) - Number(formData.discountAmount)).toLocaleString('en-IN')}. Super Admin will receive an automated notification with full approval details.
+                          </>
+                        ) : (
+                          <>
+                            <strong>Concession Policy (Super Admin Requested):</strong> Concession request of <strong>₹{Number(formData.discountAmount).toLocaleString('en-IN')}</strong> reduces gross fees to ₹{Math.max(0, Number(formData.originalFees) - Number(formData.discountAmount)).toLocaleString('en-IN')} upon Super Admin review &amp; approval.
+                          </>
+                        )}
                       </span>
                     </div>
                   </div>

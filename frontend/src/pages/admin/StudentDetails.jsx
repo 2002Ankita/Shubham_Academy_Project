@@ -48,7 +48,8 @@ export default function StudentDetails() {
   const [discountForm, setDiscountForm] = useState({
     discountAmount: '',
     discountReason: 'Academic Merit Scholarship',
-    customReason: ''
+    customReason: '',
+    approvalMode: 'ADMIN_APPROVED'
   });
   const [submittingDiscount, setSubmittingDiscount] = useState(false);
 
@@ -262,31 +263,58 @@ export default function StudentDetails() {
     try {
       setSubmittingDiscount(true);
       const originalFees = Number(student.originalFees) || Number(student.totalFees) || (amount + Number(student.totalFees));
+      const isApprovedByAdmin = !isSuperAdmin && discountForm.approvalMode === 'ADMIN_APPROVED';
+      const adminApprover = user?.full_name || user?.name || 'Campus Admin';
+
       await studentService.offerDiscount(student.id, {
         discount_amount: amount,
         discount_reason: reason,
-        original_fees: originalFees
+        original_fees: originalFees,
+        discount_approval_mode: isSuperAdmin ? 'SUPERADMIN_APPROVED' : (isApprovedByAdmin ? 'ADMIN_APPROVED' : 'REQUEST_SUPERADMIN'),
+        discount_approved_by: isSuperAdmin ? adminApprover : (isApprovedByAdmin ? adminApprover : null)
       });
 
       if (isSuperAdmin) {
         toast.success(`Discount of ₹${amount.toLocaleString()} granted and approved by Superadmin!`);
+      } else if (isApprovedByAdmin) {
+        const now = new Date();
+        const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        const dateStr = now.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+        const pct = originalFees > 0 ? `${Math.round((amount / originalFees) * 100)}%` : '';
+
+        notificationService.notifyAdminDiscountApprovedToSuperAdmin({
+          studentId: student.id,
+          studentName: student.name,
+          rollNumber: student.rollNumber || 'N/A',
+          discountAmount: amount,
+          discountPercentage: pct,
+          adminName: adminApprover,
+          branch: student.branch,
+          approvalDate: dateStr,
+          approvalTime: timeStr,
+          batch: student.batch || student.academic_batch,
+          originalFees,
+          finalFees: Math.max(0, originalFees - amount),
+          reason
+        });
+        toast.success(`Discount of ₹${amount.toLocaleString()} approved by Admin and notified to Super Admin.`);
       } else {
         notificationService.addNotification({
-          id: `NTF-DISC-${student.id}`,
-          title: `🔔 Fee Concession Approval: ${student.name}`,
+          id: `NTF-DISC-${student.id}-${Date.now()}`,
+          title: `🔔 Fee Concession Request: ${student.name}`,
           type: 'discount_approval',
           category: 'Discount & Fees',
           priority: 'High',
-          author: user?.full_name || user?.name || 'Admission Desk',
-          details: `${user?.full_name || user?.name || 'Staff'} recommended a concession of ₹${amount.toLocaleString()} for ${student.name}. Superadmin approval is required before student ledger updates.`,
+          author: adminApprover,
+          details: `Admin ${adminApprover} requested Super Admin approval for a concession of ₹${amount.toLocaleString()} for ${student.name} (Roll: ${student.rollNumber || 'N/A'}). Awaiting Super Admin sign-off.`,
           read: false,
           forSuperAdminOnly: true,
           studentId: student.id,
           studentName: student.name,
           discountAmount: amount,
-          recommendedBy: user?.full_name || user?.name
+          recommendedBy: adminApprover
         });
-        toast.info(`Discount of ₹${amount.toLocaleString()} submitted. Final approval must be given by the Superadmin.`);
+        toast.info(`Discount request of ₹${amount.toLocaleString()} submitted for Super Admin approval.`);
       }
       setDiscountModalOpen(false);
       await loadDetails();
@@ -1026,20 +1054,92 @@ export default function StudentDetails() {
             />
           )}
 
-          {/* Role-based notice */}
-          <div className="p-2.5 rounded-2 small" style={{ backgroundColor: isSuperAdmin ? '#F0FDF4' : '#FEF8EB', border: isSuperAdmin ? '1px solid #BBF7D0' : '1px solid #FDE68A' }}>
-            {isSuperAdmin ? (
-              <div className="d-flex align-items-center gap-2 text-success">
+          {/* Role-based notice and Approval Authority Options */}
+          {isSuperAdmin ? (
+            <div className="p-2.5 rounded-2 small text-success" style={{ backgroundColor: '#F0FDF4', border: '1px solid #BBF7D0' }}>
+              <div className="d-flex align-items-center gap-2">
                 <ShieldCheck size={16} className="flex-shrink-0" />
                 <span>You are logged in as <strong>Superadmin</strong>. This discount will be instantly approved under your credentials.</span>
               </div>
-            ) : (
-              <div className="d-flex align-items-center gap-2 text-warning">
-                <AlertTriangle size={16} className="flex-shrink-0 text-warning" />
-                <span><strong>Superadmin Approval Policy:</strong> As an Admin, this discount will be submitted with status <em>Pending Superadmin Approval</em>. The final approval must be given by the Superadmin.</span>
+            </div>
+          ) : (
+            <div className="p-2.5 rounded-2 border" style={{ backgroundColor: '#F8FAFC', borderColor: '#CBD5E1' }}>
+              <label className="form-label small fw-bold text-sa-charcoal mb-2 d-flex align-items-center justify-content-between">
+                <span>Approval Authority Option:</span>
+                <span
+                  className="badge rounded-pill fw-semibold"
+                  style={{
+                    backgroundColor: discountForm.approvalMode === 'ADMIN_APPROVED' ? '#DCFCE7' : '#FEF3C7',
+                    color: discountForm.approvalMode === 'ADMIN_APPROVED' ? '#15803D' : '#B45309',
+                    border: `1px solid ${discountForm.approvalMode === 'ADMIN_APPROVED' ? '#86EFAC' : '#FDE68A'}`,
+                    fontSize: '11px'
+                  }}
+                >
+                  {discountForm.approvalMode === 'ADMIN_APPROVED' ? '✓ Approve by Admin Itself' : '⏳ Request Superadmin Approval'}
+                </span>
+              </label>
+
+              <div className="d-flex flex-column gap-2">
+                <div
+                  role="button"
+                  onClick={() => setDiscountForm({ ...discountForm, approvalMode: 'ADMIN_APPROVED' })}
+                  className="p-2 rounded border transition-all"
+                  style={{
+                    cursor: 'pointer',
+                    backgroundColor: discountForm.approvalMode === 'ADMIN_APPROVED' ? '#FFFFFF' : '#F1F5F9',
+                    borderColor: discountForm.approvalMode === 'ADMIN_APPROVED' ? '#16A34A' : '#CBD5E1',
+                    borderWidth: discountForm.approvalMode === 'ADMIN_APPROVED' ? '2px' : '1px'
+                  }}
+                >
+                  <div className="d-flex align-items-center gap-2 mb-1">
+                    <input
+                      type="radio"
+                      name="approvalMode"
+                      value="ADMIN_APPROVED"
+                      checked={discountForm.approvalMode === 'ADMIN_APPROVED'}
+                      onChange={() => setDiscountForm({ ...discountForm, approvalMode: 'ADMIN_APPROVED' })}
+                      style={{ accentColor: '#16A34A', cursor: 'pointer' }}
+                    />
+                    <strong className="text-success small" style={{ fontSize: '12.5px' }}>
+                      Approve by Admin Itself
+                    </strong>
+                  </div>
+                  <span className="text-muted d-block ps-4" style={{ fontSize: '11px', lineHeight: 1.35 }}>
+                    Admin approves directly. The discount applies immediately to the student fee ledger, and Super Admin is notified in real-time with who approved, how much, and for whom.
+                  </span>
+                </div>
+
+                <div
+                  role="button"
+                  onClick={() => setDiscountForm({ ...discountForm, approvalMode: 'REQUEST_SUPERADMIN' })}
+                  className="p-2 rounded border transition-all"
+                  style={{
+                    cursor: 'pointer',
+                    backgroundColor: discountForm.approvalMode === 'REQUEST_SUPERADMIN' ? '#FFFFFF' : '#F1F5F9',
+                    borderColor: discountForm.approvalMode === 'REQUEST_SUPERADMIN' ? '#D97706' : '#CBD5E1',
+                    borderWidth: discountForm.approvalMode === 'REQUEST_SUPERADMIN' ? '2px' : '1px'
+                  }}
+                >
+                  <div className="d-flex align-items-center gap-2 mb-1">
+                    <input
+                      type="radio"
+                      name="approvalMode"
+                      value="REQUEST_SUPERADMIN"
+                      checked={discountForm.approvalMode === 'REQUEST_SUPERADMIN'}
+                      onChange={() => setDiscountForm({ ...discountForm, approvalMode: 'REQUEST_SUPERADMIN' })}
+                      style={{ accentColor: '#D97706', cursor: 'pointer' }}
+                    />
+                    <strong className="text-warning-emphasis small" style={{ fontSize: '12.5px' }}>
+                      Request Super Admin Approval
+                    </strong>
+                  </div>
+                  <span className="text-muted d-block ps-4" style={{ fontSize: '11px', lineHeight: 1.35 }}>
+                    Forward request to the Super Admin approval console. Student ledger reflects the discount only after Super Admin sign-off.
+                  </span>
+                </div>
               </div>
-            )}
-          </div>
+            </div>
+          )}
 
           {discountForm.discountAmount > 0 && (
             <div className="d-flex justify-content-between p-2 rounded bg-light border small fw-bold">
@@ -1053,7 +1153,9 @@ export default function StudentDetails() {
               Cancel
             </Button>
             <Button variant="primary" type="submit" loading={submittingDiscount}>
-              {isSuperAdmin ? 'Grant & Approve Discount' : 'Submit for Superadmin Approval'}
+              {isSuperAdmin
+                ? 'Grant & Approve Discount'
+                : (discountForm.approvalMode === 'ADMIN_APPROVED' ? 'Approve Concession (Admin)' : 'Submit for Superadmin Approval')}
             </Button>
           </div>
         </form>

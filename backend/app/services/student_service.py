@@ -447,8 +447,20 @@ async def create_student(student_in: Any, current_user: Optional[User] = None) -
     paid_fees = float(data.get("paid_fees") or data.get("paidFees") or data.get("downPayment") or 0.0)
     remaining_fees = max(0.0, total_fees - paid_fees)
 
-    # Superadmin authorization check for concession
+    # Superadmin authorization or Admin direct approval check for concession
     is_super = is_superadmin_user(current_user)
+    approval_mode = str(
+        data.get("discount_approval_mode") or
+        data.get("discountApprovalMode") or
+        data.get("concession_approval_mode") or
+        data.get("concessionApprovalMode") or
+        ""
+    ).strip().upper()
+    is_admin_approved = (
+        approval_mode == "ADMIN_APPROVED" or
+        bool(data.get("discount_approved_by") or data.get("discountApprovedBy"))
+    )
+
     if disc_amount > 0:
         disc_offered_at = datetime.utcnow()
         recommender = (
@@ -463,6 +475,15 @@ async def create_student(student_in: Any, current_user: Optional[User] = None) -
         if is_super:
             disc_status = "APPROVED"
             disc_approved_by = f"{current_user.full_name} (Superadmin)"
+            disc_approved_at = disc_offered_at
+        elif is_admin_approved and approval_mode != "REQUEST_SUPERADMIN":
+            disc_status = "APPROVED"
+            approver = (
+                data.get("discount_approved_by")
+                or data.get("discountApprovedBy")
+                or (f"{current_user.full_name} (Admin)" if current_user else "Campus Admin")
+            )
+            disc_approved_by = str(approver)
             disc_approved_at = disc_offered_at
         else:
             disc_status = "PENDING"
@@ -1313,9 +1334,31 @@ async def offer_student_discount(id: str, offer_in: dict, current_user: User) ->
         or current_user.full_name
     )
 
+    approval_mode = str(
+        offer_in.get("discount_approval_mode") or
+        offer_in.get("discountApprovalMode") or
+        offer_in.get("concession_approval_mode") or
+        offer_in.get("concessionApprovalMode") or
+        ""
+    ).strip().upper()
+    is_admin_approved = (
+        approval_mode == "ADMIN_APPROVED" or
+        bool(offer_in.get("discount_approved_by") or offer_in.get("discountApprovedBy"))
+    )
+
     if is_super:
         disc_status = "APPROVED"
         approved_by = f"{current_user.full_name} (Superadmin)"
+        approved_at = offered_at
+        final_total = max(0.0, orig_fees - disc_amount)
+    elif is_admin_approved and approval_mode != "REQUEST_SUPERADMIN":
+        disc_status = "APPROVED"
+        approver = (
+            offer_in.get("discount_approved_by") or
+            offer_in.get("discountApprovedBy") or
+            f"{current_user.full_name} (Admin)"
+        )
+        approved_by = str(approver)
         approved_at = offered_at
         final_total = max(0.0, orig_fees - disc_amount)
     else:
@@ -1335,7 +1378,7 @@ async def offer_student_discount(id: str, offer_in: dict, current_user: User) ->
     student.discount_approved_by = approved_by
     student.discount_approved_at = approved_at
     student.discount_rejection_reason = None
-    if is_super:
+    if is_super or is_admin_approved:
         student.total_fees = final_total
     await student.save()
 
