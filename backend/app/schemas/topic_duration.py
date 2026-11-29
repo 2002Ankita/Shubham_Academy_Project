@@ -26,6 +26,8 @@ class TopicDurationBase(BaseModel):
     entrance_lectures: Optional[int] = 0
     total_lectures: Optional[int] = 0
     branch_scope: Optional[str] = "mp/tp"
+    is_imported: Optional[bool] = False
+    source: Optional[str] = "manual"
 
     @model_validator(mode="before")
     @classmethod

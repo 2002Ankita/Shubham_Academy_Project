@@ -27,6 +27,8 @@ class TopicDuration(Document):
     entrance_lectures: Optional[int] = 0
     total_lectures: Optional[int] = 0
     branch_scope: Optional[str] = "mp/tp"
+    is_imported: Optional[bool] = False
+    source: Optional[str] = "manual"
     created_at: datetime = datetime.utcnow()
     updated_at: datetime = datetime.utcnow()
 

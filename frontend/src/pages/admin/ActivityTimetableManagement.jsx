@@ -2017,12 +2017,20 @@ export default function ActivityTimetableManagement() {
 
           {/* Stats Summary: Clean badges that wrap naturally without text squeezing */}
           <div className="d-flex align-items-center flex-wrap gap-1.5 text-sa-muted" style={{ fontSize: '12px' }}>
-            <span className="badge bg-white text-dark border px-2 py-1 rounded-pill fw-medium" style={{ fontSize: '11px', borderColor: '#CBD5E1' }}>
-              {chapters.length} Chapters
-            </span>
-            <span className="badge bg-white text-dark border px-2 py-1 rounded-pill fw-medium" style={{ fontSize: '11px', borderColor: '#CBD5E1' }}>
-              {boardsTotal} Boards + {entranceTotal} Entrance = {lecturesTotal} Total Lectures
-            </span>
+            {chapters.length === 0 ? (
+              <span className="badge bg-light text-sa-muted border px-2 py-1 rounded-pill fw-medium" style={{ fontSize: '11px', borderColor: '#CBD5E1' }}>
+                0 Chapters • No Sheet Imported
+              </span>
+            ) : (
+              <>
+                <span className="badge bg-white text-dark border px-2 py-1 rounded-pill fw-medium" style={{ fontSize: '11px', borderColor: '#CBD5E1' }}>
+                  {chapters.length} Chapters
+                </span>
+                <span className="badge bg-white text-dark border px-2 py-1 rounded-pill fw-medium" style={{ fontSize: '11px', borderColor: '#CBD5E1' }}>
+                  {boardsTotal} Boards + {entranceTotal} Entrance = {lecturesTotal} Total Lectures
+                </span>
+              </>
+            )}
           </div>
 
           {/* Action buttons on Desktop view (md and above) */}
@@ -2196,15 +2204,39 @@ export default function ActivityTimetableManagement() {
             <tbody>
               {chapters.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="text-center py-4 text-sa-muted">
-                    <div className="d-flex flex-column align-items-center justify-content-center gap-1.5">
-                      <FileSpreadsheet size={30} color="#94A3B8" />
-                      <span className="fw-semibold text-sa-charcoal" style={{ fontSize: '13.5px' }}>
-                        No chapters found for {subjectName}
+                  <td colSpan={6} className="text-center py-5 text-sa-muted" style={{ backgroundColor: '#FAFAFA' }}>
+                    <div className="d-flex flex-column align-items-center justify-content-center gap-2 py-3">
+                      <div className="p-3 rounded-circle bg-white border shadow-2xs mb-1">
+                        <FileSpreadsheet size={34} color="#DC2626" />
+                      </div>
+                      <span className="fw-bold text-sa-charcoal" style={{ fontSize: '14.5px' }}>
+                        No Excel Sheet Imported for {syllabusStandard} {subjectName}
                       </span>
-                      <span className="small text-muted" style={{ maxWidth: '380px' }}>
-                        Import the Excel sheet or click Add Chapter to populate this subject.
+                      <span className="text-muted text-center" style={{ maxWidth: '440px', fontSize: '12.5px' }}>
+                        {syllabusStandard === '11th'
+                          ? "We haven't imported the syllabus breakdown sheet for 11th Standard yet. The table is currently empty until an Excel sheet is uploaded."
+                          : `No chapters found for ${subjectName}. Import the Excel sheet or click Add Chapter to populate this subject.`}
                       </span>
+                      <div className="mt-2 d-flex align-items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={handleTriggerSyllabusExcel}
+                          className="btn btn-sm btn-outline-danger fw-semibold d-inline-flex align-items-center gap-1.5 px-3 py-1.5 shadow-2xs"
+                          style={{ borderRadius: '6px', fontSize: '12px' }}
+                        >
+                          <FileSpreadsheet size={13} />
+                          <span>Import {syllabusStandard} Excel Sheet</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleOpenAddChapterModal(subjectName)}
+                          className="btn btn-sm btn-outline-secondary fw-semibold d-inline-flex align-items-center gap-1.5 px-3 py-1.5 shadow-2xs"
+                          style={{ borderRadius: '6px', fontSize: '12px' }}
+                        >
+                          <Plus size={13} />
+                          <span>Add Single Chapter</span>
+                        </button>
+                      </div>
                     </div>
                   </td>
                 </tr>
@@ -2393,6 +2425,33 @@ export default function ActivityTimetableManagement() {
 
     // When viewing all subjects, render each subject in its own separate, unmerged Excel table
     if (syllabusSubject === 'All') {
+      if (syllabusList.length === 0) {
+        return (
+          <div className="card border p-5 text-center bg-white rounded-3 shadow-xs" style={{ borderColor: '#E2E8F0' }}>
+            <div className="d-flex flex-column align-items-center justify-content-center gap-2 py-4">
+              <div className="p-3 rounded-circle bg-light border mb-1">
+                <FileSpreadsheet size={38} color="#DC2626" />
+              </div>
+              <h5 className="fw-bold text-sa-charcoal m-0" style={{ fontSize: '16px' }}>
+                No Excel Sheets Imported for {syllabusStandard}
+              </h5>
+              <p className="text-muted mb-3 text-center" style={{ maxWidth: '480px', fontSize: '13px' }}>
+                We haven't imported the syllabus breakdown sheets for {syllabusStandard} yet. The tables are currently empty until an Excel file is uploaded.
+              </p>
+              <button
+                type="button"
+                onClick={handleTriggerSyllabusExcel}
+                className="btn btn-sm btn-outline-danger fw-semibold d-inline-flex align-items-center gap-1.5 px-3 py-1.5 shadow-2xs"
+                style={{ borderRadius: '6px', fontSize: '12.5px' }}
+              >
+                <FileSpreadsheet size={14} />
+                <span>Import {syllabusStandard} Excel Sheet</span>
+              </button>
+            </div>
+          </div>
+        );
+      }
+
       return (
         <div className="d-flex flex-column gap-4">
           {subjectsWithData.map((sub) => {

@@ -174,35 +174,46 @@ async def get_syllabus_plan(
     """Retrieve syllabus & lecture breakdown for mp/tp (Boards vs Entrance)"""
     norm_std = (standard or "12th").strip().lower()
 
-    # Seed default plans if none exist for branch_scope and target standard
-    count_std = await TopicDuration.find({
-        "branch_scope": "mp/tp",
-        "standard": {"$regex": f"^{norm_std}", "$options": "i"}
-    }).count()
+    # If standard is 11th, DO NOT auto-seed default mock data.
+    # The 11th standard syllabus sheet has not been imported yet and MUST remain empty until an Excel sheet is uploaded.
+    if "11" in norm_std:
+        # Purge any previously auto-seeded unimported 11th records from MongoDB
+        await TopicDuration.find({
+            "branch_scope": "mp/tp",
+            "standard": {"$regex": f"^{norm_std}", "$options": "i"},
+            "is_imported": {"$ne": True}
+        }).delete()
+    else:
+        # For 12th standard, seed default plans only if none exist for branch_scope
+        count_std = await TopicDuration.find({
+            "branch_scope": "mp/tp",
+            "standard": {"$regex": f"^{norm_std}", "$options": "i"}
+        }).count()
 
-    if count_std == 0:
-        plans_to_seed = DEFAULT_11TH_SYLLABUS_PLANS if "11" in norm_std else DEFAULT_SYLLABUS_PLANS
-        for plan in plans_to_seed:
-            doc = TopicDuration(
-                topic_id=f"SYL-{plan['standard']}-{plan['subject'][:3].upper()}-{plan['sr_no']:02d}",
-                standard=plan.get("standard", "12th"),
-                branch=None,
-                batch=None,
-                subject=plan["subject"],
-                teacher_name=None,
-                chapter=plan["title"],
-                topic_name=plan["title"],
-                title=plan["title"],
-                sr_no=plan["sr_no"],
-                boards_lectures=plan["boards_lectures"],
-                entrance_lectures=plan["entrance_lectures"],
-                total_lectures=plan["total_lectures"],
-                required_periods=plan["total_lectures"],
-                branch_scope=plan.get("branch_scope", "mp/tp"),
-                academic_year=plan.get("academic_year", "2026 - 2027"),
-                status="In Progress"
-            )
-            await doc.insert()
+        if count_std == 0:
+            for plan in DEFAULT_SYLLABUS_PLANS:
+                doc = TopicDuration(
+                    topic_id=f"SYL-{plan['standard']}-{plan['subject'][:3].upper()}-{plan['sr_no']:02d}",
+                    standard=plan.get("standard", "12th"),
+                    branch=None,
+                    batch=None,
+                    subject=plan["subject"],
+                    teacher_name=None,
+                    chapter=plan["title"],
+                    topic_name=plan["title"],
+                    title=plan["title"],
+                    sr_no=plan["sr_no"],
+                    boards_lectures=plan["boards_lectures"],
+                    entrance_lectures=plan["entrance_lectures"],
+                    total_lectures=plan["total_lectures"],
+                    required_periods=plan["total_lectures"],
+                    branch_scope=plan.get("branch_scope", "mp/tp"),
+                    academic_year=plan.get("academic_year", "2026 - 2027"),
+                    status="In Progress",
+                    is_imported=True,
+                    source="default_seed"
+                )
+                await doc.insert()
 
     query = {"branch_scope": "mp/tp"}
     if standard and standard.strip().lower() != "all":
@@ -270,6 +281,8 @@ async def save_bulk_syllabus_plan(payload: SyllabusPlanBulkSaveRequest):
             branch_scope=branch_scope,
             academic_year=academic_year,
             status="In Progress",
+            is_imported=True,
+            source="excel_import",
             created_at=datetime.utcnow(),
             updated_at=datetime.utcnow()
         )
