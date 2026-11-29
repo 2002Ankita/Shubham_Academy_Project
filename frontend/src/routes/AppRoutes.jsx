@@ -200,6 +200,7 @@ export default function AppRoutes() {
         <Route path="/admin/books-delivery" element={<BooksDelivery />} />
         <Route path="/admin/notes/delivery" element={<BooksDelivery />} />
         <Route path="/admin/notices" element={<Notices />} />
+        <Route path="/admin/announcements" element={<Notices />} />
         <Route path="/admin/notifications" element={<Notifications />} />
         <Route path="/admin/reports" element={<AdminReports />} />
         <Route path="/admin/topic-duration" element={<AdminTopicDurationReport />} />

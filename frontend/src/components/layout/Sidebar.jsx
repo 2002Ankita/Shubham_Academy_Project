@@ -414,7 +414,8 @@ export default function Sidebar({ isOpen, onClose, width, isStudent: propIsStude
         { label: 'Staff Attendance & Leave', path: '/admin/teachers/attendance', icon: Clock, matchPrefixes: ['/admin/teachers/attendance'] },
         { label: 'Leave Requests & Approvals', path: '/admin/teachers/leave-approvals', icon: Calendar, matchPrefixes: ['/admin/teachers/leave-approvals'] },
         { label: 'Teacher Daily Activities', path: '/admin/teacher-activities', icon: FileText, matchPrefixes: ['/admin/teacher-activities', '/admin/teacher-daily-activities', '/admin/daily-activities'] },
-        { label: 'Notifications', path: '/admin/notifications', icon: NotificationsBellIcon, matchPrefixes: ['/admin/notifications', '/admin/notices'] },
+        { label: 'Announcements', path: '/admin/announcements', icon: Bell, matchPrefixes: ['/admin/announcements', '/admin/notices'] },
+        { label: 'Notifications', path: '/admin/notifications', icon: NotificationsBellIcon, matchPrefixes: ['/admin/notifications'] },
         { label: 'Topic Duration Matrix', path: '/admin/topic-duration', icon: BookOpen, matchPrefixes: ['/admin/topic-duration'] },
         { label: 'Reports', path: '/super-admin/reports', icon: ReportsBarIcon, matchPrefixes: ['/super-admin/reports'] },
       ];
@@ -427,13 +428,11 @@ export default function Sidebar({ isOpen, onClose, width, isStudent: propIsStude
         { label: 'My Classes', path: '/teacher/classes', icon: BookOpen },
         { label: 'Attendance', path: '/teacher/attendance', icon: CalendarCheck },
         { label: 'Daily Activity', path: '/teacher/daily-activity', icon: FileText },
-        { label: 'Leave Request', path: '/teacher/leave-request', icon: Calendar },
         { label: 'Teachers', path: '/teacher/teachers', icon: TeachersWritingIcon },
         { label: 'Examinations', path: '/teacher/exams', icon: BookCheck },
         { label: 'Working Time', path: '/teacher/working-time', icon: Clock },
         { label: 'Study Materials', path: '/teacher/study-materials', icon: BookMarked },
         { label: 'Homework & Notes', path: '/teacher/notes', icon: StickyNote },
-        { label: 'Announcements', path: '/teacher/announcements', icon: Bell },
         { label: 'My Salary', path: '/teacher/salary', icon: CreditCard },
       ];
     }
@@ -459,7 +458,8 @@ export default function Sidebar({ isOpen, onClose, width, isStudent: propIsStude
         { label: 'Staff Attendance & Leave', path: '/admin/teachers/attendance', icon: Clock, matchPrefixes: ['/admin/teachers/attendance'] },
         { label: 'Leave Requests & Approvals', path: '/admin/teachers/leave-approvals', icon: Calendar, matchPrefixes: ['/admin/teachers/leave-approvals'] },
         { label: 'Teacher Daily Activities', path: '/admin/teacher-activities', icon: FileText, matchPrefixes: ['/admin/teacher-activities', '/admin/teacher-daily-activities', '/admin/daily-activities'] },
-        { label: 'Notifications', path: '/admin/notifications', icon: NotificationsBellIcon, matchPrefixes: ['/admin/notifications', '/admin/notices'] },
+        { label: 'Announcements', path: '/admin/announcements', icon: Bell, matchPrefixes: ['/admin/announcements', '/admin/notices'] },
+        { label: 'Notifications', path: '/admin/notifications', icon: NotificationsBellIcon, matchPrefixes: ['/admin/notifications'] },
         { label: 'Topic Duration Matrix', path: '/admin/topic-duration', icon: BookOpen, matchPrefixes: ['/admin/topic-duration'] },
         { label: 'Reports', path: '/admin/reports', icon: ReportsBarIcon, matchPrefixes: ['/admin/reports'] },
         { label: 'Contact', path: '/admin/contact', icon: ContactPhoneIcon, matchPrefixes: ['/admin/contact'] },
