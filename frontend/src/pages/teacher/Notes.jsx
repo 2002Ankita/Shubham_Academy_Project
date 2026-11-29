@@ -67,7 +67,7 @@ export default function TeacherNotes() {
     title: '',
     content: '',
     recipientType: 'Class', // 'Class' or 'Student'
-    targetClass: '12th Science - Alpha',
+    targetClass: '',
     studentId: '',
     studentName: '',
     attachment: null
@@ -76,13 +76,112 @@ export default function TeacherNotes() {
   const [formState, setFormState] = useState(initialFormState);
   const [formErrors, setFormErrors] = useState({});
 
-  // Load batches dynamically
+  // Helper to format batch names with proper casing (e.g. "11th PCM Mangalvar Peth")
+  const formatBatchTitle = (name) => {
+    if (!name) return '';
+    return name
+      .split(' ')
+      .map(word => {
+        const lower = word.toLowerCase();
+        if (['pcm', 'pcb', 'pcmb'].includes(lower)) return lower.toUpperCase();
+        if (lower === '11th' || lower === '12th') return lower;
+        return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+      })
+      .join(' ');
+  };
+
+  // Full comprehensive 11th and 12th batches list per campus
+  const getStandardBatchesForBranch = (branch) => {
+    const isTP = branch && branch.toLowerCase().includes('tarabai');
+    const isMP = branch && (branch.toLowerCase().includes('mangal') || branch.toLowerCase().includes('manglavar'));
+
+    if (isTP) {
+      return [
+        '11th PCM Tarabai Park',
+        '11th PCB Tarabai Park',
+        '11th PCMB Tarabai Park',
+        '12th PCM Tarabai Park',
+        '12th PCB Tarabai Park',
+        '12th PCMB Tarabai Park'
+      ];
+    }
+    if (isMP) {
+      return [
+        '11th PCM Mangalvar Peth',
+        '11th PCB Mangalvar Peth',
+        '11th PCMB Mangalvar Peth',
+        '12th PCM Mangalvar Peth',
+        '12th PCB Mangalvar Peth',
+        '12th PCMB Mangalvar Peth'
+      ];
+    }
+    // Consolidated / SuperAdmin (Both branches)
+    return [
+      '11th PCM Mangalvar Peth',
+      '11th PCB Mangalvar Peth',
+      '11th PCMB Mangalvar Peth',
+      '12th PCM Mangalvar Peth',
+      '12th PCB Mangalvar Peth',
+      '12th PCMB Mangalvar Peth',
+      '11th PCM Tarabai Park',
+      '11th PCB Tarabai Park',
+      '11th PCMB Tarabai Park',
+      '12th PCM Tarabai Park',
+      '12th PCB Tarabai Park',
+      '12th PCMB Tarabai Park'
+    ];
+  };
+
+  // Load batches dynamically guaranteeing both 11th and 12th batches are present & deduplicated
   const loadBatches = async () => {
     try {
-      const data = await batchService.getBatches();
-      setBatches(filterBatchesByBranch(data, userBranch));
+      const data = await batchService.getBatches({ branch: userBranch || undefined });
+      const branchScoped = filterBatchesByBranch(data || [], userBranch);
+
+      const standardList = getStandardBatchesForBranch(userBranch);
+      const batchMap = new Map();
+
+      // 1. Populate all standard 11th and 12th batches first
+      standardList.forEach(name => {
+        const key = name.toLowerCase().trim();
+        batchMap.set(key, {
+          id: `batch-${key.replace(/\s+/g, '-')}`,
+          name: formatBatchTitle(name),
+          standard: name.includes('11') ? '11th Science' : '12th Science'
+        });
+      });
+
+      // 2. Merge any custom batches from DB deduplicating by normalized key
+      (branchScoped || []).forEach(b => {
+        if (!b?.name) return;
+        const key = b.name.toLowerCase().trim();
+        if (!batchMap.has(key)) {
+          batchMap.set(key, {
+            ...b,
+            name: formatBatchTitle(b.name)
+          });
+        }
+      });
+
+      // 3. Sort: All 11th batches first (PCM, PCB, PCMB), then All 12th batches (PCM, PCB, PCMB)
+      const sortedBatches = Array.from(batchMap.values()).sort((a, b) => {
+        const a11 = a.name.includes('11');
+        const b11 = b.name.includes('11');
+        if (a11 && !b11) return -1;
+        if (!a11 && b11) return 1;
+
+        const aStream = a.name.toLowerCase().includes('pcmb') ? 3 : (a.name.toLowerCase().includes('pcb') ? 2 : (a.name.toLowerCase().includes('pcm') ? 1 : 4));
+        const bStream = b.name.toLowerCase().includes('pcmb') ? 3 : (b.name.toLowerCase().includes('pcb') ? 2 : (b.name.toLowerCase().includes('pcm') ? 1 : 4));
+        if (aStream !== bStream) return aStream - bStream;
+
+        return a.name.localeCompare(b.name);
+      });
+
+      setBatches(sortedBatches);
     } catch (err) {
       console.warn('Could not load batches:', err);
+      const standardList = getStandardBatchesForBranch(userBranch);
+      setBatches(standardList.map(name => ({ id: name, name: formatBatchTitle(name) })));
     }
   };
 
@@ -196,7 +295,7 @@ export default function TeacherNotes() {
       title: note.title,
       content: note.content,
       recipientType: note.recipientType || 'Class',
-      targetClass: note.targetClass || '12th Science - Alpha',
+      targetClass: note.targetClass || '',
       studentId: note.studentId || '',
       studentName: note.studentName || '',
       attachment: note.attachment || null
@@ -222,6 +321,10 @@ export default function TeacherNotes() {
 
     if (!formState.content.trim()) {
       errors.content = 'Note content/description is required';
+    }
+
+    if (formState.recipientType === 'Class' && !formState.targetClass) {
+      errors.targetClass = 'Please select a target batch / stream';
     }
 
     if (formState.recipientType === 'Student' && !formState.studentId) {
@@ -334,7 +437,8 @@ export default function TeacherNotes() {
       n.id.toLowerCase().includes(searchQuery.toLowerCase());
 
     const matchesStatus = selectedStatus === 'All' || n.status.toLowerCase() === selectedStatus.toLowerCase();
-    const matchesClass = selectedClass === 'All' || n.targetClass === selectedClass;
+    const matchesClass = selectedClass === 'All' ||
+      (n.targetClass && n.targetClass.toLowerCase().trim() === selectedClass.toLowerCase().trim());
 
     return matchesSearch && matchesStatus && matchesClass;
   });
