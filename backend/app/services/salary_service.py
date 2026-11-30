@@ -10,10 +10,14 @@ def _month_sort_key(month_str: str) -> tuple:
     """Helper to convert month strings like 'November 2026' into a sortable (year, month) tuple."""
     try:
         dt = datetime.strptime(str(month_str).strip(), "%B %Y")
+        if dt.year > 2035:
+            return (0, 0)
         return (dt.year, dt.month)
     except Exception:
         try:
             dt = datetime.strptime(str(month_str).strip(), "%b %Y")
+            if dt.year > 2035:
+                return (0, 0)
             return (dt.year, dt.month)
         except Exception:
             return (0, 0)
@@ -216,7 +220,9 @@ async def get_all_salaries() -> list[dict]:
                 if f.get("teacher_id"):
                     fac_map[str(f["teacher_id"])] = f
                 if f.get("teacher_name"):
-                    fac_map[f["teacher_name"].lower()] = f
+                    fac_map[f["teacher_name"].lower().strip()] = f
+                if f.get("employee_id"):
+                    fac_map[f["employee_id"].lower().strip()] = f
             month_summaries[m] = fac_map
         except Exception as ex:
             print(f"Error fetching monthly hours for {m}:", ex)
@@ -225,6 +231,7 @@ async def get_all_salaries() -> list[dict]:
     for s in salaries:
         t_id_str = None
         t_name = ""
+        t_emp = ""
         teacher_obj = None
         if isinstance(s.teacher, Teacher):
             teacher_obj = s.teacher
@@ -235,23 +242,32 @@ async def get_all_salaries() -> list[dict]:
                 pass
         if teacher_obj:
             t_id_str = str(teacher_obj.id)
+            t_emp = (getattr(teacher_obj, 'employee_id', '') or '').lower().strip()
             if getattr(teacher_obj, "user", None):
                 try:
                     u = teacher_obj.user if isinstance(teacher_obj.user, User) else await User.get(teacher_obj.user.ref.id)
-                    if u:
-                        t_name = u.full_name.lower()
+                    if u and u.full_name:
+                        t_name = u.full_name.lower().strip()
                 except Exception:
                     pass
 
         fac_map = month_summaries.get(s.month_name, {})
-        att_data = fac_map.get(t_id_str) or (fac_map.get(t_name) if t_name else None)
+        att_data = (
+            (fac_map.get(t_id_str) if t_id_str else None)
+            or (fac_map.get(t_name) if t_name else None)
+            or (fac_map.get(t_emp) if t_emp else None)
+        )
+        rate = float(getattr(s, "hourly_rate", 0.0) or (getattr(teacher_obj, "hourly_rate", 0.0) if teacher_obj else 0.0) or (att_data.get("hourly_rate") if att_data else 500.0) or 500.0)
+        if rate <= 1.0:
+            rate = 500.0
+
         if att_data:
             hrs = float(att_data.get("total_hours", 0.0) or 0.0)
-            rate = float(getattr(s, "hourly_rate", 0.0) or (getattr(teacher_obj, "hourly_rate", 0.0) if teacher_obj else 0.0) or att_data.get("hourly_rate", 500.0) or 500.0)
-            if rate <= 1.0:
-                rate = 500.0
-            calc_sal = round(hrs * rate, 2)
-            s.working_hours = hrs
+            # Sync hours from attendance punches/lectures if logged,
+            # otherwise preserve any manually entered/counted working_hours (> 0)
+            effective_hrs = hrs if hrs > 0 else float(getattr(s, "working_hours", 0.0) or 0.0)
+            calc_sal = round(effective_hrs * rate, 2)
+            s.working_hours = effective_hrs
             s.hourly_rate = rate
 
             if s.status not in ["Disbursed", "Fully Paid"]:
@@ -260,6 +276,17 @@ async def get_all_salaries() -> list[dict]:
                 s.net_payable = max(0.0, calc_sal - float(s.recovery or s.deductions or 0.0))
                 s.amount_pending = max(0.0, s.net_payable - float(s.amount_paid or 0.0))
             await s.save()
+        else:
+            current_hrs = float(getattr(s, "working_hours", 0.0) or 0.0)
+            if current_hrs > 0:
+                calc_sal = round(current_hrs * rate, 2)
+                s.hourly_rate = rate
+                if s.status not in ["Disbursed", "Fully Paid"]:
+                    s.base_salary = calc_sal
+                    s.allowances = 0.0
+                    s.net_payable = max(0.0, calc_sal - float(s.recovery or s.deductions or 0.0))
+                    s.amount_pending = max(0.0, s.net_payable - float(s.amount_paid or 0.0))
+                await s.save()
 
     formatted = [await _format_salary(s) for s in salaries]
     # Sort chronologically descending so the new / current month is at the top
@@ -282,13 +309,16 @@ async def get_my_salaries(user_id: ObjectId) -> list[dict]:
         try:
             summary = await get_teachers_monthly_hours_summary(s.month_name)
             for f in summary.get("faculty_records", []):
-                if str(f.get("teacher_id")) == str(teacher.id) or f.get("teacher_name", "").lower() == (teacher.employee_id or "").lower():
+                f_name = (f.get("teacher_name") or "").lower().strip()
+                emp_name = (teacher.employee_id or "").lower().strip()
+                if str(f.get("teacher_id")) == str(teacher.id) or f_name == emp_name or (emp_name and emp_name in f_name):
                     hrs = float(f.get("total_hours", 0.0) or 0.0)
                     rate = float(getattr(s, "hourly_rate", 0.0) or getattr(teacher, "hourly_rate", 0.0) or f.get("hourly_rate", 500.0) or 500.0)
                     if rate <= 1.0:
                         rate = 500.0
-                    calc_sal = round(hrs * rate, 2)
-                    s.working_hours = hrs
+                    effective_hrs = hrs if hrs > 0 else float(getattr(s, "working_hours", 0.0) or 0.0)
+                    calc_sal = round(effective_hrs * rate, 2)
+                    s.working_hours = effective_hrs
                     s.hourly_rate = rate
                     if s.status not in ["Disbursed", "Fully Paid"]:
                         s.base_salary = calc_sal

@@ -1750,8 +1750,11 @@ async def get_teachers_monthly_hours_summary(month_str: Optional[str] = None) ->
         if r_tid and r_tid in teacher_stats:
             matched_key = r_tid
         else:
+            r_norm = r_tname.strip()
             for k, val in teacher_stats.items():
-                if val["teacher_name"].lower() == r_tname:
+                t_norm = (val.get("teacher_name") or "").lower().strip()
+                emp_norm = (val.get("employee_id") or "").lower().strip()
+                if (t_norm and (t_norm == r_norm or t_norm in r_norm or r_norm in t_norm)) or (emp_norm and emp_norm == r_norm):
                     matched_key = k
                     break
 

@@ -55,15 +55,15 @@ export default function TeacherSalary() {
   const [disburseModalOpen, setDisburseModalOpen] = useState(false);
   const [disburseForm, setDisburseForm] = useState({ id: null, name: '', amount: '', paymentMode: 'NEFT', accountType: 'Academy' });
 
-  // Filter & Search states
-  const [selectedMonth, setSelectedMonth] = useState('ALL');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [viewMode, setViewMode] = useState('detailed'); // 'detailed' | 'monthly'
-
   // Determine current calendar month (e.g., 'November 2026')
   const currentMonthName = useMemo(() => {
     return new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
   }, []);
+
+  // Filter & Search states (default to active calendar month)
+  const [selectedMonth, setSelectedMonth] = useState(currentMonthName);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [viewMode, setViewMode] = useState('detailed'); // 'detailed' | 'monthly'
 
   const fetchSalaries = async () => {
     setLoading(true);
@@ -86,6 +86,8 @@ export default function TeacherSalary() {
   const availableMonths = useMemo(() => {
     const list = [currentMonthName];
     salaries.forEach((s) => {
+      const yr = parseInt((s.month || '').match(/\d{4}/)?.[0] || '0', 10);
+      if (yr > 2035) return;
       if (s.month && !list.some((m) => matchesMonth(m, s.month))) {
         list.push(s.month);
       }
@@ -105,6 +107,8 @@ export default function TeacherSalary() {
   // Filtered salaries based on active month selection and search query
   const filteredSalaries = useMemo(() => {
     return salaries.filter((s) => {
+      const yr = parseInt((s.month || '').match(/\d{4}/)?.[0] || '0', 10);
+      if (yr > 2035) return false;
       if (selectedMonth !== 'ALL' && !matchesMonth(s.month, selectedMonth)) {
         return false;
       }
@@ -794,10 +798,11 @@ export default function TeacherSalary() {
               title: 'Hours',
               render: (val) => {
                 const hrs = Number(val || 0);
+                const formattedHrs = hrs % 1 === 0 ? hrs : hrs.toFixed(2).replace(/\.?0+$/, '');
                 return (
                   <span className="badge bg-light text-dark border d-inline-flex align-items-center gap-1 fw-semibold" style={{ fontSize: '11px' }}>
                     <Clock size={11} className="text-primary" />
-                    <span>{hrs} hrs</span>
+                    <span>{formattedHrs} hrs</span>
                   </span>
                 );
               }
