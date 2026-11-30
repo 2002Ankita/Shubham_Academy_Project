@@ -3,7 +3,7 @@ import { Menu, Bell, UserCircle, LogOut, CheckCircle, ChevronDown, Search, Calen
 import { useAuth } from '../../hooks/useAuth';
 import { useConfirm } from '../../context/ConfirmContext';
 import { useNavigate, useLocation } from 'react-router-dom';
-import notificationService from '../../services/notificationService';
+import notificationService, { isPermittedForStudent } from '../../services/notificationService';
 import studentService from '../../services/studentService';
 import { toast } from 'react-toastify';
 import { getUserBranch } from '../../utils/branchUtils';
@@ -69,7 +69,10 @@ export default function Header({ onToggleSidebar, globalDateFilter, setGlobalDat
 
   useEffect(() => {
     const loadNotifications = () => {
-      const unreadNotifs = notificationService.getUnreadNotifications(isSuperAdmin);
+      let unreadNotifs = notificationService.getUnreadNotifications(isSuperAdmin);
+      if (user?.role === 'student') {
+        unreadNotifs = unreadNotifs.filter(n => isPermittedForStudent(n, user));
+      }
       setNotificationsList(unreadNotifs);
       setUnreadCount(unreadNotifs.length);
     };
@@ -84,7 +87,7 @@ export default function Header({ onToggleSidebar, globalDateFilter, setGlobalDat
     return () => {
       window.removeEventListener('sa_notifications_updated', handleUpdate);
     };
-  }, [isSuperAdmin]);
+  }, [isSuperAdmin, user]);
 
   useEffect(() => {
     if (!isSuperAdmin) return;

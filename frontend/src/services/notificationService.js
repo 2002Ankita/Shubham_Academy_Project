@@ -46,12 +46,174 @@ function saveReadIds(ids) {
   }
 }
 
-function getCombinedNotifications(isSuperAdmin = false) {
-  const activeBranch = getUserBranch();
+export function getCurrentStoredUser() {
+  try {
+    const raw = localStorage.getItem('user');
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Filter function ensuring students ONLY see notifications relevant to:
+ * - Fee (receipts, verifications, concessions, reminders)
+ * - Scheduled class & lecture timing (timetable, class timing)
+ * - Exams & test results
+ * - Cancelled lectures
+ * - Academic announcements/notices
+ * And NEVER any teacher salary, payroll, leaves, teacher attendance, or other students' admissions.
+ */
+export function isPermittedForStudent(notif, studentUser = null) {
+  if (!notif) return false;
+
+  const title = String(notif.title || '').toLowerCase();
+  const category = String(notif.category || '').toLowerCase();
+  const type = String(notif.type || '').toLowerCase();
+  const details = String(notif.details || notif.content || notif.message || '').toLowerCase();
+  const recipient = String(notif.recipient_label || '').toLowerCase();
+
+  // 1. ABSOLUTELY BLOCKED FOR STUDENTS:
+  // Teacher Salary & Faculty Payroll
+  if (
+    category.includes('payroll') ||
+    category.includes('salary') ||
+    type.includes('salary') ||
+    title.includes('salary') ||
+    title.includes('payroll') ||
+    details.includes('salary update') ||
+    details.includes('salary payment') ||
+    details.includes('net payable') ||
+    details.includes('disbursed') ||
+    details.includes('hours:')
+  ) {
+    return false;
+  }
+
+  // Teacher leaves, staff attendance, faculty daily logs, internal staff tasks
+  if (
+    category.includes('staff attendance') ||
+    category.includes('leave') ||
+    category.includes('daily activity') ||
+    type.includes('leave') ||
+    title.includes('leave request') ||
+    title.includes('leave') ||
+    title.includes('staff attendance') ||
+    title.includes('teacher attendance') ||
+    title.includes('teacher daily') ||
+    details.includes('checked the schedule') ||
+    details.includes('faculty member') ||
+    title.includes('timetable pending')
+  ) {
+    return false;
+  }
+
+  // Admin / Super Admin only notifications
+  if (notif.forSuperAdminOnly || recipient.includes('super admin') || title.includes('super admin')) {
+    return false;
+  }
+
+  // Admission confirmations sent to parents of OTHER students (administrative registration alerts)
+  if (
+    (category.includes('admissions') || type.includes('admission') || title.includes('admission confirmation')) &&
+    title.includes('admission confirmation sent')
+  ) {
+    if (studentUser) {
+      const sName = String(studentUser.name || studentUser.full_name || '').toLowerCase().trim();
+      const sRoll = String(studentUser.rollNumber || studentUser.student_id || studentUser.id || '').toLowerCase().trim();
+      const nName = String(notif.student_name || notif.studentName || '').toLowerCase().trim();
+      const nRoll = String(notif.roll_number || notif.rollNumber || '').toLowerCase().trim();
+      const isMine = (sRoll && nRoll && sRoll === nRoll) || (sName && nName && (sName.includes(nName) || nName.includes(sName)));
+      if (isMine) return true;
+    }
+    return false;
+  }
+
+  // 2. EXPLICITLY PERMITTED CATEGORIES & TYPES FOR STUDENTS:
+  // A) Fee related
+  const isFee =
+    category.includes('fee') ||
+    category.includes('accounts') ||
+    type.includes('fee') ||
+    title.includes('fee') ||
+    title.includes('receipt') ||
+    title.includes('concession') ||
+    title.includes('discount') ||
+    title.includes('cash fee');
+
+  // B) Scheduled classes, timetable, lecture timing
+  const isClassOrTimetable =
+    category.includes('timetable') ||
+    category.includes('schedule') ||
+    type.includes('timetable') ||
+    type.includes('class') ||
+    title.includes('timetable') ||
+    title.includes('schedule') ||
+    title.includes('lecture timing') ||
+    title.includes('class timing') ||
+    title.includes('rescheduled');
+
+  // C) Exams & Results
+  const isExam =
+    category.includes('exam') ||
+    type.includes('exam') ||
+    title.includes('exam') ||
+    title.includes('test') ||
+    title.includes('marks') ||
+    title.includes('result');
+
+  // D) Cancelled lectures
+  const isCancelled =
+    type === 'lecture_cancelled' ||
+    category.includes('cancellation') ||
+    title.includes('cancelled') ||
+    details.includes('cancelled');
+
+  // E) Official Academy Notices & Circulars
+  const isAcademicNotice =
+    category.includes('academic') ||
+    category.includes('holiday') ||
+    category.includes('study materials') ||
+    notif.isNotification === false ||
+    notif.category === 'Examinations' ||
+    notif.category === 'Academic' ||
+    notif.category === 'Fee Notice' ||
+    notif.category === 'Holiday' ||
+    notif.category === 'Study Materials';
+
+  if (isFee || isClassOrTimetable || isExam || isCancelled || isAcademicNotice) {
+    if (isFee && (notif.student_name || notif.studentName || notif.roll_number || notif.rollNumber || notif.studentId) && studentUser) {
+      const sName = String(studentUser.name || studentUser.full_name || '').toLowerCase().trim();
+      const sRoll = String(studentUser.rollNumber || studentUser.student_id || studentUser.id || '').toLowerCase().trim();
+      const nName = String(notif.student_name || notif.studentName || '').toLowerCase().trim();
+      const nRoll = String(notif.roll_number || notif.rollNumber || '').toLowerCase().trim();
+      const nId = String(notif.studentId || '').toLowerCase().trim();
+
+      if (nRoll && sRoll && nRoll !== sRoll && !title.includes('all')) return false;
+      if (nId && studentUser.id && nId !== String(studentUser.id) && !title.includes('all')) return false;
+      if (nName && sName && !sName.includes(nName) && !nName.includes(sName) && !title.includes('all')) return false;
+    }
+    return true;
+  }
+
+  return false;
+}
+
+function getCombinedNotifications(isSuperAdmin = false, role = null) {
+  const storedUser = getCurrentStoredUser();
+  const userRole = (role || storedUser?.role || '').toLowerCase();
+  const isStudent = userRole === 'student';
+
+  const activeBranch = getUserBranch(storedUser);
   const customItems = getCustomNotifications();
   let filteredCustom = isSuperAdmin
     ? customItems
     : customItems.filter(n => !n.forSuperAdminOnly);
+
+  // If user is a student, STRICTLY filter out all teacher salary, staff leave, and administrative notifications
+  if (isStudent) {
+    filteredCustom = filteredCustom.filter(n => isPermittedForStudent(n, storedUser));
+  }
 
   // Superadmin receives all notifications from both branches (Mangalvar Peth & Tarabai Park)
   if (activeBranch && !isSuperAdmin) {
@@ -78,6 +240,7 @@ function getCombinedNotifications(isSuperAdmin = false) {
 }
 
 export const notificationService = {
+  isPermittedForStudent: (notif, studentUser = null) => isPermittedForStudent(notif, studentUser),
   addNotification: (notif) => {
     const activeBranch = getUserBranch();
     const now = new Date();

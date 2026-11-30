@@ -4,7 +4,7 @@ import { useAuth } from '../../hooks/useAuth';
 import Table from '../../components/common/Table';
 import BackButton from '../../components/common/BackButton';
 import noticeService from '../../services/noticeService';
-import notificationService from '../../services/notificationService';
+import notificationService, { isPermittedForStudent } from '../../services/notificationService';
 import { Bell, Calendar, Clock, Building2, Megaphone, X, Eye, FileText, Trash2, RotateCcw } from 'lucide-react';
 import { toast } from 'react-toastify';
 
@@ -85,7 +85,11 @@ export default function StudentAnnouncements() {
         });
       }
 
-      // Filter by student's branch and batch
+      // 1. Strictly filter to only student-permitted announcements (fees, scheduled classes, exams, lecture timing, cancellations, academic circulars)
+      // Never show teacher salary, payroll, leaves, teacher attendance, or other students' inquiry/admission notices
+      const studentOnlyCombined = combined.filter((n) => isPermittedForStudent(n, user));
+
+      // 2. Filter by student's branch and batch
       const activeBranch = user?.branch || (user?.email === 'priya@gmail.com' || user?.email === 'rucha@gmail.com' || (user?.email || '').includes('mangal') ? 'Mangalvar Peth' : 'Tarabai Park');
       const isMangalvar = activeBranch.toLowerCase().includes('mangal');
       const isTarabai = activeBranch.toLowerCase().includes('tarabai');
@@ -93,7 +97,7 @@ export default function StudentAnnouncements() {
       const sStd = (user?.standard || (sBatch.includes('12') ? '12th' : '11th')).toLowerCase();
       const is12th = sStd.includes('12') || sBatch.includes('12');
 
-      const audienceFiltered = combined.filter((n) => {
+      const audienceFiltered = studentOnlyCombined.filter((n) => {
         const nAud = (n.targetAudience || n.target_audiences?.[0] || '').toLowerCase();
         const nBranch = (n.branch || '').toLowerCase();
         const nBatch = (n.batch || '').toLowerCase();

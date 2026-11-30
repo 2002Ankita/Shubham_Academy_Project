@@ -47,7 +47,7 @@ import noticeService from '../../services/noticeService';
 import batchService from '../../services/batchService';
 import inventoryService from '../../services/inventoryService';
 import curriculumService from '../../services/curriculumService';
-import notificationService from '../../services/notificationService';
+import notificationService, { isPermittedForStudent } from '../../services/notificationService';
 
 export default function StudentDashboard() {
   const { user } = useAuth();
@@ -124,7 +124,9 @@ export default function StudentDashboard() {
           const sStd = (stu?.standard || (sBatch.includes('12') ? '12th' : '11th')).toLowerCase();
           const is12th = sStd.includes('12') || sBatch.includes('12');
 
-          const filteredNotices = noticesData.value.filter(n => {
+          const filteredNotices = noticesData.value
+            .filter(n => isPermittedForStudent(n, user))
+            .filter(n => {
             const nAud = (n.targetAudience || n.target_audiences?.[0] || '').toLowerCase();
             const nBranch = (n.branch || '').toLowerCase();
             const nBatch = (n.batch || '').toLowerCase();
@@ -311,6 +313,10 @@ export default function StudentDashboard() {
         if (deliveryDataRes?.status === 'fulfilled' && deliveryDataRes.value) {
           setBookDeliveryData(deliveryDataRes.value);
         }
+
+        const currentBranch = (studentData.status === 'fulfilled' ? studentData.value?.branch : null) || user?.branch || 'Mangalvar Peth';
+        const currentBatch = (studentData.status === 'fulfilled' ? (studentData.value?.batch || studentData.value?.academic_batch) : null) || user?.batch || '';
+        setCancelledLectures(notificationService.getCancelledLectures(currentBranch, currentBatch));
       } catch (err) {
         console.warn('Dashboard service loading fallback:', err);
       } finally {
