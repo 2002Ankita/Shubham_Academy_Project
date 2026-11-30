@@ -119,19 +119,22 @@ export default function StudentAnnouncements() {
           if (nBranch && !nBranch.includes('tarabai') && !nBranch.includes('all') && !nBranch.includes('both')) return false;
         }
 
-        // 3. Standard / Batch filtering
-        if (is12th) {
-          if ((nAud.includes('11th') || nStd.includes('11')) && !nAud.includes('12') && !nAud.includes('all students') && !nAud.includes('all branches')) {
-            return false;
-          }
-        } else {
-          if ((nAud.includes('12th') || nStd.includes('12')) && !nAud.includes('11') && !nAud.includes('all students') && !nAud.includes('all branches')) {
-            return false;
+        // 3. Standard / Batch filtering (only when student has standard/batch assigned)
+        const hasAssignedStandard = sStd && sStd !== 'pending selection' && sStd !== 'null';
+        if (hasAssignedStandard && (sBatch || user?.standard)) {
+          if (is12th) {
+            if ((nAud.includes('11th') || nStd.includes('11')) && !nAud.includes('12') && !nAud.includes('all students') && !nAud.includes('all branches')) {
+              return false;
+            }
+          } else {
+            if ((nAud.includes('12th') || nStd.includes('12')) && !nAud.includes('11') && !nAud.includes('all students') && !nAud.includes('all branches')) {
+              return false;
+            }
           }
         }
 
         // 4. Stream filtering
-        if (sBatch) {
+        if (sBatch && sBatch !== 'pending selection') {
           if (sBatch.includes('pcm') && !sBatch.includes('pcmb')) {
             if ((nAud.includes('pcb') || nBatch.includes('pcb')) && !nAud.includes('pcm') && !nAud.includes('all batches')) return false;
           } else if (sBatch.includes('pcb') && !sBatch.includes('pcmb')) {
@@ -140,7 +143,7 @@ export default function StudentAnnouncements() {
         }
 
         // 5. Target batches list
-        if (nTargetBatches.length > 0 && sBatch) {
+        if (nTargetBatches.length > 0 && sBatch && sBatch !== 'pending selection') {
           const matched = nTargetBatches.some((tb) => tb.includes(sBatch) || sBatch.includes(tb) || tb.includes('all'));
           if (!matched && !nAud.includes('all students') && !nAud.includes('all branches')) {
             return false;

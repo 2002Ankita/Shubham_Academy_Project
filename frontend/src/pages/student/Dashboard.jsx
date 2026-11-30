@@ -115,6 +115,7 @@ export default function StudentDashboard() {
         if (studentData.status === 'fulfilled' && studentData.value) {
           setStudent(studentData.value);
         }
+        let activeNotices = [];
         if (noticesData.status === 'fulfilled' && Array.isArray(noticesData.value)) {
           const stu = studentData.status === 'fulfilled' ? studentData.value : null;
           const activeBranch = stu?.branch || user?.branch || (user?.email === 'priya@gmail.com' || user?.email === 'rucha@gmail.com' || (user?.email || '').includes('mangal') ? 'Mangalvar Peth' : 'Tarabai Park');
@@ -148,19 +149,22 @@ export default function StudentDashboard() {
               if (nBranch && !nBranch.includes('tarabai') && !nBranch.includes('all') && !nBranch.includes('both')) return false;
             }
 
-            // 3. Standard / Batch filtering
-            if (is12th) {
-              if ((nAud.includes('11th') || nStd.includes('11')) && !nAud.includes('12') && !nAud.includes('all students') && !nAud.includes('all branches')) {
-                return false;
-              }
-            } else {
-              if ((nAud.includes('12th') || nStd.includes('12')) && !nAud.includes('11') && !nAud.includes('all students') && !nAud.includes('all branches')) {
-                return false;
+            // 3. Standard / Batch filtering (only when student has standard/batch assigned)
+            const hasAssignedStandard = sStd && sStd !== 'pending selection' && sStd !== 'null';
+            if (hasAssignedStandard && (sBatch || user?.standard)) {
+              if (is12th) {
+                if ((nAud.includes('11th') || nStd.includes('11')) && !nAud.includes('12') && !nAud.includes('all students') && !nAud.includes('all branches')) {
+                  return false;
+                }
+              } else {
+                if ((nAud.includes('12th') || nStd.includes('12')) && !nAud.includes('11') && !nAud.includes('all students') && !nAud.includes('all branches')) {
+                  return false;
+                }
               }
             }
 
             // 4. Stream filtering if notice targets specific stream
-            if (sBatch) {
+            if (sBatch && sBatch !== 'pending selection') {
               if (sBatch.includes('pcm') && !sBatch.includes('pcmb')) {
                 if ((nAud.includes('pcb') || nBatch.includes('pcb')) && !nAud.includes('pcm') && !nAud.includes('all batches')) return false;
               } else if (sBatch.includes('pcb') && !sBatch.includes('pcmb')) {
@@ -169,7 +173,7 @@ export default function StudentDashboard() {
             }
 
             // 5. Explicit target_batches match check
-            if (nTargetBatches.length > 0 && sBatch) {
+            if (nTargetBatches.length > 0 && sBatch && sBatch !== 'pending selection') {
               const matched = nTargetBatches.some(tb => tb.includes(sBatch) || sBatch.includes(tb) || tb.includes('all'));
               if (!matched && !nAud.includes('all students') && !nAud.includes('all branches')) {
                 return false;
@@ -179,6 +183,7 @@ export default function StudentDashboard() {
             return true;
           });
 
+          activeNotices = filteredNotices;
           setNotices(filteredNotices);
         }
         if (examsData.status === 'fulfilled' && Array.isArray(examsData.value)) {
@@ -316,7 +321,33 @@ export default function StudentDashboard() {
 
         const currentBranch = (studentData.status === 'fulfilled' ? studentData.value?.branch : null) || user?.branch || 'Mangalvar Peth';
         const currentBatch = (studentData.status === 'fulfilled' ? (studentData.value?.batch || studentData.value?.academic_batch) : null) || user?.batch || '';
-        setCancelledLectures(notificationService.getCancelledLectures(currentBranch, currentBatch));
+        const notifCancellations = notificationService.getCancelledLectures(currentBranch, currentBatch);
+
+        // Also extract any cancellations from active notices
+        const noticeCancellations = (activeNotices || [])
+          .filter(n =>
+            String(n.title || '').toLowerCase().includes('cancel') ||
+            String(n.content || '').toLowerCase().includes('cancel')
+          )
+          .map(n => ({
+            id: `NOTICE-CANCEL-${n.id}`,
+            subject: n.title,
+            details: n.content,
+            branch: n.branch || currentBranch,
+            batch: n.batch || currentBatch || 'All Batches',
+            cancellationReason: n.content || 'Official Lecture Cancellation Notice',
+            time: 'Today',
+            date: n.publishedDate
+          }));
+
+        const mergedCancellations = [...notifCancellations];
+        noticeCancellations.forEach(nc => {
+          if (!mergedCancellations.some(c => c.id === nc.id || c.subject === nc.subject)) {
+            mergedCancellations.push(nc);
+          }
+        });
+
+        setCancelledLectures(mergedCancellations);
       } catch (err) {
         console.warn('Dashboard service loading fallback:', err);
       } finally {

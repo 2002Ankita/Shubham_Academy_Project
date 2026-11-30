@@ -5,6 +5,7 @@ import Modal from '../../components/common/Modal';
 import Input from '../../components/common/Input';
 import Select from '../../components/common/Select';
 import noticeService from '../../services/noticeService';
+import notificationService from '../../services/notificationService';
 import { Bell, Plus, Calendar, Trash2 } from 'lucide-react';
 import { toast } from 'react-toastify';
 
@@ -123,13 +124,46 @@ export default function Notices() {
   const handleCreateNotice = async (e) => {
     e.preventDefault();
     const parsed = parseTargetAudience(newNotice.targetAudience);
-    await noticeService.create({
+    const created = await noticeService.create({
       ...newNotice,
       branch: parsed.branch,
       batch: parsed.batch,
       standard: parsed.standard,
       target_batches: parsed.target_batches
     });
+
+    const isCancelled =
+      String(newNotice.title || '').toLowerCase().includes('cancelled') ||
+      String(newNotice.content || '').toLowerCase().includes('cancelled') ||
+      String(newNotice.title || '').toLowerCase().includes('cancellation');
+
+    notificationService.addNotification({
+      id: `NTF-NOTICE-${created?.id || Date.now()}`,
+      title: newNotice.title,
+      details: newNotice.content,
+      category: isCancelled ? 'Lecture Cancellation' : (newNotice.category || 'Academic'),
+      priority: newNotice.priority || (isCancelled ? 'High' : 'Normal'),
+      type: isCancelled ? 'lecture_cancelled' : 'notice',
+      branch: parsed.branch || 'All Campuses',
+      batch: parsed.batch || 'All Batches',
+      standard: parsed.standard,
+      targetAudience: newNotice.targetAudience,
+      target_batches: parsed.target_batches,
+      author: 'Academy Administration',
+      cancellationReason: isCancelled ? (newNotice.content || 'Lecture Cancelled by Academy') : undefined
+    });
+
+    if (isCancelled && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('sa_lecture_cancelled', {
+        detail: {
+          branch: parsed.branch,
+          batch: parsed.batch,
+          title: newNotice.title,
+          details: newNotice.content
+        }
+      }));
+    }
+
     toast.success('Notice published to student & parent portals!');
     setModalOpen(false);
     setNewNotice({

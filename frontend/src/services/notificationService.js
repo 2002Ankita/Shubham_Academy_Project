@@ -215,21 +215,25 @@ function getCombinedNotifications(isSuperAdmin = false, role = null) {
     filteredCustom = filteredCustom.filter(n => isPermittedForStudent(n, storedUser));
   }
 
-  // Superadmin receives all notifications from both branches (Mangalvar Peth & Tarabai Park)
+  // Branch filtering for non-superadmin
   if (activeBranch && !isSuperAdmin) {
-    const isTP = activeBranch === 'Tarabai Park';
+    const isTP = String(activeBranch).toLowerCase().includes('tarabai');
     filteredCustom = filteredCustom.filter(n => {
       if (n.branch) {
         const bNorm = n.branch.toLowerCase();
-        if (bNorm === 'all' || bNorm === 'all campuses') return true;
+        if (bNorm === 'all' || bNorm === 'all campuses' || bNorm === 'both' || bNorm === 'universal' || bNorm === 'all branches') return true;
         return isTP ? bNorm.includes('tarabai') : (bNorm.includes('mangalvar') || bNorm.includes('mangalwar'));
       }
-      const sName = (n.studentName || n.title || n.details || '').toLowerCase();
-      if (isTP) {
-        return sName.includes('aarav') || sName.includes('ananya') || sName.includes('tanvi') || sName.includes('aryan') || sName.includes('tarabai');
-      } else {
-        return sName.includes('diya') || sName.includes('rohan') || sName.includes('sneha') || sName.includes('aditya') || sName.includes('mangalvar') || sName.includes('mangalwar');
+      if (n.targetAudience) {
+        const aud = String(n.targetAudience).toLowerCase();
+        if (aud.includes('all branches') || aud.includes('all students') || aud.includes('universal')) return true;
+        if (isTP) {
+          return !aud.includes('mangalvar') && !aud.includes('mangalwar');
+        } else {
+          return !aud.includes('tarabai');
+        }
       }
+      return true;
     });
   }
 

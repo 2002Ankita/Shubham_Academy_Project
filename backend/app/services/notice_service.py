@@ -84,11 +84,11 @@ async def get_notices(
             # Standard level check (11th vs 12th)
             if is_12th:
                 # If notice is strictly for 11th and not universal/both
-                if ("11th" in n_aud_str or (n_std and "11" in str(n_std))) and "12" not in n_aud_str and "all students" not in n_aud_str and "all branches" not in n_aud_str:
+                if ("11th" in n_aud_str or (n_std and "11" in str(n_std))) and "12" not in n_aud_str and "all students" not in n_aud_str and "all branches" not in n_aud_str and "all batches" not in n_aud_str:
                     continue
             else:
                 # If notice is strictly for 12th and not universal/both
-                if ("12th" in n_aud_str or (n_std and "12" in str(n_std))) and "11" not in n_aud_str and "all students" not in n_aud_str and "all branches" not in n_aud_str:
+                if ("12th" in n_aud_str or (n_std and "12" in str(n_std))) and "11" not in n_aud_str and "all students" not in n_aud_str and "all branches" not in n_aud_str and "all batches" not in n_aud_str:
                     continue
 
             # Stream batch check if notice targets a specific stream (pcm, pcb, pcmb)

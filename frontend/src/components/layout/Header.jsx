@@ -4,6 +4,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { useConfirm } from '../../context/ConfirmContext';
 import { useNavigate, useLocation } from 'react-router-dom';
 import notificationService, { isPermittedForStudent } from '../../services/notificationService';
+import noticeService from '../../services/noticeService';
 import studentService from '../../services/studentService';
 import { toast } from 'react-toastify';
 import { getUserBranch } from '../../utils/branchUtils';
@@ -68,13 +69,89 @@ export default function Header({ onToggleSidebar, globalDateFilter, setGlobalDat
   }, []);
 
   useEffect(() => {
-    const loadNotifications = () => {
+    let isMounted = true;
+
+    const loadNotifications = async () => {
       let unreadNotifs = notificationService.getUnreadNotifications(isSuperAdmin);
-      if (user?.role === 'student') {
-        unreadNotifs = unreadNotifs.filter(n => isPermittedForStudent(n, user));
+
+      // Merge backend notices so student is immediately alerted about notices/cancellations
+      try {
+        const dbNotices = await noticeService.getAll();
+        if (Array.isArray(dbNotices) && dbNotices.length > 0) {
+          const readIds = (typeof localStorage !== 'undefined') ? (JSON.parse(localStorage.getItem('sa_read_notifications_v4') || '[]')) : [];
+          dbNotices.forEach((n) => {
+            const isCancelled =
+              String(n.title || '').toLowerCase().includes('cancel') ||
+              String(n.content || '').toLowerCase().includes('cancel');
+            const noticeId = `NOTICE-${n.id}`;
+            if (!readIds.includes(noticeId) && !unreadNotifs.some((u) => u.id === noticeId || u.title === n.title)) {
+              unreadNotifs.push({
+                id: noticeId,
+                title: n.title,
+                details: n.content,
+                category: isCancelled ? 'Lecture Cancellation' : (n.category || 'Academic'),
+                priority: n.priority || (isCancelled ? 'High' : 'Normal'),
+                type: isCancelled ? 'lecture_cancelled' : 'notice',
+                branch: n.branch,
+                batch: n.batch,
+                standard: n.standard,
+                targetAudience: n.targetAudience,
+                date: n.publishedDate,
+                time: '10:00 AM',
+                read: false,
+                isNotice: true
+              });
+            }
+          });
+        }
+      } catch (e) {
+        console.warn('Could not sync notices for header notifications:', e);
       }
-      setNotificationsList(unreadNotifs);
-      setUnreadCount(unreadNotifs.length);
+
+      if (user?.role === 'student') {
+        const studentBranch = user.branch || (user.email === 'priya@gmail.com' || user.email === 'rucha@gmail.com' || (user.email || '').includes('mangal') ? 'Mangalvar Peth' : 'Tarabai Park');
+        const isMangal = studentBranch.toLowerCase().includes('mangal');
+        const isTara = studentBranch.toLowerCase().includes('tarabai');
+        const sBatch = (user.batch || user.academic_batch || '').toLowerCase();
+        const sStd = (user.standard || (sBatch.includes('12') ? '12th' : '11th')).toLowerCase();
+        const is12th = sStd.includes('12') || sBatch.includes('12');
+
+        unreadNotifs = unreadNotifs.filter((n) => {
+          if (!isPermittedForStudent(n, user)) return false;
+
+          // Branch check
+          const nBranch = (n.branch || '').toLowerCase();
+          const nAud = (n.targetAudience || '').toLowerCase();
+          if (isMangal) {
+            if (nAud.includes('tarabai') && !nAud.includes('mangal') && !nAud.includes('all branches')) return false;
+            if (nBranch && !nBranch.includes('mangal') && !nBranch.includes('all') && !nBranch.includes('both')) return false;
+          }
+          if (isTara) {
+            if ((nAud.includes('mangalvar') || nAud.includes('mangalwar')) && !nAud.includes('tarabai') && !nAud.includes('all branches')) return false;
+            if (nBranch && !nBranch.includes('tarabai') && !nBranch.includes('all') && !nBranch.includes('both')) return false;
+          }
+
+          // Batch check (only if student has a defined batch)
+          if (sBatch && sBatch !== 'pending selection') {
+            if (is12th) {
+              if ((nAud.includes('11th') || (n.standard && String(n.standard).includes('11'))) && !nAud.includes('12') && !nAud.includes('all students') && !nAud.includes('all branches')) {
+                return false;
+              }
+            } else {
+              if ((nAud.includes('12th') || (n.standard && String(n.standard).includes('12'))) && !nAud.includes('11') && !nAud.includes('all students') && !nAud.includes('all branches')) {
+                return false;
+              }
+            }
+          }
+
+          return true;
+        });
+      }
+
+      if (isMounted) {
+        setNotificationsList(unreadNotifs);
+        setUnreadCount(unreadNotifs.length);
+      }
     };
 
     loadNotifications();
@@ -84,8 +161,11 @@ export default function Header({ onToggleSidebar, globalDateFilter, setGlobalDat
     };
 
     window.addEventListener('sa_notifications_updated', handleUpdate);
+    window.addEventListener('sa_lecture_cancelled', handleUpdate);
     return () => {
+      isMounted = false;
       window.removeEventListener('sa_notifications_updated', handleUpdate);
+      window.removeEventListener('sa_lecture_cancelled', handleUpdate);
     };
   }, [isSuperAdmin, user]);
 
