@@ -1638,13 +1638,29 @@ async def get_teachers_monthly_hours_summary(month_str: Optional[str] = None) ->
         month_str = f"{year:04d}-{month:02d}"
     else:
         try:
-            parts = month_str.strip().split("-")
-            year = int(parts[0])
-            month = int(parts[1])
+            cleaned = str(month_str).strip()
+            if "-" in cleaned and len(cleaned.split("-")) == 2:
+                parts = cleaned.split("-")
+                year = int(parts[0])
+                month = int(parts[1])
+            else:
+                parsed = None
+                for fmt in ["%B %Y", "%b %Y", "%Y-%m", "%m-%Y", "%Y/%m"]:
+                    try:
+                        parsed = datetime.strptime(cleaned, fmt)
+                        break
+                    except Exception:
+                        pass
+                if parsed:
+                    year = parsed.year
+                    month = parsed.month
+                else:
+                    year = now.year
+                    month = now.month
         except Exception:
             year = now.year
             month = now.month
-            month_str = f"{year:04d}-{month:02d}"
+        month_str = f"{year:04d}-{month:02d}"
 
     last_day = calendar.monthrange(year, month)[1]
     start_date_str = f"{year:04d}-{month:02d}-01"

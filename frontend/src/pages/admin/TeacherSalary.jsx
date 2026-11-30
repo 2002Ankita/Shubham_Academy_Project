@@ -42,14 +42,13 @@ export default function TeacherSalary() {
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [selectedRow, setSelectedRow] = useState(null);
   const [editForm, setEditForm] = useState({
-    baseSalary: 0,
-    allowances: 0,
+    workingHours: 0,
+    hourlyRate: 500,
     deductions: 0,
     recovery: 0,
     yearlySalary: 0,
     accountType: 'Academy',
     paymentMode: 'NEFT',
-    workingHours: 160,
     netPayable: 0
   });
   const [generating, setGenerating] = useState(false);
@@ -137,15 +136,18 @@ export default function TeacherSalary() {
     let fullyPaidCount = 0;
     let pendingCount = 0;
 
+    let totalHoursLogged = 0;
     dataset.forEach((s) => {
       const isPaid = s.status === 'Disbursed' || s.status === 'Fully Paid';
       const net = Number(s.netPayable) || 0;
       const paid = isPaid ? (Number(s.amountPaid) || net) : (Number(s.amountPaid) || 0);
       const pend = isPaid ? 0 : (s.amountPending != null ? Number(s.amountPending) : Math.max(0, net - paid));
-      totalGross += (Number(s.baseSalary) || 0) + (Number(s.allowances) || 0);
+      const hrs = Number(s.workingHours) || 0;
+      totalGross += net;
       totalNet += net;
       totalPaid += paid;
       totalPending += pend;
+      totalHoursLogged += hrs;
       if (isPaid) {
         fullyPaidCount++;
       } else {
@@ -158,6 +160,7 @@ export default function TeacherSalary() {
       totalNet,
       totalPaid,
       totalPending,
+      totalHoursLogged,
       fullyPaidCount,
       pendingCount,
       facultyCount: dataset.length
@@ -271,54 +274,59 @@ export default function TeacherSalary() {
   const handleEditClick = (row) => {
     setSelectedRow(row);
     const inferredMode = row.paymentMode || (String(row.transactionRef || '').toUpperCase().startsWith('CASH') ? 'Cash' : 'NEFT');
-    const netVal = Number(row.netPayable ?? row.baseSalary ?? 0);
+    const hrs = Number(row.workingHours ?? 0);
+    const rate = Number(row.hourlyRate ?? 500);
+    const calcGross = Math.round(hrs * rate);
+    const netVal = Number(row.netPayable ?? calcGross);
     setEditForm({
-      baseSalary: row.baseSalary,
-      allowances: row.allowances,
-      deductions: row.deductions,
+      workingHours: hrs,
+      hourlyRate: rate,
+      deductions: row.deductions || 0,
       recovery: row.recovery ?? row.deductions ?? 0,
       yearlySalary: row.yearlySalary ?? Math.round(netVal * 12),
       accountType: row.accountType || 'Academy',
       paymentMode: inferredMode,
-      workingHours: row.workingHours ?? 160,
-      netPayable: row.netPayable
+      netPayable: netVal
     });
     setEditModalOpen(true);
   };
 
-  // Auto calculate net payable & yearly salary when base, allowances or deductions change
+  // Auto calculate net payable & yearly salary strictly based on hours * hourly rate - deductions
   useEffect(() => {
     if (editModalOpen) {
-      const net = Number(editForm.baseSalary) + Number(editForm.allowances) - Number(editForm.deductions);
+      const gross = Math.round(Number(editForm.workingHours || 0) * Number(editForm.hourlyRate || 0));
+      const net = Math.max(0, gross - Number(editForm.deductions || 0));
       setEditForm((prev) => ({
         ...prev,
         netPayable: net,
         yearlySalary: Math.round(net * 12)
       }));
     }
-  }, [editForm.baseSalary, editForm.allowances, editForm.deductions, editModalOpen]);
+  }, [editForm.workingHours, editForm.hourlyRate, editForm.deductions, editModalOpen]);
 
   const handleSaveEdit = async (e) => {
     e.preventDefault();
     if (!selectedRow) return;
     try {
+      const gross = Math.round(Number(editForm.workingHours || 0) * Number(editForm.hourlyRate || 0));
       await salaryService.updateSalary(selectedRow.id, {
-        baseSalary: Number(editForm.baseSalary),
-        allowances: Number(editForm.allowances),
-        deductions: Number(editForm.deductions),
-        recovery: Number(editForm.recovery),
-        yearlySalary: Number(editForm.yearlySalary),
+        baseSalary: gross,
+        allowances: 0,
+        deductions: Number(editForm.deductions || 0),
+        recovery: Number(editForm.recovery || 0),
+        yearlySalary: Number(editForm.yearlySalary || 0),
         accountType: editForm.accountType,
         paymentMode: editForm.paymentMode,
-        workingHours: Number(editForm.workingHours),
-        netPayable: Number(editForm.netPayable)
+        workingHours: Number(editForm.workingHours || 0),
+        hourlyRate: Number(editForm.hourlyRate || 500),
+        netPayable: Number(editForm.netPayable || 0)
       });
       toast.success('Salary updated & notification sent!');
       try {
         notificationService.notifyTeacherSalaryUpdate({
           teacherName: selectedRow.teacherName,
           month: selectedRow.month,
-          baseSalary: Number(editForm.baseSalary),
+          baseSalary: gross,
           netPayable: Number(editForm.netPayable),
           amountPaid: Number(selectedRow.amountPaid || 0),
           amountPending: Math.max(0, Number(editForm.netPayable) - Number(selectedRow.amountPaid || 0)),
@@ -355,11 +363,12 @@ export default function TeacherSalary() {
 
       return {
         Name: row.teacherName || 'Academy Faculty',
+        Hours: hoursVal,
+        'Hourly Rate': Number(row.hourlyRate || 500),
         Amount: netAmount,
         Recovery: recoveryVal,
         'Yearly Salary': yearlyVal,
         'Account Type': accType,
-        Hours: hoursVal,
         'NEFT or Cash': payMode,
         Month: row.month || '',
         'Amount Paid': Number(row.amountPaid || 0),
@@ -479,7 +488,7 @@ export default function TeacherSalary() {
                 ₹ {stats.totalNet.toLocaleString()}
               </div>
               <span className="text-sa-muted mt-1 d-block" style={{ fontSize: '11px' }}>
-                Gross: ₹ {stats.totalGross.toLocaleString()} • {stats.facultyCount} faculty members
+                Total Logged: {stats.totalHoursLogged.toFixed(1)} hrs • {stats.facultyCount} faculty members
               </span>
             </div>
           </div>
@@ -771,28 +780,23 @@ export default function TeacherSalary() {
               )
             },
             {
-              key: 'baseSalary',
-              title: 'Base (₹)',
-              render: (val) => <span className="fw-medium">₹ {Number(val || 0).toLocaleString()}</span>
-            },
-            {
-              key: 'allowances',
-              title: 'Allowances',
-              render: (val) => (
-                <span className="text-success small fw-medium">
-                  +₹ {Number(val || 0).toLocaleString()}
-                </span>
-              )
-            },
-            {
               key: 'workingHours',
               title: 'Hours',
-              render: (val) => (
-                <span className="badge bg-light text-dark border d-inline-flex align-items-center gap-1 fw-semibold" style={{ fontSize: '11px' }}>
-                  <Clock size={11} className="text-primary" />
-                  <span>{Number(val || 0)} hrs</span>
-                </span>
-              )
+              render: (val, row) => {
+                const hrs = Number(val || 0);
+                const rate = Number(row.hourlyRate || 500);
+                return (
+                  <div>
+                    <span className="badge bg-light text-dark border d-inline-flex align-items-center gap-1 fw-semibold" style={{ fontSize: '11px' }}>
+                      <Clock size={11} className="text-primary" />
+                      <span>{hrs} hrs</span>
+                    </span>
+                    <div className="text-sa-muted mt-0.5" style={{ fontSize: '10.5px' }}>
+                      ₹{rate}/hr
+                    </div>
+                  </div>
+                );
+              }
             },
             {
               key: 'accountType',
@@ -926,45 +930,46 @@ export default function TeacherSalary() {
       {/* Edit Salary Modal */}
       <Modal isOpen={editModalOpen} onClose={() => setEditModalOpen(false)} title={`Edit Salary: ${selectedRow?.teacherName || 'Faculty'}`}>
         <form onSubmit={handleSaveEdit}>
-          <div className="mb-3">
-            <Input
-              label="Base Salary (₹) *"
-              type="number"
-              value={editForm.baseSalary}
-              onChange={(e) => {
-                const val = e.target.value;
-                setEditForm((prev) => ({ ...prev, baseSalary: val }));
-              }}
-              required
-            />
+          <div className="p-3 mb-3 rounded-3 border bg-light">
+            <div className="d-flex align-items-center justify-content-between mb-1.5">
+              <span className="small fw-bold text-sa-charcoal">Monthly Check-In / Out Hours Compensation</span>
+              <span className="badge bg-primary text-white">Rate: ₹{Number(editForm.hourlyRate || 500)}/hr</span>
+            </div>
+            <div className="small text-muted">
+              Calculated: <strong>{Number(editForm.workingHours || 0)} hrs × ₹{Number(editForm.hourlyRate || 0)}/hr = ₹{(Number(editForm.workingHours || 0) * Number(editForm.hourlyRate || 0)).toLocaleString()}</strong>
+            </div>
           </div>
           <div className="row g-3">
             <div className="col-12 col-md-6">
               <Input
-                label="Allowances (₹) *"
+                label="Monthly Logged Hours *"
                 type="number"
-                value={editForm.allowances}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setEditForm((prev) => ({ ...prev, allowances: val }));
-                }}
+                step="0.01"
+                value={editForm.workingHours}
+                onChange={(e) => setEditForm((prev) => ({ ...prev, workingHours: e.target.value }))}
                 required
               />
             </div>
             <div className="col-12 col-md-6">
               <Input
-                label="Deductions (₹) *"
+                label="Hourly Rate (₹/hr) *"
                 type="number"
-                value={editForm.deductions}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setEditForm((prev) => ({ ...prev, deductions: val }));
-                }}
+                step="1"
+                value={editForm.hourlyRate}
+                onChange={(e) => setEditForm((prev) => ({ ...prev, hourlyRate: e.target.value }))}
                 required
               />
             </div>
           </div>
           <div className="row g-3 mt-1">
+            <div className="col-6 col-md-4">
+              <Input
+                label="Deductions / Recovery (₹)"
+                type="number"
+                value={editForm.deductions}
+                onChange={(e) => setEditForm((prev) => ({ ...prev, deductions: e.target.value, recovery: e.target.value }))}
+              />
+            </div>
             <div className="col-6 col-md-4">
               <Input
                 label="Recovery (₹)"
@@ -973,18 +978,9 @@ export default function TeacherSalary() {
                 onChange={(e) => setEditForm((prev) => ({ ...prev, recovery: e.target.value }))}
               />
             </div>
-            <div className="col-6 col-md-4">
-              <Input
-                label="Working Hours"
-                type="number"
-                step="0.5"
-                value={editForm.workingHours}
-                onChange={(e) => setEditForm((prev) => ({ ...prev, workingHours: e.target.value }))}
-              />
-            </div>
             <div className="col-12 col-md-4">
               <Input
-                label="Yearly Salary (₹)"
+                label="Yearly Projected (₹)"
                 type="number"
                 value={editForm.yearlySalary}
                 onChange={(e) => setEditForm((prev) => ({ ...prev, yearlySalary: e.target.value }))}

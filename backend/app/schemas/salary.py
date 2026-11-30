@@ -15,6 +15,8 @@ class SalaryPaymentResponse(BaseModel):
     month: str
     baseSalary: float
     workingHours: float
+    hourlyRate: float = 500.0
+    calculatedSalary: float = 0.0
     allowances: float
     deductions: float
     recovery: float = 0.0
@@ -34,6 +36,7 @@ class SalaryUpdateRequest(BaseModel):
     allowances: float
     deductions: float
     netPayable: float
+    hourlyRate: Optional[float] = None
     recovery: Optional[float] = None
     yearlySalary: Optional[float] = None
     accountType: Optional[str] = None

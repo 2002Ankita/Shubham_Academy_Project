@@ -79,6 +79,12 @@ async def _format_salary(s: SalaryPayment) -> dict:
     if not payment_mode_val:
         payment_mode_val = "Cash" if str(s.transaction_ref or "").upper().startswith("CASH") else "NEFT"
 
+    rate_val = float(getattr(s, 'hourly_rate', 0.0) or (getattr(teacher_obj, 'hourly_rate', 0.0) if teacher_obj else 0.0) or 500.0)
+    if rate_val <= 1.0:
+        rate_val = 500.0
+    working_hours_val = float(getattr(s, 'working_hours', 0.0) or 0.0)
+    calculated_sal_val = round(working_hours_val * rate_val, 2)
+
     return {
         "id": str(s.id),
         "teacherId": str(teacher_obj.id) if teacher_obj else "",
@@ -93,7 +99,9 @@ async def _format_salary(s: SalaryPayment) -> dict:
         "accountType": account_type_val,
         "paymentMode": payment_mode_val,
         "netPayable": s.net_payable,
-        "workingHours": getattr(s, 'working_hours', 160.0),
+        "workingHours": working_hours_val,
+        "hourlyRate": rate_val,
+        "calculatedSalary": calculated_sal_val,
         "amountPaid": current_paid,
         "amountPending": amount_pending,
         "status": final_status,
@@ -112,7 +120,8 @@ async def _format_salary(s: SalaryPayment) -> dict:
 async def ensure_current_month_salaries(target_month: str = None) -> None:
     """
     Ensures that when a new month starts, salary payment draft records
-    are automatically generated for all faculty members and immediately visible.
+    are automatically generated for all faculty members and immediately visible,
+    with hours and compensation strictly calculated based on check-in and check-out attendance.
     """
     if not target_month:
         target_month = datetime.now().strftime("%B %Y")
@@ -131,7 +140,7 @@ async def ensure_current_month_salaries(target_month: str = None) -> None:
             elif hasattr(s.teacher, "ref") and hasattr(s.teacher.ref, "id"):
                 existing_teacher_ids.add(str(s.teacher.ref.id))
 
-    # Check if attendance hours give a calculated salary
+    # Check attendance check-in/out hours for this month
     faculty_hours_map = {}
     try:
         from app.services.attendance_service import get_teachers_monthly_hours_summary
@@ -140,36 +149,17 @@ async def ensure_current_month_salaries(target_month: str = None) -> None:
             tid = f.get("teacher_id")
             if tid:
                 faculty_hours_map[tid] = f
-    except Exception:
-        pass
+            tname = f.get("teacher_name")
+            if tname:
+                faculty_hours_map[tname.lower()] = f
+    except Exception as e:
+        print("Error fetching attendance hours summary:", e)
 
     for t in teachers:
         t_id_str = str(t.id)
         if t_id_str in existing_teacher_ids:
             continue
 
-        # Look up previous month's salary for this teacher to preserve their exact base salary
-        prev_salary = await SalaryPayment.find(
-            SalaryPayment.teacher.id == t.id
-        ).sort(-SalaryPayment.id).first_or_none()
-
-        base = 0.0
-        if prev_salary and prev_salary.base_salary and prev_salary.base_salary > 0:
-            base = float(prev_salary.base_salary)
-
-        # Check if attendance hours give a calculated salary
-        att_data = faculty_hours_map.get(t_id_str, {})
-        working_hours = float(att_data.get("total_hours", 0.0) or 0.0)
-        calc_salary = float(att_data.get("calculated_salary", 0.0) or 0.0)
-
-        if base <= 0:
-            if calc_salary > 0:
-                base = calc_salary
-            else:
-                rate = float(getattr(t, "hourly_rate", 0.0) or 0.0)
-                base = (rate * 160.0) if rate > 1.0 else 60000.0
-
-        # Known standard base salaries for key academy faculty
         user_obj = None
         if isinstance(t.user, User):
             user_obj = t.user
@@ -180,34 +170,25 @@ async def ensure_current_month_salaries(target_month: str = None) -> None:
                 pass
         t_name = (user_obj.full_name if user_obj else "").lower()
 
-        if base <= 0 or base < 1000:
-            if "veer" in t_name:
-                base = 60000.0
-            elif "shri" in t_name:
-                base = 50000.0
-            elif "more" in t_name:
-                base = 40000.0
-            elif "swami" in t_name:
-                base = 15000.0
-            elif "priya" in t_name or "kulkarni" in t_name:
-                base = 65000.0
-            elif "patil" in t_name or "sunita" in t_name:
-                base = 55000.0
-            elif "sharma" in t_name or "rajesh" in t_name:
-                base = 60000.0
-            else:
-                base = 60000.0
+        # Check if attendance hours give a calculated salary
+        att_data = faculty_hours_map.get(t_id_str) or (faculty_hours_map.get(t_name) if t_name else {})
+        working_hours = float(att_data.get("total_hours", 0.0) or 0.0)
+        rate = float(getattr(t, "hourly_rate", 0.0) or att_data.get("hourly_rate", 500.0) or 500.0)
+        if rate <= 1.0:
+            rate = 500.0
+        calc_salary = round(working_hours * rate, 2)
 
         new_record = SalaryPayment(
             teacher=t,
             month_name=target_month,
-            base_salary=base,
+            base_salary=calc_salary,
             allowances=0.0,
             deductions=0.0,
-            net_payable=base,
+            net_payable=calc_salary,
             amount_paid=0.0,
-            amount_pending=base,
+            amount_pending=calc_salary,
             working_hours=working_hours,
+            hourly_rate=rate,
             status="Processing",
             transaction_ref="--",
             installments=[]
@@ -221,6 +202,65 @@ async def get_all_salaries() -> list[dict]:
         print("Auto-ensure current month salary error:", e)
 
     salaries = await SalaryPayment.find_all().to_list()
+
+    # Cache monthly attendance summaries by month_name to calculate hours from check-in/out
+    month_summaries = {}
+    from app.services.attendance_service import get_teachers_monthly_hours_summary
+
+    distinct_months = set(s.month_name for s in salaries if s.month_name)
+    for m in distinct_months:
+        try:
+            summary = await get_teachers_monthly_hours_summary(m)
+            fac_map = {}
+            for f in summary.get("faculty_records", []):
+                if f.get("teacher_id"):
+                    fac_map[str(f["teacher_id"])] = f
+                if f.get("teacher_name"):
+                    fac_map[f["teacher_name"].lower()] = f
+            month_summaries[m] = fac_map
+        except Exception as ex:
+            print(f"Error fetching monthly hours for {m}:", ex)
+
+    # Dynamically sync calculated hours & salary for each salary record
+    for s in salaries:
+        t_id_str = None
+        t_name = ""
+        teacher_obj = None
+        if isinstance(s.teacher, Teacher):
+            teacher_obj = s.teacher
+        elif getattr(s, 'teacher', None):
+            try:
+                teacher_obj = await Teacher.get(s.teacher.ref.id)
+            except Exception:
+                pass
+        if teacher_obj:
+            t_id_str = str(teacher_obj.id)
+            if getattr(teacher_obj, "user", None):
+                try:
+                    u = teacher_obj.user if isinstance(teacher_obj.user, User) else await User.get(teacher_obj.user.ref.id)
+                    if u:
+                        t_name = u.full_name.lower()
+                except Exception:
+                    pass
+
+        fac_map = month_summaries.get(s.month_name, {})
+        att_data = fac_map.get(t_id_str) or (fac_map.get(t_name) if t_name else None)
+        if att_data:
+            hrs = float(att_data.get("total_hours", 0.0) or 0.0)
+            rate = float(getattr(s, "hourly_rate", 0.0) or (getattr(teacher_obj, "hourly_rate", 0.0) if teacher_obj else 0.0) or att_data.get("hourly_rate", 500.0) or 500.0)
+            if rate <= 1.0:
+                rate = 500.0
+            calc_sal = round(hrs * rate, 2)
+            s.working_hours = hrs
+            s.hourly_rate = rate
+
+            if s.status not in ["Disbursed", "Fully Paid"]:
+                s.base_salary = calc_sal
+                s.allowances = 0.0
+                s.net_payable = max(0.0, calc_sal - float(s.recovery or s.deductions or 0.0))
+                s.amount_pending = max(0.0, s.net_payable - float(s.amount_paid or 0.0))
+            await s.save()
+
     formatted = [await _format_salary(s) for s in salaries]
     # Sort chronologically descending so the new / current month is at the top
     formatted.sort(key=lambda x: (_month_sort_key(x.get("month", "")), x.get("teacherName", "")), reverse=True)
@@ -236,6 +276,30 @@ async def get_my_salaries(user_id: ObjectId) -> list[dict]:
     if not teacher:
         return []
     salaries = await SalaryPayment.find(SalaryPayment.teacher.id == teacher.id).to_list()
+
+    from app.services.attendance_service import get_teachers_monthly_hours_summary
+    for s in salaries:
+        try:
+            summary = await get_teachers_monthly_hours_summary(s.month_name)
+            for f in summary.get("faculty_records", []):
+                if str(f.get("teacher_id")) == str(teacher.id) or f.get("teacher_name", "").lower() == (teacher.employee_id or "").lower():
+                    hrs = float(f.get("total_hours", 0.0) or 0.0)
+                    rate = float(getattr(s, "hourly_rate", 0.0) or getattr(teacher, "hourly_rate", 0.0) or f.get("hourly_rate", 500.0) or 500.0)
+                    if rate <= 1.0:
+                        rate = 500.0
+                    calc_sal = round(hrs * rate, 2)
+                    s.working_hours = hrs
+                    s.hourly_rate = rate
+                    if s.status not in ["Disbursed", "Fully Paid"]:
+                        s.base_salary = calc_sal
+                        s.allowances = 0.0
+                        s.net_payable = max(0.0, calc_sal - float(s.recovery or s.deductions or 0.0))
+                        s.amount_pending = max(0.0, s.net_payable - float(s.amount_paid or 0.0))
+                    await s.save()
+                    break
+        except Exception:
+            pass
+
     formatted = [await _format_salary(s) for s in salaries]
     formatted.sort(key=lambda x: _month_sort_key(x.get("month", "")), reverse=True)
     return formatted
@@ -250,7 +314,8 @@ async def update_salary(
     yearly_salary: float = None,
     account_type: str = None,
     payment_mode: str = None,
-    working_hours: float = None
+    working_hours: float = None,
+    hourly_rate: float = None
 ) -> dict:
     try:
         s = await SalaryPayment.get(ObjectId(id))
@@ -270,6 +335,12 @@ async def update_salary(
             s.yearly_salary = round(float(net_payable or base_salary or 0.0) * 12.0, 2)
         if account_type:
             s.account_type = account_type
+        if payment_mode:
+            s.payment_mode = payment_mode
+        if working_hours is not None:
+            s.working_hours = float(working_hours)
+        if hourly_rate is not None:
+            s.hourly_rate = float(hourly_rate)
         if payment_mode:
             s.payment_mode = payment_mode
         if working_hours is not None:
@@ -398,9 +469,10 @@ async def generate_monthly_salaries(month_name: str):
         if not t:
             continue
         working_hours = float(f.get("total_hours", 0.0) or 0.0)
-        base = float(f.get("calculated_salary", 0.0) or 0.0)
-        if base <= 0 and working_hours > 0:
-            base = round(working_hours * float(f.get("hourly_rate", 500.0) or 500.0), 2)
+        rate = float(f.get("hourly_rate", 500.0) or getattr(t, "hourly_rate", 500.0) or 500.0)
+        if rate <= 1.0:
+            rate = 500.0
+        base = round(working_hours * rate, 2)
 
         existing = await SalaryPayment.find_one(SalaryPayment.teacher.id == t.id, SalaryPayment.month_name == month_label)
         
@@ -409,19 +481,22 @@ async def generate_monthly_salaries(month_name: str):
                 teacher=t,
                 month_name=month_label,
                 base_salary=base,
-                allowances=0,
-                deductions=0,
+                allowances=0.0,
+                deductions=0.0,
                 net_payable=base,
                 amount_paid=0.0,
                 amount_pending=base,
                 working_hours=working_hours,
+                hourly_rate=rate,
                 status="Processing",
                 transaction_ref="--"
             )
             await new_s.insert()
         elif existing.status in ["Processing", "Partially Paid"]:
             existing.base_salary = base
-            existing.net_payable = base + (existing.allowances or 0) - (existing.deductions or 0)
+            existing.allowances = 0.0
+            existing.hourly_rate = rate
+            existing.net_payable = max(0.0, base - (existing.recovery or existing.deductions or 0.0))
             existing.amount_pending = max(0.0, existing.net_payable - (getattr(existing, 'amount_paid', 0.0) or 0.0))
             existing.working_hours = working_hours
             await existing.save()

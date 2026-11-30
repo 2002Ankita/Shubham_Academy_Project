@@ -30,7 +30,8 @@ async def update_salary_endpoint(id: str, req: SalaryUpdateRequest, token: str =
         yearly_salary=req.yearlySalary,
         account_type=req.accountType,
         payment_mode=req.paymentMode,
-        working_hours=req.workingHours
+        working_hours=req.workingHours,
+        hourly_rate=req.hourlyRate
     )
 
 @router.post("/disburse/{id}", response_model=SalaryPaymentResponse)

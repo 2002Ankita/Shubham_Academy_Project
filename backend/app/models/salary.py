@@ -24,6 +24,7 @@ class SalaryPayment(Document):
     amount_paid: float = 0.0
     amount_pending: float = 0.0
     working_hours: float = 0.0
+    hourly_rate: float = 500.0
     status: str = "Processing"
     transaction_ref: str = "--"
     disbursed_date: Optional[datetime] = None
