@@ -11,6 +11,7 @@ import SendMarksModal from '../../components/modals/SendMarksModal';
 import { useAuth } from '../../hooks/useAuth';
 import {
   getUserBranch,
+  isSuperAdminUser,
   filterMarksByBranch,
   filterStudentsByBranch,
   filterExamsByBranch,
@@ -40,7 +41,8 @@ export default function EnterMarks() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const userBranch = getUserBranch(user);
-  const isAdminOrSuperAdmin = (user?.role || '').toLowerCase().includes('admin');
+  const isSuperAdmin = isSuperAdminUser(user) || (user?.role || '').toLowerCase().replace('-', '_').includes('super_admin') || (user?.role || '').toLowerCase().includes('super');
+  const isAdminOrSuperAdmin = (user?.role || '').toLowerCase().includes('admin') || isSuperAdmin;
   const handleBackToDashboard = () => {
     if (isAdminOrSuperAdmin || window.location.pathname.startsWith('/admin')) {
       navigate('/admin/dashboard');

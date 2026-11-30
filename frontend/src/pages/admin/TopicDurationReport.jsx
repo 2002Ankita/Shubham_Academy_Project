@@ -17,7 +17,8 @@ import {
   RotateCcw,
   Sparkles,
   ArrowRight,
-  Building2
+  Building2,
+  ShieldCheck
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { toast } from 'react-toastify';

@@ -2555,7 +2555,8 @@ export default function TeacherAttendanceTracker() {
               value={leaveForm.teacher_name}
               onChange={(e) => {
                 const val = e.target.value;
-                const matched = teachers.find((t) => (t.name || t.full_name) === val);
+                const teacherPool = scopedTeachers || teachersList || [];
+                const matched = teacherPool.find((t) => (t.name || t.full_name) === val);
                 setLeaveForm((prev) => ({
                   ...prev,
                   teacher_name: val,
@@ -2564,7 +2565,7 @@ export default function TeacherAttendanceTracker() {
               }}
             />
             <datalist id="staff-leave-options">
-              {teachers.map((t) => (
+              {(scopedTeachers || teachersList || []).map((t) => (
                 <option key={t.id} value={t.name || t.full_name} />
               ))}
             </datalist>
