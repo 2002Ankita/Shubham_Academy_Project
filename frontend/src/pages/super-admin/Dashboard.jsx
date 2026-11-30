@@ -280,8 +280,11 @@ export default function SuperAdminDashboard() {
   const dynamicGrowthData6Months = useMemo(() => dynamicGrowthData12Months.slice(6), [dynamicGrowthData12Months]);
   const growthData = timeRange === 'Last 6 Months' ? dynamicGrowthData6Months : dynamicGrowthData12Months;
 
+  // Safe alias for backward compatibility
+  const recentRegistrations = dynamicCampuses;
+
   const renderStatusAxisTick = ({ x, y, payload }) => {
-    const acad = recentRegistrations.find(
+    const acad = (dynamicCampuses || []).find(
       (r) => r.shortName === payload.value || r.name === payload.value
     );
     const statusColor =
