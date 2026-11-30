@@ -322,6 +322,15 @@ export default function EnterMarks() {
           category: 'Examinations & WhatsApp Alerts',
           priority: 'Normal',
           author: 'Direct Parent Dispatch',
+          studentName: notice.studentName,
+          student_name: notice.studentName,
+          studentId: notice.studentId || notice.student?.id,
+          student_id: notice.studentId || notice.student?.id,
+          rollNumber: notice.rollNumber || notice.student?.rollNumber,
+          roll_number: notice.rollNumber || notice.student?.rollNumber,
+          branch: notice.student?.branch || notice.student?.campus,
+          batch: notice.student?.batch || notice.student?.academicBatch || notice.student?.academic_batch,
+          standard: notice.student?.standard || notice.student?.class,
           details: `Marks for ${notice.studentName} (${notice.subject}: ${notice.obtainedMarks}/${notice.maxMarks}, ${pctStr}) were dispatched directly to parent mobile (${notice.maskedPhone || cleanDigits.slice(-4)}).`
         });
       } catch (e) {

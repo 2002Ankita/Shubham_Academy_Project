@@ -168,6 +168,8 @@ export default function SendMarksModal({
           type: 'exam',
           category: 'Examinations & SMS Alerts',
           priority: 'High',
+          forTeacherOnly: true,
+          forFacultyOnly: true,
           author: 'Automated SMS Gateway',
           details: `Marks notifications for ${exam?.title || exam?.exam_name || exam?.subject} were dispatched to parents of ${summary.total || selectedIds.length} students. Confirmation SMS alert delivered to registered teacher mobile (${teacherInfo.masked_mobile || 'on file'}).`
         });

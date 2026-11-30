@@ -67,13 +67,32 @@ export function getCurrentStoredUser() {
 export function isPermittedForStudent(notif, studentUser = null) {
   if (!notif) return false;
 
+  const currentStudent = studentUser || getCurrentStoredUser();
   const title = String(notif.title || '').toLowerCase();
   const category = String(notif.category || '').toLowerCase();
   const type = String(notif.type || '').toLowerCase();
   const details = String(notif.details || notif.content || notif.message || '').toLowerCase();
-  const recipient = String(notif.recipient_label || '').toLowerCase();
+  const recipient = String(notif.recipient_label || notif.recipient || '').toLowerCase();
+  const targetAud = String(notif.targetAudience || notif.target_audiences?.[0] || '').toLowerCase();
+  const notifBranch = String(notif.branch || '').toLowerCase();
 
   // 1. ABSOLUTELY BLOCKED FOR STUDENTS:
+  // Faculty only / Teacher only flags
+  if (
+    notif.forSuperAdminOnly ||
+    notif.forAdminOnly ||
+    notif.forTeacherOnly ||
+    notif.forFacultyOnly ||
+    recipient.includes('super admin') ||
+    recipient.includes('admin only') ||
+    recipient.includes('faculty only') ||
+    recipient.includes('teacher only') ||
+    title.includes('super admin') ||
+    (targetAud.includes('teacher') && !targetAud.includes('student') && !targetAud.includes('all'))
+  ) {
+    return false;
+  }
+
   // Teacher Salary & Faculty Payroll
   if (
     category.includes('payroll') ||
@@ -108,29 +127,160 @@ export function isPermittedForStudent(notif, studentUser = null) {
     return false;
   }
 
-  // Admin / Super Admin only notifications
-  if (notif.forSuperAdminOnly || recipient.includes('super admin') || title.includes('super admin')) {
-    return false;
-  }
+  // 2. CHECK IF THIS NOTIFICATION IS TARGETED TO AN INDIVIDUAL STUDENT
+  // (e.g. Marks sent to a student, Admission confirmation for a student, Fee receipt for a student)
+  let nName = String(notif.student_name || notif.studentName || '').toLowerCase().trim();
+  const nRoll = String(notif.roll_number || notif.rollNumber || '').toLowerCase().trim();
+  const nId = String(notif.studentId || notif.student_id || notif.recipient_student_id || '').toLowerCase().trim();
 
-  // Admission confirmations sent to parents of OTHER students (administrative registration alerts)
-  if (
-    (category.includes('admissions') || type.includes('admission') || title.includes('admission confirmation')) &&
-    title.includes('admission confirmation sent')
-  ) {
-    if (studentUser) {
-      const sName = String(studentUser.name || studentUser.full_name || '').toLowerCase().trim();
-      const sRoll = String(studentUser.rollNumber || studentUser.student_id || studentUser.id || '').toLowerCase().trim();
-      const nName = String(notif.student_name || notif.studentName || '').toLowerCase().trim();
-      const nRoll = String(notif.roll_number || notif.rollNumber || '').toLowerCase().trim();
-      const isMine = (sRoll && nRoll && sRoll === nRoll) || (sName && nName && (sName.includes(nName) || nName.includes(sName)));
-      if (isMine) return true;
+  // Parse student name from title or details if not explicitly present on the object
+  if (!nName) {
+    if (title.includes('marks sent:')) {
+      nName = title.split('marks sent:')[1].split(/[\(\-\,\:]/)[0].trim().toLowerCase();
+    } else if (title.includes('marks sent to')) {
+      nName = title.split('marks sent to')[1].split(/[\(\-\,\:]/)[0].trim().toLowerCase();
+    } else if (title.includes('marks for ')) {
+      nName = title.split('marks for ')[1].split(/[\(\-\,\:]/)[0].trim().toLowerCase();
+    } else if (title.includes('admission confirmation sent:')) {
+      nName = title.split('admission confirmation sent:')[1].split(/[\(\-\,\:]/)[0].trim().toLowerCase();
+    } else if (title.includes('admission confirmation sent to')) {
+      nName = title.split('admission confirmation sent to')[1].split(/[\(\-\,\:]/)[0].trim().toLowerCase();
+    } else if (title.includes('admission confirmed by')) {
+      nName = title.split(':')[1]?.trim()?.toLowerCase() || '';
+    } else if (details.includes('marks for ')) {
+      nName = details.split('marks for ')[1].split(/[\(\-\,\:]/)[0].trim().toLowerCase();
     }
-    return false;
   }
 
-  // 2. EXPLICITLY PERMITTED CATEGORIES & TYPES FOR STUDENTS:
-  // A) Fee related
+  const isIndividual = Boolean(
+    nName ||
+    nRoll ||
+    nId ||
+    title.includes('marks sent') ||
+    title.includes('marks for') ||
+    title.includes('admission confirmation sent') ||
+    title.includes('admission confirmed') ||
+    (category.includes('accounts') && (title.includes('receipt') || title.includes('fee payment verified')))
+  );
+
+  if (isIndividual) {
+    if (!currentStudent) return false;
+
+    const sName = String(currentStudent.name || currentStudent.full_name || '').toLowerCase().trim();
+    const sRoll = String(currentStudent.rollNumber || currentStudent.roll_number || currentStudent.student_id || currentStudent.id || '').toLowerCase().trim();
+    const sId = String(currentStudent.id || currentStudent._id || currentStudent.studentId || '').toLowerCase().trim();
+
+    const rollMatches = Boolean(sRoll && nRoll && sRoll === nRoll);
+    const idMatches = Boolean(sId && nId && sId === nId);
+
+    let nameMatches = false;
+    if (sName && nName) {
+      const cleanS = sName.replace(/[^a-z0-9]/g, ' ').trim();
+      const cleanN = nName.replace(/[^a-z0-9]/g, ' ').trim();
+      nameMatches = cleanS.includes(cleanN) || cleanN.includes(cleanS);
+      if (!nameMatches) {
+        const sFirst = cleanS.split(/\s+/)[0];
+        const nFirst = cleanN.split(/\s+/)[0];
+        if (sFirst && nFirst && sFirst.length >= 3 && sFirst === nFirst) {
+          nameMatches = true;
+        }
+      }
+    }
+
+    // If notification is explicitly for another student, STRICTLY BLOCK it!
+    if (nName && sName && !nameMatches) {
+      return false;
+    }
+    if (nRoll && sRoll && !rollMatches) {
+      return false;
+    }
+    if (nId && sId && !idMatches && !nameMatches) {
+      return false;
+    }
+
+    // Must have at least one valid match to display an individual notification
+    if (!rollMatches && !idMatches && !nameMatches) {
+      return false;
+    }
+
+    return true; // Confirmed match for this individual student
+  }
+
+  // 3. BRANCH RESTRICTION (For announcements, notices, general broadcasts)
+  if (currentStudent) {
+    const sBranch = String(currentStudent.branch || currentStudent.campus || '').toLowerCase().trim();
+    const isMangal = sBranch.includes('mangal');
+    const isTara = sBranch.includes('tarabai');
+
+    if (notifBranch) {
+      const isUniversal = notifBranch === 'all' || notifBranch.includes('all') || notifBranch.includes('both') || notifBranch === 'universal';
+      if (!isUniversal) {
+        if (isMangal && !notifBranch.includes('mangal')) return false;
+        if (isTara && !notifBranch.includes('tarabai')) return false;
+      }
+    }
+
+    if (targetAud) {
+      if (isMangal && targetAud.includes('tarabai') && !targetAud.includes('mangal') && !targetAud.includes('all branches')) return false;
+      if (isTara && (targetAud.includes('mangalvar') || targetAud.includes('mangalwar')) && !targetAud.includes('tarabai') && !targetAud.includes('all branches')) return false;
+    }
+  }
+
+  // 4. BATCH & STANDARD RESTRICTION (For announcements, notices, cancellations, schedules)
+  if (currentStudent) {
+    const sBatch = String(currentStudent.batch || currentStudent.academic_batch || currentStudent.academicBatch || '').toLowerCase().trim();
+    const sStd = String(currentStudent.standard || currentStudent.class || (sBatch.includes('12') ? '12th' : (sBatch.includes('11') ? '11th' : ''))).toLowerCase().trim();
+    const is12th = sStd.includes('12') || sBatch.includes('12');
+    const is11th = sStd.includes('11') || sBatch.includes('11');
+
+    const nStd = String(notif.standard || '').toLowerCase().trim();
+    const nBatch = String(notif.batch || '').toLowerCase().trim();
+    const nTargetBatches = (notif.target_batches || []).map(b => String(b).toLowerCase().trim());
+
+    // Standard check (11th vs 12th)
+    if (is12th) {
+      if ((targetAud.includes('11th') || nStd.includes('11') || title.includes('for 11th')) &&
+          !targetAud.includes('12') && !targetAud.includes('all students') && !targetAud.includes('all branches') && !title.includes('12th')) {
+        return false;
+      }
+    } else if (is11th) {
+      if ((targetAud.includes('12th') || nStd.includes('12') || title.includes('for 12th')) &&
+          !targetAud.includes('11') && !targetAud.includes('all students') && !targetAud.includes('all branches') && !title.includes('11th')) {
+        return false;
+      }
+    }
+
+    // Specific stream / batch check (e.g. PCM vs PCB) if student has a defined batch
+    if (sBatch && sBatch !== 'pending selection' && sBatch !== 'null') {
+      const isPCM = sBatch.includes('pcm') && !sBatch.includes('pcmb');
+      const isPCB = sBatch.includes('pcb') && !sBatch.includes('pcmb');
+
+      if (isPCM) {
+        if ((targetAud.includes('pcb') || nBatch.includes('pcb')) &&
+            !targetAud.includes('pcm') && !nBatch.includes('pcm') && !targetAud.includes('all batches') && !targetAud.includes('all students')) {
+          return false;
+        }
+      } else if (isPCB) {
+        if ((targetAud.includes('pcm') || nBatch.includes('pcm')) &&
+            !targetAud.includes('pcb') && !nBatch.includes('pcb') && !targetAud.includes('all batches') && !targetAud.includes('all students')) {
+          return false;
+        }
+      }
+
+      if (nTargetBatches.length > 0) {
+        const matchesAnyBatch = nTargetBatches.some(b =>
+          b.includes('all') ||
+          sBatch.includes(b) ||
+          b.includes(sBatch) ||
+          (is11th && b.includes('11')) ||
+          (is12th && b.includes('12'))
+        );
+        if (!matchesAnyBatch) return false;
+      }
+    }
+  }
+
+  // 5. EXPLICITLY PERMITTED CATEGORIES FOR STUDENTS
   const isFee =
     category.includes('fee') ||
     category.includes('accounts') ||
@@ -141,7 +291,6 @@ export function isPermittedForStudent(notif, studentUser = null) {
     title.includes('discount') ||
     title.includes('cash fee');
 
-  // B) Scheduled classes, timetable, lecture timing
   const isClassOrTimetable =
     category.includes('timetable') ||
     category.includes('schedule') ||
@@ -153,7 +302,6 @@ export function isPermittedForStudent(notif, studentUser = null) {
     title.includes('class timing') ||
     title.includes('rescheduled');
 
-  // C) Exams & Results
   const isExam =
     category.includes('exam') ||
     type.includes('exam') ||
@@ -162,14 +310,12 @@ export function isPermittedForStudent(notif, studentUser = null) {
     title.includes('marks') ||
     title.includes('result');
 
-  // D) Cancelled lectures
   const isCancelled =
     type === 'lecture_cancelled' ||
     category.includes('cancellation') ||
     title.includes('cancelled') ||
     details.includes('cancelled');
 
-  // E) Official Academy Notices & Circulars
   const isAcademicNotice =
     category.includes('academic') ||
     category.includes('holiday') ||
@@ -182,17 +328,6 @@ export function isPermittedForStudent(notif, studentUser = null) {
     notif.category === 'Study Materials';
 
   if (isFee || isClassOrTimetable || isExam || isCancelled || isAcademicNotice) {
-    if (isFee && (notif.student_name || notif.studentName || notif.roll_number || notif.rollNumber || notif.studentId) && studentUser) {
-      const sName = String(studentUser.name || studentUser.full_name || '').toLowerCase().trim();
-      const sRoll = String(studentUser.rollNumber || studentUser.student_id || studentUser.id || '').toLowerCase().trim();
-      const nName = String(notif.student_name || notif.studentName || '').toLowerCase().trim();
-      const nRoll = String(notif.roll_number || notif.rollNumber || '').toLowerCase().trim();
-      const nId = String(notif.studentId || '').toLowerCase().trim();
-
-      if (nRoll && sRoll && nRoll !== sRoll && !title.includes('all')) return false;
-      if (nId && studentUser.id && nId !== String(studentUser.id) && !title.includes('all')) return false;
-      if (nName && sName && !sName.includes(nName) && !nName.includes(sName) && !title.includes('all')) return false;
-    }
     return true;
   }
 
