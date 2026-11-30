@@ -286,6 +286,18 @@ export default function TopicDurationPlanner() {
     return matched.length > 0 ? matched : list;
   }, [topicPlans, user]);
 
+  // Helper to calculate pending periods for a topic
+  const getTopicPendingPeriods = (topic) => {
+    const completed = getTopicCompletedPeriods(topic);
+    const required = parseInt(topic.requiredPeriods || topic.required_periods, 10) || 1;
+    return Math.max(required - completed, 0);
+  };
+
+  // Topics with pending periods
+  const topicsWithPending = useMemo(() => {
+    return myTopicPlans.filter(t => getTopicPendingPeriods(t) > 0);
+  }, [myTopicPlans, dailyActivities]);
+
   // Metrics
   const totalPlannedTopics = myTopicPlans.length;
   const totalRequiredPeriods = myTopicPlans.reduce((sum, t) => sum + (parseInt(t.requiredPeriods || t.required_periods, 10) || 0), 0);
@@ -305,7 +317,14 @@ export default function TopicDurationPlanner() {
       subjTitle.includes(searchTerm.toLowerCase()) ||
       batchTitle.includes(searchTerm.toLowerCase());
 
-    const matchesStatus = statusFilter === 'All' || item.status === statusFilter;
+    const pendingCount = getTopicPendingPeriods(item);
+    const isCompleted = pendingCount === 0;
+
+    const matchesStatus =
+      statusFilter === 'All' ||
+      (statusFilter === 'Pending' && pendingCount > 0) ||
+      (statusFilter === 'Completed' && isCompleted) ||
+      item.status === statusFilter;
 
     const isTP = (item.branch || '').toLowerCase().includes('tarabai') || (item.batch || '').toLowerCase().includes('tarabai') || (item.branch || '').toLowerCase().includes('tp');
     const isMP = (item.branch || '').toLowerCase().includes('mangal') || (item.batch || '').toLowerCase().includes('mangal') || (item.branch || '').toLowerCase().includes('mp');
@@ -661,23 +680,117 @@ export default function TopicDurationPlanner() {
         <div className="col-12 col-sm-6 col-lg-3">
           <div
             className="sa-card bg-white border p-3 rounded-4 shadow-xs h-100 d-flex flex-column justify-content-between"
-            style={{ borderColor: '#E2E8F0', borderLeft: '4px solid #D97718' }}
+            style={{ borderColor: '#E2E8F0', borderLeft: '4px solid #D97718', cursor: 'pointer' }}
+            onClick={() => setStatusFilter(statusFilter === 'Pending' ? 'All' : 'Pending')}
+            title="Click to toggle filter for topics with pending lectures"
           >
             <div className="d-flex align-items-center justify-content-between mb-2">
-              <span className="text-sa-muted fw-semibold" style={{ fontSize: '12px' }}>Pending Periods</span>
+              <span className="text-sa-muted fw-semibold" style={{ fontSize: '12px' }}>Pending Lectures</span>
               <div className="rounded-3 d-flex align-items-center justify-content-center" style={{ width: '34px', height: '34px', backgroundColor: '#FEF8EB', color: '#D97718' }}>
                 <Zap size={17} />
               </div>
             </div>
             <div>
               <div className="fw-bold brand-font text-sa-charcoal" style={{ fontSize: '24px', lineHeight: 1.15 }}>
-                {totalPendingPeriods} <span style={{ fontSize: '14px', fontWeight: 500, color: '#64748B' }}>periods</span>
+                {totalPendingPeriods} <span style={{ fontSize: '14px', fontWeight: 500, color: '#64748B' }}>lectures</span>
               </div>
-              <span className="text-warning-emphasis fw-semibold mt-1 d-block" style={{ fontSize: '11px' }}>Remaining in syllabus</span>
+              <span className="text-warning-emphasis fw-semibold mt-1 d-block" style={{ fontSize: '11px' }}>
+                Across {topicsWithPending.length} topic{topicsWithPending.length === 1 ? '' : 's'} (click to view)
+              </span>
             </div>
           </div>
         </div>
       </div>
+
+      {/* 2.5 Topic Lectures Notification & Awareness Banner */}
+      {topicsWithPending.length > 0 && (
+        <div
+          className="p-3 px-3.5 rounded-3 border d-flex flex-column flex-md-row align-items-start align-items-md-center justify-content-between gap-3 shadow-xs"
+          style={{
+            backgroundColor: '#FFFBEB',
+            borderColor: '#FCD34D',
+            borderLeft: '5px solid #D97706'
+          }}
+        >
+          <div className="d-flex align-items-start gap-2.5">
+            <div
+              className="d-flex align-items-center justify-content-center rounded-circle flex-shrink-0 mt-0.5"
+              style={{ width: '34px', height: '34px', backgroundColor: '#FEF3C7', color: '#D97706' }}
+            >
+              <Clock size={18} strokeWidth={2.5} />
+            </div>
+            <div>
+              <div className="d-flex align-items-center gap-2 flex-wrap">
+                <span className="fw-bold" style={{ fontSize: '13.5px', color: '#92400E' }}>
+                  🔔 Topic Lectures Pending Notification: {totalPendingPeriods} Lecture{totalPendingPeriods === 1 ? '' : 's'} Remaining Across {topicsWithPending.length} Topic{topicsWithPending.length === 1 ? '' : 's'}
+                </span>
+                <span
+                  className="badge rounded-pill fw-bold"
+                  style={{ backgroundColor: '#D97706', color: '#FFFFFF', fontSize: '11px', padding: '3px 8px' }}
+                >
+                  Pacing Awareness
+                </span>
+              </div>
+              <p className="m-0 mt-1" style={{ fontSize: '12px', color: '#78350F', lineHeight: 1.45 }}>
+                Stay aware of remaining lectures per topic to finish the curriculum on schedule. The following topics have pending lectures:
+              </p>
+              <div className="d-flex flex-wrap align-items-center gap-1.5 mt-2">
+                {topicsWithPending.map((t) => {
+                  const pendingLectures = getTopicPendingPeriods(t);
+                  return (
+                    <span
+                      key={t.id || t.topic_id}
+                      className="badge rounded-pill d-inline-flex align-items-center gap-1.5"
+                      style={{
+                        backgroundColor: '#FFFFFF',
+                        color: '#92400E',
+                        border: '1px solid #FDE68A',
+                        fontSize: '11.5px',
+                        padding: '4px 9px',
+                        fontWeight: 600
+                      }}
+                    >
+                      <span className="text-truncate" style={{ maxWidth: '240px' }}>{t.topicName}</span>
+                      <span
+                        className="badge rounded-pill"
+                        style={{
+                          backgroundColor: '#FEF2F2',
+                          color: '#991B1B',
+                          border: '1px solid #FECACA',
+                          fontSize: '10.5px',
+                          padding: '2px 6px'
+                        }}
+                      >
+                        {pendingLectures} pending
+                      </span>
+                    </span>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          <div className="d-flex align-items-center gap-2 flex-shrink-0 align-self-start align-self-md-center">
+            <button
+              type="button"
+              onClick={() => setStatusFilter(statusFilter === 'Pending' ? 'All' : 'Pending')}
+              className="btn btn-sm fw-semibold shadow-xs"
+              style={{
+                backgroundColor: statusFilter === 'Pending' ? '#D97706' : '#FFFFFF',
+                color: statusFilter === 'Pending' ? '#FFFFFF' : '#92400E',
+                border: '1.5px solid #D97706',
+                borderRadius: '8px',
+                fontSize: '12px',
+                padding: '6px 12px',
+                whiteSpace: 'nowrap'
+              }}
+            >
+              <Zap size={14} className="me-1" />
+              <span>{statusFilter === 'Pending' ? 'Show All Topics' : 'Filter Pending Topics'}</span>
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* 3. Topics Table Card */}
       <div
@@ -689,7 +802,7 @@ export default function TopicDurationPlanner() {
             Curriculum Topics & Required Periods Matrix
           </h2>
           <span className="text-sa-muted small" style={{ fontSize: '12px' }}>
-            Showing {filteredTopics.length} planned topics with required periods and completion tracking
+            Showing {filteredTopics.length} planned topics with required periods, completion status, and pending lectures awareness
           </span>
         </div>
 
@@ -724,9 +837,10 @@ export default function TopicDurationPlanner() {
               className="form-select form-select-sm"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              style={{ height: '36px', fontSize: '12.5px', borderRadius: '8px', width: '150px' }}
+              style={{ height: '36px', fontSize: '12.5px', borderRadius: '8px', minWidth: '175px' }}
             >
               <option value="All">All Statuses</option>
+              <option value="Pending">⏳ Pending Lectures Only</option>
               <option value="In Progress">In Progress</option>
               <option value="Completed">Completed</option>
               <option value="Upcoming">Upcoming</option>
@@ -736,22 +850,23 @@ export default function TopicDurationPlanner() {
 
         {/* Matrix Table */}
         <div className="table-responsive border rounded-3 overflow-hidden" style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch', scrollbarWidth: 'thin', borderColor: '#FEE2E2', borderRadius: '12px' }}>
-          <table className="table table-hover align-middle m-0" style={{ minWidth: '1050px', fontSize: '13px' }}>
+          <table className="table table-hover align-middle m-0" style={{ minWidth: '1100px', fontSize: '13px' }}>
             <thead style={{ backgroundColor: '#FFF5F5', borderBottom: '1.5px solid #FEE2E2' }}>
               <tr style={{ height: '42px' }}>
-                <th style={{ width: '12%', padding: '10px 14px', fontWeight: 700, color: '#8B1216', fontSize: '11.5px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Branch</th>
-                <th style={{ width: '26%', padding: '10px 14px', fontWeight: 700, color: '#8B1216', fontSize: '11.5px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Chapter & Topic</th>
-                <th style={{ width: '18%', padding: '10px 14px', fontWeight: 700, color: '#8B1216', fontSize: '11.5px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Subject / Batch</th>
-                <th style={{ width: '16%', padding: '10px 14px', fontWeight: 700, color: '#8B1216', fontSize: '11.5px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Required Duration</th>
-                <th style={{ width: '14%', padding: '10px 14px', fontWeight: 700, color: '#8B1216', fontSize: '11.5px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Pacing Progress</th>
-                <th style={{ width: '10%', padding: '10px 14px', fontWeight: 700, color: '#8B1216', fontSize: '11.5px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Status</th>
+                <th style={{ width: '11%', padding: '10px 14px', fontWeight: 700, color: '#8B1216', fontSize: '11.5px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Branch</th>
+                <th style={{ width: '23%', padding: '10px 14px', fontWeight: 700, color: '#8B1216', fontSize: '11.5px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Chapter & Topic</th>
+                <th style={{ width: '15%', padding: '10px 14px', fontWeight: 700, color: '#8B1216', fontSize: '11.5px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Subject / Batch</th>
+                <th style={{ width: '14%', padding: '10px 14px', fontWeight: 700, color: '#8B1216', fontSize: '11.5px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Allocated Duration</th>
+                <th style={{ width: '13%', padding: '10px 14px', fontWeight: 700, color: '#8B1216', fontSize: '11.5px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Pacing Progress</th>
+                <th style={{ width: '14%', padding: '10px 14px', fontWeight: 700, color: '#8B1216', fontSize: '11.5px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Pending Lectures</th>
+                <th style={{ width: '6%', padding: '10px 14px', fontWeight: 700, color: '#8B1216', fontSize: '11.5px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Status</th>
                 <th style={{ width: '4%', padding: '10px 14px', fontWeight: 700, color: '#8B1216', fontSize: '11.5px', textTransform: 'uppercase', letterSpacing: '0.04em', textAlign: 'right' }}>Actions</th>
               </tr>
             </thead>
             <tbody>
               {filteredTopics.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="text-center py-5 text-sa-muted" style={{ fontSize: '13px' }}>
+                  <td colSpan={8} className="text-center py-5 text-sa-muted" style={{ fontSize: '13px' }}>
                     No topic duration plans found. Click <strong>Plan New Topic Duration</strong> to add one.
                   </td>
                 </tr>
@@ -759,6 +874,7 @@ export default function TopicDurationPlanner() {
                 filteredTopics.map((topic) => {
                   const completed = getTopicCompletedPeriods(topic);
                   const required = parseInt(topic.requiredPeriods, 10) || 1;
+                  const pendingLectures = Math.max(required - completed, 0);
                   const percent = Math.min(Math.round((completed / required) * 100), 100);
                   const totalMins = required * (topic.periodDurationMins || 45);
                   const totalHours = (totalMins / 60).toFixed(1);
@@ -838,6 +954,46 @@ export default function TopicDurationPlanner() {
                             }}
                           />
                         </div>
+                      </td>
+                      <td style={{ padding: '10px 14px', whiteSpace: 'nowrap' }}>
+                        {pendingLectures > 0 ? (
+                          <div className="d-flex flex-column gap-1">
+                            <span
+                              className="badge rounded-pill fw-bold d-inline-flex align-items-center gap-1 shadow-2xs"
+                              style={{
+                                backgroundColor: '#FEF2F2',
+                                color: '#991B1B',
+                                border: '1px solid #FCA5A5',
+                                fontSize: '12px',
+                                padding: '4px 10px',
+                                width: 'fit-content'
+                              }}
+                            >
+                              <Clock size={12} strokeWidth={2.5} />
+                              <span>{pendingLectures} Lecture{pendingLectures > 1 ? 's' : ''} Pending</span>
+                            </span>
+                            {topic.targetDate && (
+                              <span className="text-muted" style={{ fontSize: '10.5px' }}>
+                                Target: {topic.targetDate}
+                              </span>
+                            )}
+                          </div>
+                        ) : (
+                          <span
+                            className="badge rounded-pill fw-semibold d-inline-flex align-items-center gap-1"
+                            style={{
+                              backgroundColor: '#ECFDF5',
+                              color: '#065F46',
+                              border: '1px solid #A7F3D0',
+                              fontSize: '11px',
+                              padding: '3px 8px',
+                              width: 'fit-content'
+                            }}
+                          >
+                            <CheckCircle2 size={12} />
+                            <span>0 Pending (Done)</span>
+                          </span>
+                        )}
                       </td>
                       <td style={{ padding: '10px 14px', whiteSpace: 'nowrap' }}>
                         <span

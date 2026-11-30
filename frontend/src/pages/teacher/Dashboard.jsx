@@ -102,6 +102,10 @@ export default function TeacherDashboard() {
   const [todayAttendance, setTodayAttendance] = useState(null);
   const [attendanceActionLoading, setAttendanceActionLoading] = useState(false);
 
+  // Topic Duration Matrix pending lectures state for teacher awareness
+  const [pendingTopicLecturesCount, setPendingTopicLecturesCount] = useState(0);
+  const [pendingTopicsList, setPendingTopicsList] = useState([]);
+
   // Working Faculty state
   const [workingFaculty, setWorkingFaculty] = useState([]);
   const [showAddFacultyModal, setShowAddFacultyModal] = useState(false);

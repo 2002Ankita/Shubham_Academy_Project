@@ -202,11 +202,6 @@ export default function TeacherList() {
               )
             },
             {
-              key: 'monthlySalary',
-              title: 'Base Salary',
-              render: (val) => <span className="fw-semibold">₹ {val?.toLocaleString()}</span>
-            },
-            {
               key: 'monthlyStatus',
               title: `${selectedMonth.split(' ')[0]} Payout`,
               render: (_, row) => {
