@@ -782,19 +782,13 @@ export default function TeacherSalary() {
             {
               key: 'workingHours',
               title: 'Hours',
-              render: (val, row) => {
+              render: (val) => {
                 const hrs = Number(val || 0);
-                const rate = Number(row.hourlyRate || 500);
                 return (
-                  <div>
-                    <span className="badge bg-light text-dark border d-inline-flex align-items-center gap-1 fw-semibold" style={{ fontSize: '11px' }}>
-                      <Clock size={11} className="text-primary" />
-                      <span>{hrs} hrs</span>
-                    </span>
-                    <div className="text-sa-muted mt-0.5" style={{ fontSize: '10.5px' }}>
-                      ₹{rate}/hr
-                    </div>
-                  </div>
+                  <span className="badge bg-light text-dark border d-inline-flex align-items-center gap-1 fw-semibold" style={{ fontSize: '11px' }}>
+                    <Clock size={11} className="text-primary" />
+                    <span>{hrs} hrs</span>
+                  </span>
                 );
               }
             },

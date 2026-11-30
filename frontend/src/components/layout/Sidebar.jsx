@@ -575,10 +575,13 @@ export default function Sidebar({ isOpen, onClose, width, isStudent: propIsStude
               />
             </div>
             <div
-              className="text-white text-opacity-90 mt-1.5"
+              className="text-white text-opacity-90 mt-1.5 text-center"
               style={{ fontSize: '0.75rem', letterSpacing: '0.03em', fontWeight: 500 }}
             >
-              The Path to Success
+              <div>The Path to Success</div>
+              <div className="text-white fw-bold mt-0.5" style={{ fontSize: '0.76rem', letterSpacing: '0.06em' }}>
+                Kolhapur
+              </div>
             </div>
             {/* Role Badge for Super Admin */}
             {isSuperAdmin && (
