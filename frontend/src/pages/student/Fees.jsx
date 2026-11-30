@@ -144,25 +144,58 @@ export default function StudentFees() {
     }
   };
 
+  // Helper for strict student matching (no partial substring leaks like "priya" matching "riya")
+  const matchesStudent = (item, studentUser, stuData, feeData) => {
+    if (!item) return false;
+    const pId = String(item.studentId || item.student_id || '').trim().toLowerCase();
+    const pRoll = String(item.rollNumber || item.roll_number || '').trim().toLowerCase();
+    const pName = String(item.studentName || item.student_name || '').trim().toLowerCase();
+
+    const uId = String(studentUser?.id || '').trim().toLowerCase();
+    const dId = String(feeData?.student_id || '').trim().toLowerCase();
+    const sId = String(stuData?.id || stuData?.student_id || '').trim().toLowerCase();
+
+    const uRoll = String(studentUser?.roll_number || studentUser?.rollNo || studentUser?.student_id || '').trim().toLowerCase();
+    const dRoll = String(feeData?.roll_number || '').trim().toLowerCase();
+    const sRoll = String(stuData?.rollNumber || stuData?.student_id || '').trim().toLowerCase();
+
+    // 1. Direct ID match
+    if (pId && (pId === uId || pId === dId || pId === sId)) return true;
+
+    // 2. Direct Roll Number match
+    if (pRoll && (pRoll === uRoll || pRoll === dRoll || pRoll === sRoll)) return true;
+
+    // If item has a roll number or ID that actively contradicts this student, reject immediately!
+    if (pRoll && uRoll && pRoll !== uRoll && !pRoll.includes('n/a')) return false;
+    if (pId && uId && pId !== uId && !pId.includes('n/a')) return false;
+
+    // 3. Strict Name matching (only when IDs/Rolls don't contradict)
+    const uName = String(studentUser?.full_name || studentUser?.name || '').trim().toLowerCase();
+    const sName = String(stuData?.full_name || stuData?.name || '').trim().toLowerCase();
+    const targetNames = [uName, sName].filter(Boolean);
+
+    if (pName && targetNames.length > 0) {
+      const cleanP = pName.replace(/[^a-z0-9\s]/g, '').trim();
+      for (const t of targetNames) {
+        const cleanT = t.replace(/[^a-z0-9\s]/g, '').trim();
+        if (!cleanP || !cleanT) continue;
+        if (cleanP === cleanT) return true;
+        const wordsP = cleanP.split(/\s+/).filter(Boolean);
+        const wordsT = cleanT.split(/\s+/).filter(Boolean);
+        if (wordsP.length === 1 && wordsT.length >= 1 && wordsP[0] === wordsT[0]) return true;
+        if (wordsT.length === 1 && wordsP.length >= 1 && wordsT[0] === wordsP[0]) return true;
+        if (wordsP.length >= 2 && wordsT.length >= 2 && wordsP[0] === wordsT[0] && wordsP[wordsP.length - 1] === wordsT[wordsT.length - 1]) return true;
+      }
+    }
+
+    return false;
+  };
+
   // Load offline fee requests submitted by this student
-  const loadOfflineRequests = async () => {
+  const loadOfflineRequests = async (stuData = null, feeData = null) => {
     try {
       const all = await feeService.getOfflineFeeRequests({ branch: studentBranch });
-      const currentStudentName = (user?.full_name || user?.name || '').trim().toLowerCase();
-      const currentRoll = (user?.roll_number || user?.rollNo || '').trim().toLowerCase();
-      const currentId = String(user?.id || '').trim().toLowerCase();
-
-      const myRequests = (all || []).filter((r) => {
-        const rId = String(r.student_id || '').trim().toLowerCase();
-        const rRoll = (r.roll_number || '').trim().toLowerCase();
-        const rName = (r.student_name || '').trim().toLowerCase();
-
-        return (
-          (currentId && (rId === currentId || currentId.includes(rId) || rId.includes(currentId))) ||
-          (currentRoll && rRoll && rRoll === currentRoll) ||
-          (currentStudentName && rName && (rName === currentStudentName || rName.includes(currentStudentName) || currentStudentName.includes(rName)))
-        );
-      });
+      const myRequests = (all || []).filter((r) => matchesStudent(r, user, stuData, feeData));
       setOfflineRequests(myRequests);
     } catch (err) {
       console.warn('Failed to load offline fee requests:', err);
@@ -198,56 +231,69 @@ export default function StudentFees() {
             studentService.getById(user.id).catch(() => null)
           ]);
 
-          if (detailData) {
-            setDetails(detailData);
-          } else if (stuObj) {
-            setDetails({
-              total_fees: stuObj.totalFees || stuObj.total_fees || 0,
-              amount_paid: stuObj.paidFees || stuObj.paid_fees || 0,
-              pending_fees: stuObj.remainingFees != null ? stuObj.remainingFees : (stuObj.remaining_fees || 0),
-              original_fees: stuObj.originalFees || stuObj.original_fees || 0,
-              discount_amount: stuObj.discountAmount || stuObj.discount_amount || 0,
-              discount_status: stuObj.discountStatus || stuObj.discount_status || 'NONE',
-              discount_reason: stuObj.discountReason || stuObj.discount_reason,
-              discount_approved_by: stuObj.discountApprovedBy || stuObj.discount_approved_by
-            });
-          }
+          loadOfflineRequests(stuObj, detailData);
 
-          const currentStudentName = (user?.full_name || user?.name || '').trim().toLowerCase();
-          const currentRoll = (user?.roll_number || user?.rollNo || '').trim().toLowerCase();
-          const currentId = String(user?.id || '').trim().toLowerCase();
+          // Accurate source of truth from student registration
+          const rawTotal = Number(
+            detailData?.original_fees ||
+            stuObj?.originalFees ||
+            stuObj?.original_fees ||
+            detailData?.total_fees ||
+            stuObj?.totalFees ||
+            stuObj?.total_fees ||
+            0
+          );
+          const isDiscApproved =
+            detailData?.discount_status === 'APPROVED' ||
+            stuObj?.discountStatus === 'APPROVED' ||
+            stuObj?.discount_status === 'APPROVED';
 
-          const userPayments = Array.isArray(allPayments)
-            ? allPayments.filter(f => {
-                const fId = String(f.studentId || '').trim().toLowerCase();
-                const fRoll = (f.rollNumber || '').trim().toLowerCase();
-                const fName = (f.studentName || '').trim().toLowerCase();
-                return (
-                  (detailData?.student_id && String(f.studentId) === String(detailData.student_id)) ||
-                  (stuObj?.id && String(f.studentId) === String(stuObj.id)) ||
-                  (currentId && (fId === currentId || fId === String(detailData?.student_id || '').toLowerCase())) ||
-                  (detailData?.roll_number && f.rollNumber === detailData.roll_number) ||
-                  (stuObj?.rollNumber && f.rollNumber === stuObj.rollNumber) ||
-                  (stuObj?.student_id && f.rollNumber === stuObj.student_id) ||
-                  (currentRoll && fRoll && fRoll === currentRoll) ||
-                  (currentStudentName && fName && (fName === currentStudentName || fName.includes(currentStudentName) || currentStudentName.includes(fName)))
-                );
-              })
+          const rawDiscount = isDiscApproved
+            ? Number(detailData?.discount_amount || stuObj?.discountAmount || stuObj?.discount_amount || 0)
+            : 0;
+
+          // Approved Net Course Fees
+          const netCourseFees = rawTotal > 0
+            ? Math.max(0, rawTotal - rawDiscount)
+            : Number(detailData?.total_fees ?? (stuObj?.totalFees || stuObj?.total_fees || 0));
+
+          // Strict filtering of payments belonging exclusively to this student
+          const rawUserPayments = Array.isArray(allPayments)
+            ? allPayments.filter(f => matchesStudent(f, user, stuObj, detailData))
             : [];
 
-          const totalCourseFee = Number(detailData?.total_fees ?? (stuObj?.totalFees || stuObj?.total_fees || 0));
-          const totalPaidSoFar = userPayments.reduce((acc, p) => acc + Number(p.amountPaid || 0), 0);
-          const remainingPending = Math.max(0, totalCourseFee - totalPaidSoFar);
+          // Deduplicate payments by id or receiptNo
+          const seenKeys = new Set();
+          const userPayments = [];
+          for (const p of rawUserPayments) {
+            const pKey = p.id || p.receiptNo || `${p.amountPaid}_${p.paymentDate}_${p.feeHead}`;
+            if (!seenKeys.has(pKey)) {
+              seenKeys.add(pKey);
+              userPayments.push(p);
+            }
+          }
+
+          const registeredDownpayment = Number(
+            detailData?.amount_paid != null
+              ? detailData.amount_paid
+              : (stuObj?.paidFees || stuObj?.paid_fees || 0)
+          );
+
+          const totalPaidSoFar = userPayments.length > 0
+            ? userPayments.reduce((acc, p) => acc + Number(p.amountPaid || 0), 0)
+            : registeredDownpayment;
+
+          const remainingPending = Math.max(0, netCourseFees - totalPaidSoFar);
 
           setDetails({
-            total_fees: totalCourseFee,
+            total_fees: netCourseFees,
             amount_paid: totalPaidSoFar,
             pending_fees: remainingPending,
-            original_fees: detailData?.original_fees || totalCourseFee,
-            discount_amount: detailData?.discount_amount || 0,
-            discount_status: detailData?.discount_status || 'NONE',
-            discount_reason: detailData?.discount_reason || '',
-            discount_approved_by: detailData?.discount_approved_by || ''
+            original_fees: rawTotal,
+            discount_amount: rawDiscount,
+            discount_status: isDiscApproved ? 'APPROVED' : (detailData?.discount_status || stuObj?.discountStatus || stuObj?.discount_status || 'NONE'),
+            discount_reason: detailData?.discount_reason || stuObj?.discountReason || stuObj?.discount_reason || '',
+            discount_approved_by: detailData?.discount_approved_by || stuObj?.discountApprovedBy || stuObj?.discount_approved_by || ''
           });
 
           if (userPayments && userPayments.length > 0) {
@@ -260,23 +306,22 @@ export default function StudentFees() {
             });
 
             let runningPaid = 0;
-            const effectiveTotal = detailData?.total_fees || stuObj?.total_fees || 0;
             const mapped = sortedPayments.map((p, idx) => {
               const paid = Number(p.amountPaid || 0);
               runningPaid += paid;
-              const postPending = p.currentPendingFees != null ? p.currentPendingFees : (effectiveTotal > 0 ? Math.max(0, effectiveTotal - runningPaid) : p.pendingAmount);
+              const postPending = Math.max(0, netCourseFees - runningPaid);
               return {
                 id: p.id || `PAY-${idx}`,
                 receiptNo: p.receiptNo || `REC-${Math.floor(100000 + Math.random() * 900000)}`,
-                feeStructureName: p.feeHead || 'Standard Tuition Fee Structure',
-                feeStructureYear: '2025 - 2026',
-                totalFees: p.totalFees || effectiveTotal,
+                feeStructureName: p.feeHead || (idx === 0 ? 'Initial fee paid at admission' : 'Tuition Fee Installment'),
+                feeStructureYear: p.academic_year || p.feeStructureYear || stuObj?.academic_year || '2025 - 2026',
+                totalFees: netCourseFees,
                 paidFees: paid,
                 pendingAmount: postPending,
-                cumulativePaid: p.cumulativePaid || runningPaid,
+                cumulativePaid: runningPaid,
                 currentPendingFees: postPending,
-                paymentDate: p.paymentDate || 'N/A',
-                paymentMode: p.paymentMode || 'Online Bank Transfer',
+                paymentDate: p.paymentDate || (stuObj?.admission_date ? stuObj.admission_date.split('T')[0] : 'N/A'),
+                paymentMode: p.paymentMode || 'Cash / Admission Desk',
                 transactionId: p.transactionId || `TXN-SA-${idx + 100}`,
                 status: 'Paid',
                 collectedByFaculty: p.collectedByFaculty,
@@ -285,23 +330,19 @@ export default function StudentFees() {
             });
             setFeeStructures(mapped);
           } else {
-            // Show one row reflecting their total fees if no payments exist yet
-            const effectiveTotal = detailData?.total_fees || stuObj?.totalFees || stuObj?.total_fees || 0;
-            const effectivePaid = detailData?.amount_paid != null ? detailData.amount_paid : (stuObj?.paidFees || 0);
-            const effectivePending = detailData?.pending_fees != null ? detailData.pending_fees : Math.max(0, effectiveTotal - effectivePaid);
-
+            // Show initial admission fee downpayment record as entered during registration
             setFeeStructures([{
               id: 'FS-DEFAULT',
-              receiptNo: 'N/A',
-              feeStructureName: stuObj?.batch || user?.course || 'Academic Course Enrollment Fees',
-              feeStructureYear: '2025 - 2026',
-              totalFees: effectiveTotal,
-              paidFees: effectivePaid,
-              pendingAmount: effectivePending,
-              paymentDate: 'N/A',
-              paymentMode: 'N/A',
-              transactionId: 'N/A',
-              status: effectivePending <= 0 ? 'Paid' : (effectivePaid > 0 ? 'Partial' : 'Pending')
+              receiptNo: `REC-ADM-${user?.roll_number || user?.rollNo || stuObj?.student_id || 'INIT'}`,
+              feeStructureName: 'Initial fee paid at admission',
+              feeStructureYear: stuObj?.academic_year || '2025 - 2026',
+              totalFees: netCourseFees,
+              paidFees: registeredDownpayment,
+              pendingAmount: remainingPending,
+              paymentDate: stuObj?.admission_date ? stuObj.admission_date.split('T')[0] : '2025 - 2026',
+              paymentMode: 'Cash / Admission Desk',
+              transactionId: `ADM-INIT-${user?.roll_number || user?.rollNo || '001'}`,
+              status: remainingPending <= 0 ? 'Paid' : (registeredDownpayment > 0 ? 'Partial' : 'Pending')
             }]);
           }
         }
