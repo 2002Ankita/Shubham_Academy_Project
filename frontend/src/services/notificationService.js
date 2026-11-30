@@ -1504,10 +1504,15 @@ export const notificationService = {
     });
   },
 
-  // Notify Super Admin when a faculty salary payment is disbursed
+  // Notify Super Admin when a faculty salary payment is disbursed with full register breakdown
   notifySalaryDisbursedToSuperAdmin: ({
     teacherName = 'Faculty Member',
+    subject = 'General',
     amount = 0,
+    netPayable = 0,
+    amountPaid = 0,
+    amountPending = 0,
+    paymentStatus = '',
     recovery = 0,
     yearlySalary = 0,
     accountType = 'Academy',
@@ -1522,11 +1527,31 @@ export const notificationService = {
     const timeStr = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
     const dateStr = now.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
     const formattedAmount = Number(amount || 0).toLocaleString();
-    const branchVal = branch || getUserBranch() || 'Central Campus';
+    const branchVal = branch || getUserBranch() || 'Kolhapur';
+
+    const netVal = Number(netPayable || amount || 0);
+    const paidVal = Number(amountPaid || amount || 0);
+    const pendingVal = Number(amountPending || 0);
+    const statusVal = paymentStatus || (pendingVal <= 0 ? 'Fully Paid' : 'Partially Paid');
+
+    const detailLines = [
+      `• Salary Month: ${month || 'Current Month'}`,
+      `• Faculty: ${teacherName}`,
+      `• Subject: ${subject || 'General'}`,
+      `• Working Hours: ${Number(workingHours || 0)} hrs (Monthly Check-In / Check-Out Logged)`,
+      `• Account & Mode: ${accountType} • ${paymentMode}`,
+      `• Disbursed Amount: ₹${formattedAmount}`,
+      `• Net Payable: ₹${netVal.toLocaleString()} (Total Paid: ₹${paidVal.toLocaleString()})`,
+      `• Pending Balance: ₹${pendingVal.toLocaleString()}`,
+      `• Payment Status: ${statusVal}`,
+      transactionRef ? `• Transaction Ref: ${transactionRef}` : null,
+      `• Disbursed By: ${paidBy} (${branchVal})`,
+      `• Timestamp: ${dateStr} at ${timeStr}`
+    ].filter(Boolean).join('\n');
 
     const notif = {
       id: `NTF-SAL-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-      title: `💸 Salary Paid: ₹${formattedAmount} (${teacherName})`,
+      title: `💸 Salary Disbursed: ${teacherName} (₹${formattedAmount}) • ${month || 'Payroll'}`,
       time: timeStr,
       date: dateStr,
       formattedDateTime: `${dateStr}, ${timeStr}`,
@@ -1534,12 +1559,18 @@ export const notificationService = {
       category: 'Faculty Payroll & Accounts',
       priority: 'High',
       author: paidBy,
-      details: `Salary payment of ₹${formattedAmount} disbursed to ${teacherName}${month ? ` for ${month}` : ''}. Account: ${accountType} | Mode: ${paymentMode} | Hours: ${workingHours} hrs | Recovery: ₹${Number(recovery || 0).toLocaleString()} | Yearly Salary: ₹${Number(yearlySalary || 0).toLocaleString()}. Processed by: ${paidBy}.${transactionRef ? ` Ref: ${transactionRef}.` : ''}`,
+      details: detailLines,
+      summary: `Salary of ₹${formattedAmount} disbursed to ${teacherName} (${subject}) for ${month}. Hours: ${workingHours} hrs, Net: ₹${netVal.toLocaleString()}, Pending: ₹${pendingVal.toLocaleString()}, Status: ${statusVal}.`,
       read: false,
       forSuperAdminOnly: true,
       branch: branchVal,
       teacherName,
+      subject,
       amount: Number(amount || 0),
+      netPayable: netVal,
+      amountPaid: paidVal,
+      amountPending: pendingVal,
+      paymentStatus: statusVal,
       recovery: Number(recovery || 0),
       yearlySalary: Number(yearlySalary || 0),
       accountType,

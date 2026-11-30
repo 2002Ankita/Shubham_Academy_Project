@@ -424,16 +424,36 @@ async def disburse_salary(id: str, amount: float = None, payment_mode: str = "NE
                         teacher_name = getattr(t_obj, 'employee_id', 'Faculty')
 
             teacher_subj = getattr(t_obj, 'subject', None) or getattr(t_obj, 'department', '') if t_obj else ''
+            if not teacher_subj and t_obj and getattr(t_obj, 'subjects', None):
+                teacher_subj = ", ".join(t_obj.subjects)
+            if not teacher_subj:
+                teacher_subj = "General"
             teacher_batch = getattr(t_obj, 'batch', None) or getattr(t_obj, 'assigned_batch', '') or teacher_subj if t_obj else ''
+
+            hrs_val = float(getattr(s, 'working_hours', 0.0) or 0.0)
+            acc_type_val = getattr(s, 'account_type', 'Academy') or 'Academy'
+            net_val = float(getattr(s, 'net_payable', 0.0) or 0.0)
+            pending_val = float(getattr(s, 'amount_pending', 0.0) or 0.0)
+            total_paid_val = float(getattr(s, 'amount_paid', 0.0) or 0.0)
+            status_val = "Fully Paid" if s.status in ["Disbursed", "Fully Paid"] or pending_val <= 0 else s.status
 
             super_user = await User.find_one(User.role == "super_admin") or await User.find_one(User.role == "admin")
             if super_user:
                 notice = Notice(
-                    title=f"💸 Salary Disbursed: {teacher_name} (₹{payment_amount:,.2f})",
+                    title=f"💸 Salary Disbursed: {teacher_name} (₹{payment_amount:,.2f}) • {s.month_name}",
                     content=(
-                        f"Faculty payroll disbursement of ₹{payment_amount:,.2f} has been processed for {teacher_name} "
-                        f"({s.month_name}). Campus: {teacher_branch}. NEFT Ref: {txn_ref}. "
-                        f"Status: {s.status} (Pending Balance: ₹{s.amount_pending:,.2f})."
+                        f"Faculty payroll disbursement summary:\n"
+                        f"• Salary Month: {s.month_name}\n"
+                        f"• Faculty: {teacher_name}\n"
+                        f"• Subject Domain: {teacher_subj}\n"
+                        f"• Working Hours: {hrs_val} hrs (Monthly Logged)\n"
+                        f"• Account & Mode: {acc_type_val} • {mode_clean}\n"
+                        f"• Disbursed Amount: ₹{payment_amount:,.2f}\n"
+                        f"• Net Payable: ₹{net_val:,.2f} (Total Disbursed: ₹{total_paid_val:,.2f})\n"
+                        f"• Pending Balance: ₹{pending_val:,.2f}\n"
+                        f"• Payment Status: {status_val}\n"
+                        f"• Transaction Ref: {txn_ref}\n"
+                        f"• Campus: {teacher_branch}"
                     ),
                     target_audiences=["SUPER_ADMIN", "ADMIN"],
                     category="Salary & Accounts",
@@ -443,7 +463,7 @@ async def disburse_salary(id: str, amount: float = None, payment_mode: str = "NE
                     created_by=super_user
                 )
                 await notice.insert()
-                print(f"[Salary Notification] Successfully notified Super Admin of ₹{payment_amount} disbursement for {teacher_name} ({teacher_branch})")
+                print(f"[Salary Notification] Successfully notified Super Admin of ₹{payment_amount} disbursement with full register details for {teacher_name} ({teacher_branch})")
         except Exception as notify_err:
             print("Salary disbursement notice dispatch warning:", notify_err)
 

@@ -232,19 +232,29 @@ export default function TeacherSalary() {
         disburseForm.accountType
       );
       const targetRow = salaries.find((s) => s.id === disburseForm.id) || {};
+      const newPaid = Number(updated?.amountPaid ?? (Number(targetRow.amountPaid || 0) + Number(disburseForm.amount)));
+      const net = Number(updated?.netPayable ?? targetRow.netPayable ?? 0);
+      const pending = Number(updated?.amountPending ?? Math.max(0, net - newPaid));
+      const payStatus = updated?.status || (pending <= 0 ? 'Fully Paid' : 'Partially Paid');
+
       try {
         notificationService.notifySalaryDisbursedToSuperAdmin({
-          teacherName: updated?.teacherName || disburseForm.name,
+          teacherName: updated?.teacherName || targetRow.teacherName || disburseForm.name,
+          subject: updated?.subject || targetRow.subject || 'General',
           amount: Number(disburseForm.amount),
+          netPayable: net,
+          amountPaid: newPaid,
+          amountPending: pending,
+          paymentStatus: payStatus,
           recovery: updated?.recovery ?? targetRow.recovery ?? targetRow.deductions ?? 0,
-          yearlySalary: updated?.yearlySalary ?? targetRow.yearlySalary ?? Math.round(Number(updated?.netPayable || targetRow.netPayable || 0) * 12),
-          accountType: disburseForm.accountType || updated?.accountType || 'Academy',
+          yearlySalary: updated?.yearlySalary ?? targetRow.yearlySalary ?? Math.round(net * 12),
+          accountType: disburseForm.accountType || updated?.accountType || targetRow.accountType || 'Academy',
           workingHours: updated?.workingHours ?? targetRow.workingHours ?? 0,
-          paymentMode: disburseForm.paymentMode || updated?.paymentMode || 'NEFT',
+          paymentMode: disburseForm.paymentMode || updated?.paymentMode || targetRow.paymentMode || 'NEFT',
           month: updated?.month || targetRow.month || '',
           paidBy: user?.full_name || user?.name || 'Academy Admin',
-          branch: user?.branch || 'Central Campus',
-          transactionRef: updated?.transactionRef || ''
+          branch: user?.branch || 'Kolhapur',
+          transactionRef: updated?.transactionRef || targetRow.transactionRef || ''
         });
       } catch (notifErr) {
         console.warn('Could not send Super Admin salary notification:', notifErr);
@@ -879,20 +889,38 @@ export default function TeacherSalary() {
                     title="Send salary notification"
                     onClick={() => {
                       const mode = row.paymentMode || (String(row.transactionRef || '').toUpperCase().startsWith('CASH') ? 'Cash' : 'NEFT');
+                      notificationService.notifySalaryDisbursedToSuperAdmin({
+                        teacherName: row.teacherName,
+                        subject: row.subject || 'General',
+                        amount: Number(row.amountPaid || row.netPayable || 0),
+                        netPayable: Number(row.netPayable || 0),
+                        amountPaid: Number(row.amountPaid || 0),
+                        amountPending: Number(row.amountPending || 0),
+                        paymentStatus: row.status,
+                        recovery: Number(row.recovery ?? row.deductions ?? 0),
+                        yearlySalary: Number(row.yearlySalary ?? Math.round(Number(row.netPayable || 0) * 12)),
+                        accountType: row.accountType || 'Academy',
+                        workingHours: Number(row.workingHours || 0),
+                        paymentMode: mode,
+                        month: row.month,
+                        paidBy: user?.full_name || user?.name || 'Academy Admin',
+                        branch: user?.branch || 'Kolhapur',
+                        transactionRef: row.transactionRef || ''
+                      });
                       notificationService.notifyTeacherSalaryUpdate({
                         teacherName: row.teacherName,
                         month: row.month,
-                        baseSalary: row.baseSalary,
-                        netPayable: row.netPayable,
-                        amountPaid: row.amountPaid,
-                        amountPending: row.amountPending,
-                        workingHours: row.workingHours,
+                        baseSalary: Number(row.netPayable || 0),
+                        netPayable: Number(row.netPayable || 0),
+                        amountPaid: Number(row.amountPaid || 0),
+                        amountPending: Number(row.amountPending || 0),
+                        workingHours: Number(row.workingHours || 0),
                         accountType: row.accountType || 'Academy',
                         paymentMode: mode,
                         updatedBy: user?.full_name || user?.name || 'Academy Admin',
-                        branch: user?.branch || 'Central Campus'
+                        branch: user?.branch || 'Kolhapur'
                       });
-                      toast.success(`Salary notification sent for ${row.teacherName}!`);
+                      toast.success(`Salary breakdown notified to Super Admin & ${row.teacherName}!`);
                     }}
                   >
                     Notify
