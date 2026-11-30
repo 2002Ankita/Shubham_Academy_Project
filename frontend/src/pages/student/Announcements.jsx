@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useLocation } from 'react-router-dom';
+import { useAuth } from '../../hooks/useAuth';
 import Table from '../../components/common/Table';
 import BackButton from '../../components/common/BackButton';
 import noticeService from '../../services/noticeService';
@@ -38,6 +39,7 @@ const formatNoticeTime = (dateStr) => {
 };
 
 export default function StudentAnnouncements() {
+  const { user } = useAuth();
   const location = useLocation();
   const [notices, setNotices] = useState([]);
   const [selectedNotice, setSelectedNotice] = useState(null);
@@ -83,8 +85,69 @@ export default function StudentAnnouncements() {
         });
       }
 
+      // Filter by student's branch and batch
+      const activeBranch = user?.branch || (user?.email === 'priya@gmail.com' || user?.email === 'rucha@gmail.com' || (user?.email || '').includes('mangal') ? 'Mangalvar Peth' : 'Tarabai Park');
+      const isMangalvar = activeBranch.toLowerCase().includes('mangal');
+      const isTarabai = activeBranch.toLowerCase().includes('tarabai');
+      const sBatch = (user?.batch || user?.academic_batch || '').toLowerCase();
+      const sStd = (user?.standard || (sBatch.includes('12') ? '12th' : '11th')).toLowerCase();
+      const is12th = sStd.includes('12') || sBatch.includes('12');
+
+      const audienceFiltered = combined.filter((n) => {
+        const nAud = (n.targetAudience || n.target_audiences?.[0] || '').toLowerCase();
+        const nBranch = (n.branch || '').toLowerCase();
+        const nBatch = (n.batch || '').toLowerCase();
+        const nStd = (n.standard || '').toLowerCase();
+        const nTargetBatches = (n.target_batches || []).map((b) => String(b).toLowerCase());
+
+        // 1. Exclude faculty-only notices
+        if (nAud.includes('teacher') && !nAud.includes('student') && !nAud.includes('all')) {
+          return false;
+        }
+
+        // 2. Branch filtering
+        if (isMangalvar) {
+          if (nAud.includes('tarabai') && !nAud.includes('mangal') && !nAud.includes('all branches')) return false;
+          if (nBranch && !nBranch.includes('mangal') && !nBranch.includes('all') && !nBranch.includes('both')) return false;
+        }
+        if (isTarabai) {
+          if ((nAud.includes('mangalvar') || nAud.includes('mangalwar')) && !nAud.includes('tarabai') && !nAud.includes('all branches')) return false;
+          if (nBranch && !nBranch.includes('tarabai') && !nBranch.includes('all') && !nBranch.includes('both')) return false;
+        }
+
+        // 3. Standard / Batch filtering
+        if (is12th) {
+          if ((nAud.includes('11th') || nStd.includes('11')) && !nAud.includes('12') && !nAud.includes('all students') && !nAud.includes('all branches')) {
+            return false;
+          }
+        } else {
+          if ((nAud.includes('12th') || nStd.includes('12')) && !nAud.includes('11') && !nAud.includes('all students') && !nAud.includes('all branches')) {
+            return false;
+          }
+        }
+
+        // 4. Stream filtering
+        if (sBatch) {
+          if (sBatch.includes('pcm') && !sBatch.includes('pcmb')) {
+            if ((nAud.includes('pcb') || nBatch.includes('pcb')) && !nAud.includes('pcm') && !nAud.includes('all batches')) return false;
+          } else if (sBatch.includes('pcb') && !sBatch.includes('pcmb')) {
+            if ((nAud.includes('pcm') || nBatch.includes('pcm')) && !nAud.includes('pcb') && !nAud.includes('all batches')) return false;
+          }
+        }
+
+        // 5. Target batches list
+        if (nTargetBatches.length > 0 && sBatch) {
+          const matched = nTargetBatches.some((tb) => tb.includes(sBatch) || sBatch.includes(tb) || tb.includes('all'));
+          if (!matched && !nAud.includes('all students') && !nAud.includes('all branches')) {
+            return false;
+          }
+        }
+
+        return true;
+      });
+
       // Filter out deleted notices for this specific student only
-      const filtered = combined.filter((n) => !deletedIds.includes(n.id));
+      const filtered = audienceFiltered.filter((n) => !deletedIds.includes(n.id));
       setNotices(filtered);
     } catch (err) {
       console.warn('Using default notices list:', err);
@@ -93,7 +156,7 @@ export default function StudentAnnouncements() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [user]);
 
   useEffect(() => {
     fetchNotices();

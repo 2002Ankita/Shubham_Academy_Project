@@ -8,6 +8,92 @@ import noticeService from '../../services/noticeService';
 import { Bell, Plus, Calendar, Trash2 } from 'lucide-react';
 import { toast } from 'react-toastify';
 
+const TARGET_AUDIENCE_OPTIONS = [
+  'All Students & Teachers (Universal Broadcast)',
+  'All 11th Students (All Branches)',
+  'All 12th Students (All Branches)',
+  'Tarabai Park - All Batches',
+  'Tarabai Park - 11th PCM',
+  'Tarabai Park - 11th PCB',
+  'Tarabai Park - 11th PCMB',
+  'Tarabai Park - 12th PCM',
+  'Tarabai Park - 12th PCB',
+  'Tarabai Park - 12th PCMB',
+  'Mangalvar Peth - All Batches',
+  'Mangalvar Peth - 11th PCM',
+  'Mangalvar Peth - 11th PCB',
+  'Mangalvar Peth - 11th PCMB',
+  'Mangalvar Peth - 12th PCM',
+  'Mangalvar Peth - 12th PCB',
+  'Mangalvar Peth - 12th PCMB',
+  'Mangalvar Peth - Morning - 11th PCM',
+  'Mangalvar Peth - Morning - 11th PCB',
+  'Mangalvar Peth - Morning - 11th PCMB',
+  'Mangalvar Peth - Morning - 12th PCM',
+  'Mangalvar Peth - Morning - 12th PCB',
+  'Mangalvar Peth - Morning - 12th PCMB',
+  'Mangalvar Peth - Afternoon - 11th PCM',
+  'Mangalvar Peth - Afternoon - 11th PCB',
+  'Mangalvar Peth - Afternoon - 11th PCMB',
+  'Mangalvar Peth - Afternoon - 12th PCM',
+  'Mangalvar Peth - Afternoon - 12th PCB',
+  'Mangalvar Peth - Afternoon - 12th PCMB',
+  'All Branches - 11th PCM',
+  'All Branches - 11th PCB',
+  'All Branches - 11th PCMB',
+  'All Branches - 12th PCM',
+  'All Branches - 12th PCB',
+  'All Branches - 12th PCMB',
+  'Teachers Only',
+  'Parents & Guardians'
+];
+
+const parseTargetAudience = (audience) => {
+  const aud = String(audience || '').toLowerCase();
+  let branch = null;
+  let batch = null;
+  let standard = null;
+  let target_batches = [];
+
+  if (aud.includes('tarabai')) {
+    branch = 'Tarabai Park';
+  } else if (aud.includes('mangal')) {
+    branch = 'Mangalvar Peth';
+  }
+
+  if (aud.includes('11th')) {
+    standard = '11th';
+  } else if (aud.includes('12th')) {
+    standard = '12th';
+  }
+
+  if (aud.includes('11th pcmb')) {
+    batch = '11th PCMB';
+    target_batches = ['11th PCMB'];
+  } else if (aud.includes('11th pcm')) {
+    batch = '11th PCM';
+    target_batches = ['11th PCM'];
+  } else if (aud.includes('11th pcb')) {
+    batch = '11th PCB';
+    target_batches = ['11th PCB'];
+  } else if (aud.includes('12th pcmb')) {
+    batch = '12th PCMB';
+    target_batches = ['12th PCMB'];
+  } else if (aud.includes('12th pcm')) {
+    batch = '12th PCM';
+    target_batches = ['12th PCM'];
+  } else if (aud.includes('12th pcb')) {
+    batch = '12th PCB';
+    target_batches = ['12th PCB'];
+  } else if (standard === '11th') {
+    target_batches = ['11th PCM', '11th PCB', '11th PCMB'];
+  } else if (standard === '12th') {
+    target_batches = ['12th PCM', '12th PCB', '12th PCMB'];
+  }
+
+  return { branch, batch, standard, target_batches };
+};
+
 export default function Notices() {
   const [notices, setNotices] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -16,7 +102,7 @@ export default function Notices() {
     title: '',
     category: 'Examinations',
     priority: 'Normal',
-    targetAudience: 'All Students & Teachers',
+    targetAudience: 'All Students & Teachers (Universal Broadcast)',
     content: ''
   });
 
@@ -36,10 +122,23 @@ export default function Notices() {
 
   const handleCreateNotice = async (e) => {
     e.preventDefault();
-    await noticeService.create(newNotice);
+    const parsed = parseTargetAudience(newNotice.targetAudience);
+    await noticeService.create({
+      ...newNotice,
+      branch: parsed.branch,
+      batch: parsed.batch,
+      standard: parsed.standard,
+      target_batches: parsed.target_batches
+    });
     toast.success('Notice published to student & parent portals!');
     setModalOpen(false);
-    setNewNotice({ title: '', category: 'Examinations', priority: 'Normal', targetAudience: 'All Students & Teachers', content: '' });
+    setNewNotice({
+      title: '',
+      category: 'Examinations',
+      priority: 'Normal',
+      targetAudience: 'All Students & Teachers (Universal Broadcast)',
+      content: ''
+    });
     fetchNotices();
   };
 
@@ -149,17 +248,11 @@ export default function Notices() {
             </div>
           </div>
           <Select
-            label="Target Audience"
+            label="Target Audience (Branches & Batches)"
             name="targetAudience"
             value={newNotice.targetAudience}
             onChange={(e) => setNewNotice({ ...newNotice, targetAudience: e.target.value })}
-            options={[
-              'All Students & Teachers',
-              'Class 12th Students Only',
-              'Class 11th Students Only',
-              'Teachers Only',
-              'Parents & Guardians'
-            ]}
+            options={TARGET_AUDIENCE_OPTIONS}
           />
           <div className="mb-3">
             <label className="form-label">Notice Circular Content</label>

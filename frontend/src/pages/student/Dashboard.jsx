@@ -116,7 +116,68 @@ export default function StudentDashboard() {
           setStudent(studentData.value);
         }
         if (noticesData.status === 'fulfilled' && Array.isArray(noticesData.value)) {
-          setNotices(noticesData.value);
+          const stu = studentData.status === 'fulfilled' ? studentData.value : null;
+          const activeBranch = stu?.branch || user?.branch || (user?.email === 'priya@gmail.com' || user?.email === 'rucha@gmail.com' || (user?.email || '').includes('mangal') ? 'Mangalvar Peth' : 'Tarabai Park');
+          const isMangalvar = activeBranch.toLowerCase().includes('mangal');
+          const isTarabai = activeBranch.toLowerCase().includes('tarabai');
+          const sBatch = (stu?.batch || stu?.academic_batch || user?.batch || '').toLowerCase();
+          const sStd = (stu?.standard || (sBatch.includes('12') ? '12th' : '11th')).toLowerCase();
+          const is12th = sStd.includes('12') || sBatch.includes('12');
+
+          const filteredNotices = noticesData.value.filter(n => {
+            const nAud = (n.targetAudience || n.target_audiences?.[0] || '').toLowerCase();
+            const nBranch = (n.branch || '').toLowerCase();
+            const nBatch = (n.batch || '').toLowerCase();
+            const nStd = (n.standard || '').toLowerCase();
+            const nTargetBatches = (n.target_batches || []).map(b => String(b).toLowerCase());
+
+            // 1. Exclude faculty-only notices
+            if (nAud.includes('teacher') && !nAud.includes('student') && !nAud.includes('all')) {
+              return false;
+            }
+
+            // 2. Branch filtering
+            if (isMangalvar) {
+              if (nAud.includes('tarabai') && !nAud.includes('mangal') && !nAud.includes('all branches')) return false;
+              if (nBranch && !nBranch.includes('mangal') && !nBranch.includes('all') && !nBranch.includes('both')) return false;
+            }
+            if (isTarabai) {
+              if ((nAud.includes('mangalvar') || nAud.includes('mangalwar')) && !nAud.includes('tarabai') && !nAud.includes('all branches')) return false;
+              if (nBranch && !nBranch.includes('tarabai') && !nBranch.includes('all') && !nBranch.includes('both')) return false;
+            }
+
+            // 3. Standard / Batch filtering
+            if (is12th) {
+              if ((nAud.includes('11th') || nStd.includes('11')) && !nAud.includes('12') && !nAud.includes('all students') && !nAud.includes('all branches')) {
+                return false;
+              }
+            } else {
+              if ((nAud.includes('12th') || nStd.includes('12')) && !nAud.includes('11') && !nAud.includes('all students') && !nAud.includes('all branches')) {
+                return false;
+              }
+            }
+
+            // 4. Stream filtering if notice targets specific stream
+            if (sBatch) {
+              if (sBatch.includes('pcm') && !sBatch.includes('pcmb')) {
+                if ((nAud.includes('pcb') || nBatch.includes('pcb')) && !nAud.includes('pcm') && !nAud.includes('all batches')) return false;
+              } else if (sBatch.includes('pcb') && !sBatch.includes('pcmb')) {
+                if ((nAud.includes('pcm') || nBatch.includes('pcm')) && !nAud.includes('pcb') && !nAud.includes('all batches')) return false;
+              }
+            }
+
+            // 5. Explicit target_batches match check
+            if (nTargetBatches.length > 0 && sBatch) {
+              const matched = nTargetBatches.some(tb => tb.includes(sBatch) || sBatch.includes(tb) || tb.includes('all'));
+              if (!matched && !nAud.includes('all students') && !nAud.includes('all branches')) {
+                return false;
+              }
+            }
+
+            return true;
+          });
+
+          setNotices(filteredNotices);
         }
         if (examsData.status === 'fulfilled' && Array.isArray(examsData.value)) {
           const stu = studentData.status === 'fulfilled' ? studentData.value : null;
@@ -857,6 +918,112 @@ export default function StudentDashboard() {
             </p>
             <p className="small text-sa-muted m-0 mt-0.5">
               Review your study materials or prepare for upcoming examinations.
+            </p>
+          </div>
+        )}
+      </div>
+
+      {/* ========================================================================= */}
+      {/* 2.5 ACADEMY NOTICE BOARD & ANNOUNCEMENTS (Branch & Batch Specific)         */}
+      {/* ========================================================================= */}
+      <div className="sa-card p-3.5 p-xl-4 bg-white border rounded-4 shadow-xs">
+        <div className="d-flex flex-column flex-sm-row align-items-start align-items-sm-center justify-content-between gap-2.5 mb-3 pb-2 border-bottom">
+          <div className="d-flex align-items-start gap-2.5 min-w-0">
+            <div
+              className="p-2 rounded-3 text-white flex-shrink-0 mt-0.5 d-flex align-items-center justify-content-center"
+              style={{ backgroundColor: '#8B1216', width: '38px', height: '38px' }}
+            >
+              <Megaphone size={18} />
+            </div>
+            <div className="min-w-0 flex-grow-1">
+              <div className="d-flex align-items-center gap-2 flex-wrap mb-0.5">
+                <h5 className="m-0 fw-bold brand-font text-sa-charcoal" style={{ fontSize: '1.05rem', lineHeight: 1.25 }}>
+                  Academy Notices & Circulars
+                </h5>
+                <span className="badge rounded-pill bg-light text-secondary border px-2.5 py-1 fw-semibold small">
+                  {student?.branch || user?.branch || 'Campus Notice'}
+                </span>
+                {(student?.batch || student?.academic_batch || user?.batch) && (
+                  <span className="badge rounded-pill text-white px-2.5 py-1 fw-bold small" style={{ backgroundColor: '#8B1216' }}>
+                    {student?.batch || student?.academic_batch || user?.batch}
+                  </span>
+                )}
+              </div>
+              <p className="m-0 small text-sa-muted" style={{ fontSize: '12.5px', lineHeight: 1.35 }}>
+                Official announcements targeted specifically to your branch and academic batch
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            className="btn btn-sm btn-outline-danger d-inline-flex align-items-center justify-content-center gap-1.5 px-3 py-1.5 rounded-2 fw-semibold w-100 w-sm-auto flex-shrink-0"
+            style={{ fontSize: '0.80rem', height: '34px' }}
+            onClick={() => navigate('/student/announcements')}
+          >
+            <span>All Announcements</span>
+            <ArrowRight size={13} />
+          </button>
+        </div>
+
+        {notices.length > 0 ? (
+          <div className="d-flex flex-column gap-2.5">
+            {notices.slice(0, 3).map((n, idx) => (
+              <div
+                key={n.id || idx}
+                className="p-3 rounded-3 border d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3"
+                style={{
+                  backgroundColor: n.priority === 'High' ? '#FFF5F5' : '#FCFDFE',
+                  borderLeft: n.priority === 'High' ? '4px solid #DC2626' : '4px solid #8B1216'
+                }}
+              >
+                <div className="min-w-0 flex-grow-1">
+                  <div className="d-flex align-items-center gap-2 mb-1 flex-wrap">
+                    <span className={`badge ${n.priority === 'High' ? 'bg-danger text-white' : 'bg-light text-dark border'} px-2 py-0.5 rounded-pill small fw-bold`}>
+                      {n.category || 'Academic'}
+                    </span>
+                    {n.priority === 'High' && (
+                      <span className="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-0.5 rounded-pill small fw-bold">
+                        ⚠️ High Priority
+                      </span>
+                    )}
+                    {n.targetAudience && (
+                      <span className="badge bg-secondary-subtle text-secondary px-2 py-0.5 rounded-pill small">
+                        👥 {n.targetAudience}
+                      </span>
+                    )}
+                    {n.publishedDate && (
+                      <span className="text-muted small ms-auto" style={{ fontSize: '0.74rem' }}>
+                        📅 {n.publishedDate}
+                      </span>
+                    )}
+                  </div>
+                  <h6 className="fw-bold text-sa-charcoal m-0 mb-1" style={{ fontSize: '0.94rem' }}>
+                    {n.title}
+                  </h6>
+                  <p className="text-sa-muted small m-0 line-clamp-2" style={{ fontSize: '0.82rem', lineHeight: 1.4 }}>
+                    {n.content}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-light border px-3 py-1.5 rounded-2 text-nowrap fw-semibold flex-shrink-0"
+                  style={{ fontSize: '0.80rem' }}
+                  onClick={() => navigate('/student/announcements')}
+                >
+                  Read Full Notice →
+                </button>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="text-center py-3 text-sa-muted">
+            <Bell size={28} className="text-muted mb-1 opacity-50" />
+            <p className="fw-semibold text-sa-charcoal m-0" style={{ fontSize: '0.88rem' }}>
+              No Active Notices For Your Batch
+            </p>
+            <p className="small text-sa-muted m-0">
+              New circulars for your campus or standard will appear here automatically.
             </p>
           </div>
         )}

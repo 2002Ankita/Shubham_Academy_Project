@@ -31,30 +31,84 @@ async def get_notices(
     user_role = (getattr(current_user, "role", "") or "").lower().replace("-", "_")
     is_super = user_role in ["super_admin", "superadmin"]
     user_branch = getattr(current_user, "branch", None)
+    user_batch = None
+    user_std = None
+
+    if user_role == "student" and current_user:
+        try:
+            from app.models.student import Student
+            stu = await Student.find_one(Student.user.id == current_user.id)
+            if not stu and getattr(current_user, "email", None):
+                stu = await Student.find_one(Student.email == current_user.email)
+            if stu:
+                user_branch = getattr(stu, "branch", None) or user_branch
+                user_batch = getattr(stu, "academic_batch", None) or getattr(stu, "batch", None)
+                user_std = getattr(stu, "standard", None)
+        except Exception as e:
+            print("Error resolving student details in notice_service:", e)
 
     for n in notices:
-        # Branch filtering
+        n_aud_list = [str(a).lower() for a in (getattr(n, "target_audiences", []) or [])]
+        n_aud_str = " ".join(n_aud_list).lower()
         n_branch = getattr(n, "branch", None)
-        if branch and branch.upper() != "ALL":
-            if n_branch and n_branch.upper() not in ["ALL", "ALL CAMPUSES"] and branch.lower() not in n_branch.lower():
-                continue
-        elif not is_super and user_branch and user_branch.upper() not in ["ALL", "ALL CAMPUSES"]:
-            if n_branch and n_branch.upper() not in ["ALL", "ALL CAMPUSES"] and user_branch.lower() not in n_branch.lower():
+        n_batch = getattr(n, "batch", None)
+        n_std = getattr(n, "standard", None)
+        n_target_batches = [str(b).lower() for b in (getattr(n, "target_batches", []) or [])]
+
+        # For student role: exclude faculty-only notices
+        if user_role == "student":
+            if any("teacher" in a and "student" not in a and "all" not in a for a in n_aud_list):
                 continue
 
-        # Batch filtering
-        if batch and batch.upper() != "ALL":
-            n_batch = getattr(n, "batch", None)
-            n_target_batches = getattr(n, "target_batches", []) or []
-            matches_batch = False
-            if n_batch and batch.lower() in n_batch.lower():
-                matches_batch = True
-            elif any(batch.lower() in tb.lower() for tb in n_target_batches):
-                matches_batch = True
-            elif not n_batch and not n_target_batches:
-                matches_batch = True
-            if not matches_batch:
+        # Branch filtering
+        target_branch = branch or (user_branch if not is_super else None)
+        if target_branch and target_branch.upper() not in ["ALL", "ALL CAMPUSES", "BOTH"]:
+            tb_low = target_branch.lower()
+            if n_branch and n_branch.upper() not in ["ALL", "ALL CAMPUSES", "BOTH", "BOTH BRANCHES"]:
+                nb_low = n_branch.lower()
+                if "tarabai" in tb_low and "mangal" in nb_low:
+                    continue
+                if "mangal" in tb_low and "tarabai" in nb_low:
+                    continue
+            if "tarabai" in tb_low and ("mangalvar" in n_aud_str or "mangalwar" in n_aud_str) and "tarabai" not in n_aud_str and "all branches" not in n_aud_str:
                 continue
+            if "mangal" in tb_low and "tarabai" in n_aud_str and "mangal" not in n_aud_str and "all branches" not in n_aud_str:
+                continue
+
+        # Batch filtering for students
+        target_batch = batch or (user_batch if user_role == "student" else None)
+        if target_batch and target_batch.upper() not in ["ALL", "ALL BATCHES"]:
+            tb_low = target_batch.lower()
+            is_12th = "12" in tb_low or (user_std and "12" in str(user_std).lower())
+            
+            # Standard level check (11th vs 12th)
+            if is_12th:
+                # If notice is strictly for 11th and not universal/both
+                if ("11th" in n_aud_str or (n_std and "11" in str(n_std))) and "12" not in n_aud_str and "all students" not in n_aud_str and "all branches" not in n_aud_str:
+                    continue
+            else:
+                # If notice is strictly for 12th and not universal/both
+                if ("12th" in n_aud_str or (n_std and "12" in str(n_std))) and "11" not in n_aud_str and "all students" not in n_aud_str and "all branches" not in n_aud_str:
+                    continue
+
+            # Stream batch check if notice targets a specific stream (pcm, pcb, pcmb)
+            if "pcmb" in tb_low:
+                # Student is PCMB, matching pcmb or general science
+                pass
+            elif "pcb" in tb_low:
+                if "11th pcm" in n_aud_str or "12th pcm" in n_aud_str:
+                    if "pcb" not in n_aud_str and "all batches" not in n_aud_str:
+                        continue
+            elif "pcm" in tb_low:
+                if "11th pcb" in n_aud_str or "12th pcb" in n_aud_str:
+                    if "pcm" not in n_aud_str and "all batches" not in n_aud_str:
+                        continue
+
+            # Direct match check if explicit target_batches provided
+            if n_target_batches:
+                batch_matched = any(tb in tb_low or tb_low in tb for tb in n_target_batches)
+                if not batch_matched and "all" not in n_target_batches:
+                    continue
 
         # Target audience filtering
         if audience and audience.upper() != "ALL":
