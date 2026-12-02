@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useSearchParams, useNavigate, useLocation } from 'react-router-dom';
 import feeService from '../../services/feeService';
 import Button from '../../components/common/Button';
-import { Printer, ArrowLeft, CheckCircle2 } from 'lucide-react';
+import { Printer, ArrowLeft, CheckCircle2, Download, BookOpen } from 'lucide-react';
 
 // Format currency amounts safely without ever rendering "NaN"
 const formatCurrency = (val, fallback = 0) => {
@@ -42,6 +42,7 @@ export default function FeeReceipt() {
   const location = useLocation();
 
   const receiptNo = searchParams.get('receiptNo') || '';
+  const receiptTypeParam = searchParams.get('type') || '';
   const stateReceipt = location.state?.receipt;
 
   const [receipt, setReceipt] = useState(stateReceipt || null);
@@ -64,7 +65,10 @@ export default function FeeReceipt() {
 
       setLoading(true);
       try {
-        const data = await feeService.getReceipt(receiptNo);
+        const isBooksQuery = receiptTypeParam === 'books' || receiptNo.toUpperCase().startsWith('BK-REC');
+        const data = isBooksQuery
+          ? await feeService.getBooksReceipt(receiptNo)
+          : await feeService.getReceipt(receiptNo);
         if (isMounted) {
           setReceipt(data);
         }
@@ -81,10 +85,28 @@ export default function FeeReceipt() {
     return () => {
       isMounted = false;
     };
-  }, [receiptNo, stateReceipt]);
+  }, [receiptNo, receiptTypeParam, stateReceipt]);
 
   const handlePrint = () => {
     window.print();
+  };
+
+  const handleDownloadReceipt = () => {
+    const el = document.getElementById('printable-receipt');
+    if (!el) {
+      window.print();
+      return;
+    }
+    const htmlContent = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Receipt ${rData.receiptNo || receiptNo}</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"></head><body class="p-4">${el.outerHTML}</body></html>`;
+    const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${(rData.receiptNo || receiptNo || 'Receipt').replace(/[^a-zA-Z0-9_-]/g, '_')}.html`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
   };
 
   if (loading && !receipt) {
@@ -107,13 +129,24 @@ export default function FeeReceipt() {
 
   // Safe field extractions
   const rData = receipt || {};
+  const isBooksFee =
+    rData.feeType === 'BOOKS_FEE' ||
+    receiptTypeParam === 'books' ||
+    (rData.receiptNo || receiptNo || '').toUpperCase().startsWith('BK-REC');
   const studentName = rData.studentName || rData.student_name || 'Student';
   const rollNumber = rData.rollNumber || rData.roll_number || 'N/A';
+  const branchName = rData.branch || 'Tarabai Park';
+  const batchName = rData.batch || '';
   const standard = rData.standard || rData.batch || 'Higher Secondary Coaching';
   const paymentMode = rData.paymentMode || rData.payment_method || 'Online / Cash Counter';
-  const transactionId = rData.transactionId || rData.transaction_reference || 'TXN-PAID';
+  const transactionId = rData.transactionId || rData.transaction_reference || 'N/A';
   const paymentDate = rData.paymentDate || (rData.payment_date ? rData.payment_date.split('T')[0] : new Date().toISOString().split('T')[0]);
-  const feeHead = rData.feeHead || rData.remarks || 'Tuition & Academic Facilities Fee';
+  const receiptGeneratedAt = rData.receiptGeneratedAt || paymentDate;
+  const vendorName = rData.vendorName || 'Abhishek Traders';
+  const collectedBy = rData.collectedBy || rData.collected_by || 'Academy Admin';
+  const feeHead = isBooksFee
+    ? (rData.feeDescription || 'Books Fee – Abhishek Traders')
+    : (rData.feeHead || rData.remarks || 'Tuition & Academic Facilities Fee');
 
   // Safe numerical calculations ensuring NO "NaN" ever appears in table
   const amountPaidNum = getNumericValue(rData.amountPaid ?? rData.amount_paid, 0);
@@ -139,9 +172,14 @@ export default function FeeReceipt() {
           <ArrowLeft size={16} /> Back to Fees
         </button>
 
-        <Button variant="primary" icon={Printer} onClick={handlePrint}>
-          Print Official Receipt
-        </Button>
+        <div className="d-flex align-items-center gap-2">
+          <Button variant="outline" icon={Download} onClick={handleDownloadReceipt}>
+            Download Receipt
+          </Button>
+          <Button variant="primary" icon={Printer} onClick={handlePrint}>
+            Print Official Receipt
+          </Button>
+        </div>
       </div>
 
       {/* Printable Receipt Paper Container */}
@@ -172,10 +210,18 @@ export default function FeeReceipt() {
             </div>
           </div>
           <div className="text-end">
+            {isBooksFee && (
+              <div className="mb-1">
+                <span className="badge bg-warning text-dark border border-warning fw-bold px-2.5 py-1 d-inline-flex align-items-center gap-1" style={{ fontSize: '0.74rem' }}>
+                  <BookOpen size={12} /> BOOKS FEE RECEIPT
+                </span>
+              </div>
+            )}
             <span className="badge bg-light text-dark border fw-bold px-3 py-2 fs-6">
               {rData.receiptNo || receiptNo}
             </span>
-            <span className="small text-muted d-block mt-1">Date: {paymentDate}</span>
+            <span className="small text-muted d-block mt-1">Payment Date: {paymentDate}</span>
+            <span className="small text-muted d-block" style={{ fontSize: '0.75rem' }}>Generated: {receiptGeneratedAt}</span>
           </div>
         </div>
 
@@ -186,17 +232,39 @@ export default function FeeReceipt() {
             <strong className="fs-6">{studentName}</strong>
           </div>
           <div className="col-6 text-end">
-            <span className="text-muted d-block">Roll Number:</span>
+            <span className="text-muted d-block">Admission / Roll Number:</span>
             <strong className="fs-6 text-sa-primary">{rollNumber}</strong>
           </div>
           <div className="col-6">
-            <span className="text-muted d-block">Course & Standard:</span>
-            <span>{standard}</span>
+            <span className="text-muted d-block">Branch:</span>
+            <strong>{branchName}</strong>
           </div>
           <div className="col-6 text-end">
-            <span className="text-muted d-block">Payment Mode:</span>
-            <span>{paymentMode} ({transactionId})</span>
+            <span className="text-muted d-block">Standard &amp; Batch:</span>
+            <span>{standard}{batchName && batchName !== standard ? ` • ${batchName}` : ''}</span>
           </div>
+          <div className="col-6">
+            <span className="text-muted d-block">Payment Mode:</span>
+            <span>{paymentMode}</span>
+          </div>
+          <div className="col-6 text-end">
+            <span className="text-muted d-block">Transaction / Reference No.:</span>
+            <span className="font-monospace">{transactionId}</span>
+          </div>
+          {isBooksFee && (
+            <div className="col-12">
+              <div className="p-2.5 rounded-2 border d-flex justify-content-between align-items-center" style={{ backgroundColor: '#FFFBEB', borderColor: '#FDE68A' }}>
+                <div>
+                  <span className="text-muted small d-block">Books Supplier / Vendor Name:</span>
+                  <strong className="text-dark">{vendorName}</strong>
+                </div>
+                <div className="text-end">
+                  <span className="text-muted small d-block">Fee Category:</span>
+                  <strong className="text-warning-emphasis">Books Fee – Abhishek Traders</strong>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Particulars Table */}
@@ -247,7 +315,9 @@ export default function FeeReceipt() {
               )}
               <tr>
                 <td className="text-muted fw-bold">
-                  {rData.discountStatus === 'APPROVED' ? 'Approved Net Course Fees' : 'Total Course Fees'}
+                  {isBooksFee
+                    ? 'Total Books Fee (Abhishek Traders)'
+                    : (rData.discountStatus === 'APPROVED' ? 'Approved Net Course Fees' : 'Total Course Fees')}
                 </td>
                 <td className="text-end fw-bold fs-6">₹ {formatCurrency(totalFeesNum)}</td>
               </tr>
@@ -288,6 +358,9 @@ export default function FeeReceipt() {
             <div className="d-flex align-items-center gap-2 text-success small mb-1">
               <CheckCircle2 size={18} />
               <span className="fw-semibold">Electronically Verified Payment</span>
+            </div>
+            <div className="text-muted small" style={{ fontSize: '0.78rem' }}>
+              Received by: <strong className="text-dark">{collectedBy}</strong>
             </div>
             {receipt.collectedByFaculty && (
               <div className="text-muted small" style={{ fontSize: '0.78rem' }}>

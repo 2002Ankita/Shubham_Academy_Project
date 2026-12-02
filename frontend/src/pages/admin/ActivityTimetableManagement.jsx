@@ -32,7 +32,9 @@ import {
   Bell,
   XCircle,
   AlertTriangle,
-  CalendarX
+  CalendarX,
+  Sun,
+  Sunset
 } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import Modal from '../../components/common/Modal';
@@ -171,6 +173,7 @@ export default function ActivityTimetableManagement() {
   // DATA STATES
   // -------------------------------------------------------------
   const [dailyActivities, setDailyActivities] = useState([]);
+  const [lectureSchedules, setLectureSchedules] = useState([]);
   const [batches, setBatches] = useState([]);
   const [teachers, setTeachers] = useState([]);
 
@@ -225,11 +228,14 @@ export default function ActivityTimetableManagement() {
     setLoading(true);
     try {
       const branchParam = !isSuperAdmin && userBranchNormalized ? userBranchNormalized : undefined;
-      const [actData, batchData, teacherData] = await Promise.all([
+      const [actData, schedData, batchData, teacherData] = await Promise.all([
         curriculumService.getDailyActivities(branchParam ? { branch: branchParam } : {}).catch(() => []),
+        curriculumService.getLectureSchedules(branchParam ? { branch: branchParam } : {}).catch(() => []),
         batchService.getBatches(branchParam).catch(() => []),
         teacherService.getAll().catch(() => [])
       ]);
+
+      setLectureSchedules(Array.isArray(schedData) ? schedData : []);
 
       if (Array.isArray(actData) && actData.length > 0) {
         const mapped = actData.map(item => {
@@ -1444,6 +1450,400 @@ export default function ActivityTimetableManagement() {
       return matchesSearch && matchesDate && matchesBranch && matchesTeacher && matchesSubject && matchesBatch && matchesStatus;
     });
   }, [dailyActivities, dailySearch, dailyDateFilter, dailyBranchFilter, dailyTeacherFilter, dailySubjectFilter, dailyBatchFilter, dailyStatusFilter]);
+
+  // -------------------------------------------------------------
+  // LECTURE SCHEDULING (DATE RANGE + MULTIPLE LECTURES + SHIFTS)
+  // -------------------------------------------------------------
+  const isMangalvarBranchName = (br) => String(br || '').toLowerCase().includes('mangal');
+
+  const formatScheduleTimeDisplay = (timeStr) => {
+    if (!timeStr) return '—';
+    const match = String(timeStr).trim().match(/^(\d{1,2}):(\d{2})(?:\s*(AM|PM))?$/i);
+    if (!match) return timeStr;
+    let h = parseInt(match[1], 10);
+    const m = match[2];
+    let mer = (match[3] || '').toUpperCase();
+    if (!mer) {
+      mer = h >= 12 ? 'PM' : 'AM';
+      if (h > 12) h -= 12;
+      if (h === 0) h = 12;
+    }
+    return `${String(h).padStart(2, '0')}:${m} ${mer}`;
+  };
+
+  const formatScheduleDateDisplay = (dateStr) => {
+    if (!dateStr) return '—';
+    const dt = new Date(`${dateStr}T00:00:00`);
+    if (isNaN(dt.getTime())) return dateStr;
+    return dt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+  };
+
+  const parseTimeMinutes24 = (timeStr) => {
+    if (!timeStr) return null;
+    const match = String(timeStr).trim().match(/^(\d{1,2}):(\d{2})$/);
+    if (!match) return null;
+    const h = parseInt(match[1], 10);
+    const m = parseInt(match[2], 10);
+    if (h < 0 || h > 23 || m < 0 || m > 59) return null;
+    return h * 60 + m;
+  };
+
+  const registeredLecturers = useMemo(() => {
+    const map = new Map();
+    (teachers || []).forEach((t) => {
+      const name = (t.name || t.full_name || '').trim();
+      if (name && !map.has(name.toLowerCase())) {
+        map.set(name.toLowerCase(), {
+          id: t.id || t._id || '',
+          name,
+          subject: t.subject || (Array.isArray(t.subjects) ? t.subjects[0] : '') || ''
+        });
+      }
+    });
+    return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
+  }, [teachers]);
+
+  const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false);
+  const [editingScheduleId, setEditingScheduleId] = useState(null);
+  const [scheduleSaving, setScheduleSaving] = useState(false);
+  const [scheduleFormError, setScheduleFormError] = useState('');
+  const [scheduleForm, setScheduleForm] = useState(() => {
+    const today = new Date().toISOString().split('T')[0];
+    const defaultBr = !isSuperAdmin && userBranchNormalized ? userBranchNormalized : 'Mangalvar Peth';
+    return {
+      title: '',
+      branch: defaultBr,
+      shift: isMangalvarBranchName(defaultBr) ? 'Morning' : '',
+      batch: '',
+      from_date: today,
+      to_date: today,
+      remarks: '',
+      lectures: [
+        {
+          lecture_number: 1,
+          start_time: '08:00',
+          end_time: '09:00',
+          lecturer_name: '',
+          lecturer_id: '',
+          subject: ''
+        }
+      ]
+    };
+  });
+
+  const scheduleValidation = useMemo(() => {
+    const overlappingNumbers = new Set();
+    if (!scheduleForm.from_date || !scheduleForm.to_date) {
+      return { valid: false, error: 'From Date and To Date are required.', overlappingNumbers };
+    }
+    if (scheduleForm.from_date > scheduleForm.to_date) {
+      return { valid: false, error: 'From Date cannot be later than To Date.', overlappingNumbers };
+    }
+    if (isMangalvarBranchName(scheduleForm.branch) && !['Morning', 'Afternoon'].includes(scheduleForm.shift)) {
+      return { valid: false, error: 'Please select Morning or Afternoon shift for Mangalvar Peth.', overlappingNumbers };
+    }
+    if (!scheduleForm.lectures || scheduleForm.lectures.length === 0) {
+      return { valid: false, error: 'Add at least one lecture entry.', overlappingNumbers };
+    }
+
+    const seenNums = new Set();
+    const parsed = [];
+    for (const lec of scheduleForm.lectures) {
+      const num = parseInt(lec.lecture_number, 10);
+      if (!num || num < 1) {
+        return { valid: false, error: 'Lecture number must be at least 1.', overlappingNumbers };
+      }
+      if (seenNums.has(num)) {
+        overlappingNumbers.add(num);
+        return { valid: false, error: `Duplicate Lecture ${num}. Lecture numbers must be unique.`, overlappingNumbers };
+      }
+      seenNums.add(num);
+
+      if (!(lec.lecturer_name || '').trim()) {
+        return { valid: false, error: `Lecturer Name is required for Lecture ${num}.`, overlappingNumbers };
+      }
+      const sMin = parseTimeMinutes24(lec.start_time);
+      const eMin = parseTimeMinutes24(lec.end_time);
+      if (sMin === null || eMin === null) {
+        return { valid: false, error: `Valid Start Time and End Time are required for Lecture ${num}.`, overlappingNumbers };
+      }
+      if (sMin >= eMin) {
+        overlappingNumbers.add(num);
+        return { valid: false, error: `Lecture ${num}: End Time must be after Start Time.`, overlappingNumbers };
+      }
+      parsed.push({ num, sMin, eMin });
+    }
+
+    const sortedByTime = [...parsed].sort((a, b) => a.sMin - b.sMin || a.eMin - b.eMin);
+    for (let i = 1; i < sortedByTime.length; i++) {
+      const prev = sortedByTime[i - 1];
+      const curr = sortedByTime[i];
+      if (curr.sMin < prev.eMin) {
+        overlappingNumbers.add(prev.num);
+        overlappingNumbers.add(curr.num);
+        return {
+          valid: false,
+          error: `Lecture ${prev.num} and Lecture ${curr.num} have overlapping timings.`,
+          overlappingNumbers
+        };
+      }
+    }
+
+    return { valid: true, error: null, overlappingNumbers };
+  }, [scheduleForm]);
+
+  const handleOpenCreateScheduleModal = (presetBranch = null, presetShift = null) => {
+    const today = new Date().toISOString().split('T')[0];
+    const targetBranch = !isSuperAdmin && userBranchNormalized
+      ? userBranchNormalized
+      : (presetBranch || (dailyBranchFilter !== 'All' ? dailyBranchFilter : 'Mangalvar Peth'));
+    const isMP = isMangalvarBranchName(targetBranch);
+    const targetShift = isMP ? (presetShift || 'Morning') : '';
+    const defaultStart = targetShift === 'Afternoon' ? '14:00' : '08:00';
+    const defaultEnd = targetShift === 'Afternoon' ? '15:00' : '09:00';
+    const firstLecturer = registeredLecturers[0] || { name: '', id: '', subject: '' };
+
+    setEditingScheduleId(null);
+    setScheduleFormError('');
+    setScheduleForm({
+      title: '',
+      branch: targetBranch,
+      shift: targetShift,
+      batch: '',
+      from_date: dailyDateFilter || today,
+      to_date: dailyDateFilter || today,
+      remarks: '',
+      lectures: [
+        {
+          lecture_number: 1,
+          start_time: defaultStart,
+          end_time: defaultEnd,
+          lecturer_name: firstLecturer.name,
+          lecturer_id: firstLecturer.id,
+          subject: firstLecturer.subject
+        }
+      ]
+    });
+    setIsScheduleModalOpen(true);
+  };
+
+  const handleOpenEditScheduleModal = (sched) => {
+    setEditingScheduleId(sched.id);
+    setScheduleFormError('');
+    setScheduleForm({
+      title: sched.title || '',
+      branch: sched.branch || 'Mangalvar Peth',
+      shift: sched.shift || (isMangalvarBranchName(sched.branch) ? 'Morning' : ''),
+      batch: sched.batch || '',
+      from_date: sched.from_date || '',
+      to_date: sched.to_date || '',
+      remarks: sched.remarks || '',
+      lectures: (sched.lectures || []).map((l, idx) => ({
+        lecture_number: l.lecture_number || idx + 1,
+        start_time: l.start_time || '08:00',
+        end_time: l.end_time || '09:00',
+        lecturer_name: l.lecturer_name || '',
+        lecturer_id: l.lecturer_id || '',
+        subject: l.subject || ''
+      }))
+    });
+    setIsScheduleModalOpen(true);
+  };
+
+  const handleAddLectureRow = () => {
+    setScheduleForm((prev) => {
+      const current = prev.lectures || [];
+      const maxNum = current.reduce((mx, l) => Math.max(mx, parseInt(l.lecture_number, 10) || 0), 0);
+      const last = current[current.length - 1];
+      let nextStart = prev.shift === 'Afternoon' ? '14:00' : '08:00';
+      let nextEnd = prev.shift === 'Afternoon' ? '15:00' : '09:00';
+      if (last && last.end_time) {
+        const endMins = parseTimeMinutes24(last.end_time);
+        if (endMins !== null && endMins + 60 <= 23 * 60 + 59) {
+          nextStart = `${String(Math.floor(endMins / 60)).padStart(2, '0')}:${String(endMins % 60).padStart(2, '0')}`;
+          const newEndMins = Math.min(endMins + 60, 23 * 60 + 59);
+          nextEnd = `${String(Math.floor(newEndMins / 60)).padStart(2, '0')}:${String(newEndMins % 60).padStart(2, '0')}`;
+        }
+      }
+      return {
+        ...prev,
+        lectures: [
+          ...current,
+          {
+            lecture_number: maxNum + 1,
+            start_time: nextStart,
+            end_time: nextEnd,
+            lecturer_name: '',
+            lecturer_id: '',
+            subject: ''
+          }
+        ]
+      };
+    });
+  };
+
+  const handleUpdateLectureRow = (index, field, value) => {
+    setScheduleForm((prev) => {
+      const updated = prev.lectures.map((lec, idx) => {
+        if (idx !== index) return lec;
+        const next = { ...lec, [field]: value };
+        if (field === 'lecturer_name') {
+          const matched = registeredLecturers.find((t) => t.name === value);
+          if (matched) {
+            next.lecturer_id = matched.id || '';
+            if (!next.subject && matched.subject) {
+              next.subject = matched.subject;
+            }
+          }
+        }
+        return next;
+      });
+      return { ...prev, lectures: updated };
+    });
+  };
+
+  const handleRemoveLectureRow = (index) => {
+    setScheduleForm((prev) => {
+      if (prev.lectures.length <= 1) {
+        toast.warning('A schedule must contain at least one lecture.');
+        return prev;
+      }
+      const remaining = prev.lectures
+        .filter((_, idx) => idx !== index)
+        .map((l, i) => ({ ...l, lecture_number: i + 1 }));
+      return { ...prev, lectures: remaining };
+    });
+  };
+
+  const handleSaveScheduleForm = async (e) => {
+    e.preventDefault();
+    setScheduleFormError('');
+    if (!scheduleValidation.valid) {
+      setScheduleFormError(scheduleValidation.error);
+      toast.warning(scheduleValidation.error);
+      return;
+    }
+
+    const isMP = isMangalvarBranchName(scheduleForm.branch);
+    const payload = {
+      title: scheduleForm.title?.trim() || null,
+      branch: scheduleForm.branch,
+      shift: isMP ? scheduleForm.shift : null,
+      batch: scheduleForm.batch?.trim() || null,
+      from_date: scheduleForm.from_date,
+      to_date: scheduleForm.to_date,
+      remarks: scheduleForm.remarks?.trim() || null,
+      lectures: scheduleForm.lectures.map((l) => ({
+        lecture_number: parseInt(l.lecture_number, 10),
+        start_time: l.start_time,
+        end_time: l.end_time,
+        lecturer_name: l.lecturer_name.trim(),
+        lecturer_id: l.lecturer_id || null,
+        subject: l.subject?.trim() || null
+      }))
+    };
+
+    setScheduleSaving(true);
+    try {
+      if (editingScheduleId) {
+        await curriculumService.updateLectureSchedule(editingScheduleId, payload);
+        toast.success('Lecture schedule updated successfully.');
+      } else {
+        await curriculumService.createLectureSchedule(payload);
+        toast.success('Lecture schedule created successfully.');
+      }
+      setIsScheduleModalOpen(false);
+      setDailyViewMode('schedules');
+      await loadData();
+    } catch (err) {
+      const msg = err?.response?.data?.detail || 'Failed to save lecture schedule.';
+      setScheduleFormError(msg);
+      toast.error(msg);
+    } finally {
+      setScheduleSaving(false);
+    }
+  };
+
+  const handleDeleteSchedule = async (sched) => {
+    const label = sched.title || `${sched.branch}${sched.shift ? ` (${sched.shift})` : ''} (${sched.from_date} to ${sched.to_date})`;
+    const isConfirmed = await confirm({
+      title: 'Delete Lecture Schedule',
+      message: `Are you sure you want to delete "${label}"?`,
+      subtitle: 'All lecture entries in this schedule will be removed.',
+      confirmText: 'Delete Schedule',
+      cancelText: 'Cancel',
+      type: 'danger'
+    });
+    if (!isConfirmed) return;
+
+    try {
+      await curriculumService.deleteLectureSchedule(sched.id);
+      toast.info('Lecture schedule deleted.');
+      await loadData();
+    } catch (err) {
+      toast.error(err?.response?.data?.detail || 'Failed to delete lecture schedule.');
+    }
+  };
+
+  const handleDeleteSingleLectureFromSchedule = async (sched, lectureNumber) => {
+    if (!sched.lectures || sched.lectures.length <= 1) {
+      toast.warning('Cannot delete the only lecture in a schedule. Delete the schedule instead.');
+      return;
+    }
+    const isConfirmed = await confirm({
+      title: 'Remove Lecture',
+      message: `Remove Lecture ${lectureNumber} from this schedule?`,
+      confirmText: 'Remove',
+      cancelText: 'Cancel',
+      type: 'danger'
+    });
+    if (!isConfirmed) return;
+
+    const updatedLectures = sched.lectures
+      .filter((l) => l.lecture_number !== lectureNumber)
+      .map((l, idx) => ({ ...l, lecture_number: idx + 1 }));
+
+    try {
+      await curriculumService.updateLectureSchedule(sched.id, { lectures: updatedLectures });
+      toast.success(`Lecture ${lectureNumber} removed.`);
+      await loadData();
+    } catch (err) {
+      toast.error(err?.response?.data?.detail || 'Failed to remove lecture.');
+    }
+  };
+
+  const filteredLectureSchedules = useMemo(() => {
+    return (lectureSchedules || []).filter((sched) => {
+      const activeBr = !isSuperAdmin && userBranchNormalized ? userBranchNormalized : dailyBranchFilter;
+      const normActiveBr = activeBr === 'All' ? null : normalizeBranch(activeBr);
+      const normSchedBr = normalizeBranch(sched.branch);
+      const matchBranch = activeBr === 'All' ||
+        (normActiveBr && normSchedBr
+          ? normActiveBr === normSchedBr
+          : Boolean(sched.branch && sched.branch.toLowerCase().includes(activeBr.toLowerCase().split(' ')[0])));
+
+      const matchDate = !dailyDateFilter ||
+        (sched.from_date <= dailyDateFilter && sched.to_date >= dailyDateFilter);
+
+      const matchTeacher = dailyTeacherFilter === 'All' ||
+        (sched.lectures || []).some((l) => l.lecturer_name === dailyTeacherFilter);
+
+      const matchBatch = dailyBatchFilter === 'All' || sched.batch === dailyBatchFilter;
+
+      const q = dailySearch.trim().toLowerCase();
+      const matchSearch = !q ||
+        (sched.title && sched.title.toLowerCase().includes(q)) ||
+        (sched.branch && sched.branch.toLowerCase().includes(q)) ||
+        (sched.shift && sched.shift.toLowerCase().includes(q)) ||
+        (sched.batch && sched.batch.toLowerCase().includes(q)) ||
+        (sched.lectures || []).some((l) =>
+          (l.lecturer_name && l.lecturer_name.toLowerCase().includes(q)) ||
+          (l.subject && l.subject.toLowerCase().includes(q))
+        );
+
+      return matchBranch && matchDate && matchTeacher && matchBatch && matchSearch;
+    });
+  }, [lectureSchedules, isSuperAdmin, userBranchNormalized, dailyBranchFilter, dailyDateFilter, dailyTeacherFilter, dailyBatchFilter, dailySearch]);
 
   // -------------------------------------------------------------
   // TAB 2: MASTER WEEKLY TIMETABLE LOGIC & EXCEL SYNC
@@ -2853,6 +3253,26 @@ export default function ActivityTimetableManagement() {
 
               <button
                 type="button"
+                onClick={() => handleOpenCreateScheduleModal()}
+                className="btn btn-sm text-white d-inline-flex align-items-center gap-1.5 fw-semibold shadow-xs"
+                style={{
+                  height: '38px',
+                  borderRadius: '8px',
+                  fontSize: '12.5px',
+                  padding: '0 15px',
+                  backgroundColor: '#0F766E',
+                  borderColor: '#0F766E',
+                  whiteSpace: 'nowrap',
+                  cursor: 'pointer'
+                }}
+                title="Create a lecture schedule with validity date range and multiple lectures"
+              >
+                <Clock size={15} />
+                <span>+ Lecture Schedule</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={handleOpenAddDailyModal}
                 className="btn btn-sm text-white d-inline-flex align-items-center gap-1.5 fw-semibold shadow-xs"
                 style={{
@@ -3141,6 +3561,36 @@ export default function ActivityTimetableManagement() {
                     <span className="d-none d-sm-inline">Detailed Activity Logs</span>
                     <span className="d-inline d-sm-none">Activity Logs</span>
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => setDailyViewMode('schedules')}
+                    className={`btn btn-sm d-inline-flex align-items-center justify-content-center gap-1.5 fw-semibold px-3 py-1.5 flex-grow-1 flex-sm-grow-0 text-nowrap transition-all ${
+                      dailyViewMode === 'schedules' ? 'bg-sa-maroon text-white shadow-xs' : 'text-sa-charcoal'
+                    }`}
+                    style={{
+                      backgroundColor: dailyViewMode === 'schedules' ? '#8B1216' : 'transparent',
+                      borderRadius: '6px',
+                      fontSize: '12px',
+                      border: 'none',
+                      cursor: 'pointer',
+                      height: '34px',
+                      lineHeight: 1
+                    }}
+                  >
+                    <Clock size={13} className="flex-shrink-0" />
+                    <span>Lecture Schedules</span>
+                    <span
+                      className="badge rounded-pill ms-1"
+                      style={{
+                        backgroundColor: dailyViewMode === 'schedules' ? 'rgba(255,255,255,0.25)' : '#E2E8F0',
+                        color: dailyViewMode === 'schedules' ? '#FFFFFF' : '#334155',
+                        fontSize: '10.5px',
+                        padding: '2px 6px'
+                      }}
+                    >
+                      {filteredLectureSchedules.length}
+                    </span>
+                  </button>
                 </div>
               </div>
 
@@ -3231,6 +3681,301 @@ export default function ActivityTimetableManagement() {
 
           {dailyViewMode === 'excel' ? (
             renderAsItIsExcelTable()
+          ) : dailyViewMode === 'schedules' ? (
+            <div className="d-flex flex-column gap-4">
+              {(() => {
+                const activeBr = !isSuperAdmin && userBranchNormalized ? userBranchNormalized : dailyBranchFilter;
+                const showMangalvar = activeBr === 'All' || isMangalvarBranchName(activeBr);
+                const showTarabai = activeBr === 'All' || !isMangalvarBranchName(activeBr);
+
+                const mangalvarMorning = filteredLectureSchedules.filter(
+                  (s) => isMangalvarBranchName(s.branch) && s.shift === 'Morning'
+                );
+                const mangalvarAfternoon = filteredLectureSchedules.filter(
+                  (s) => isMangalvarBranchName(s.branch) && s.shift === 'Afternoon'
+                );
+                const tarabaiSchedules = filteredLectureSchedules.filter(
+                  (s) => !isMangalvarBranchName(s.branch)
+                );
+
+                const renderScheduleCard = (sched) => {
+                  const isMP = isMangalvarBranchName(sched.branch);
+                  const isMorning = sched.shift === 'Morning';
+                  return (
+                    <div
+                      key={sched.id}
+                      className="border rounded-3 bg-white shadow-2xs overflow-hidden"
+                      style={{ borderColor: '#E2E8F0' }}
+                    >
+                      <div
+                        className="d-flex flex-column flex-md-row align-items-start align-items-md-center justify-content-between gap-2 px-3.5 py-2.5 border-bottom"
+                        style={{
+                          backgroundColor: isMP ? (isMorning ? '#FFFBEB' : '#F0FDFA') : '#FFF5F5',
+                          borderColor: '#E2E8F0'
+                        }}
+                      >
+                        <div className="d-flex flex-wrap align-items-center gap-2">
+                          <span
+                            className="badge fw-semibold d-inline-flex align-items-center gap-1"
+                            style={{
+                              backgroundColor: isMP ? '#CCFBF1' : '#FEE2E2',
+                              color: isMP ? '#0F766E' : '#8B1216',
+                              fontSize: '11px',
+                              padding: '4px 9px',
+                              borderRadius: '6px'
+                            }}
+                          >
+                            <MapPin size={11} />
+                            <span>{sched.branch}</span>
+                          </span>
+
+                          {isMP && sched.shift && (
+                            <span
+                              className="badge fw-semibold d-inline-flex align-items-center gap-1"
+                              style={{
+                                backgroundColor: isMorning ? '#FEF3C7' : '#E0F2FE',
+                                color: isMorning ? '#B45309' : '#0369A1',
+                                border: `1px solid ${isMorning ? '#FDE68A' : '#BAE6FD'}`,
+                                fontSize: '11px',
+                                padding: '4px 9px',
+                                borderRadius: '6px'
+                              }}
+                            >
+                              {isMorning ? <Sun size={11} /> : <Sunset size={11} />}
+                              <span>{sched.shift} Shift</span>
+                            </span>
+                          )}
+
+                          {sched.batch && (
+                            <span
+                              className="badge bg-white border text-sa-charcoal fw-medium"
+                              style={{ fontSize: '11px', padding: '4px 9px', borderRadius: '6px' }}
+                            >
+                              {sched.batch}
+                            </span>
+                          )}
+
+                          <span
+                            className="d-inline-flex align-items-center gap-1.5 fw-semibold text-sa-charcoal"
+                            style={{ fontSize: '12.5px' }}
+                          >
+                            <Calendar size={13} style={{ color: '#8B1216' }} />
+                            <span>
+                              {formatScheduleDateDisplay(sched.from_date)} – {formatScheduleDateDisplay(sched.to_date)}
+                            </span>
+                          </span>
+
+                          {sched.title && (
+                            <span className="text-sa-muted small fw-medium">• {sched.title}</span>
+                          )}
+                        </div>
+
+                        <div className="d-flex align-items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleOpenEditScheduleModal(sched)}
+                            className="btn btn-sm d-inline-flex align-items-center gap-1 fw-semibold"
+                            style={{
+                              backgroundColor: '#EFF6FF',
+                              color: '#2563EB',
+                              border: '1px solid #BFDBFE',
+                              borderRadius: '6px',
+                              fontSize: '11.5px',
+                              padding: '4px 10px'
+                            }}
+                          >
+                            <Edit3 size={12} />
+                            <span>Edit</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteSchedule(sched)}
+                            className="btn btn-sm d-inline-flex align-items-center gap-1 fw-semibold"
+                            style={{
+                              backgroundColor: '#FEF2F2',
+                              color: '#DC2626',
+                              border: '1px solid #FECACA',
+                              borderRadius: '6px',
+                              fontSize: '11.5px',
+                              padding: '4px 10px'
+                            }}
+                          >
+                            <Trash2 size={12} />
+                            <span>Delete</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="table-responsive">
+                        <table className="table table-sm align-middle m-0" style={{ fontSize: '12.5px' }}>
+                          <thead style={{ backgroundColor: '#F8FAFC' }}>
+                            <tr>
+                              <th style={{ padding: '9px 14px', width: '130px', color: '#475569', fontSize: '11px', textTransform: 'uppercase' }}>Lecture</th>
+                              <th style={{ padding: '9px 14px', width: '210px', color: '#475569', fontSize: '11px', textTransform: 'uppercase' }}>Time Slot</th>
+                              <th style={{ padding: '9px 14px', color: '#475569', fontSize: '11px', textTransform: 'uppercase' }}>Lecturer Name</th>
+                              <th style={{ padding: '9px 14px', color: '#475569', fontSize: '11px', textTransform: 'uppercase' }}>Subject</th>
+                              <th style={{ padding: '9px 14px', width: '80px', textAlign: 'center', color: '#475569', fontSize: '11px', textTransform: 'uppercase' }}>Action</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {(sched.lectures || []).map((lec) => (
+                              <tr key={`${sched.id}-lec-${lec.lecture_number}`}>
+                                <td style={{ padding: '9px 14px', fontWeight: 700, color: '#0F172A' }}>
+                                  Lecture {lec.lecture_number}
+                                </td>
+                                <td style={{ padding: '9px 14px', whiteSpace: 'nowrap', color: '#334155', fontWeight: 500 }}>
+                                  <span className="d-inline-flex align-items-center gap-1.5">
+                                    <Clock size={12} style={{ color: '#8B1216' }} />
+                                    <span>
+                                      {formatScheduleTimeDisplay(lec.start_time)} – {formatScheduleTimeDisplay(lec.end_time)}
+                                    </span>
+                                  </span>
+                                </td>
+                                <td style={{ padding: '9px 14px', fontWeight: 600, color: '#0F172A' }}>
+                                  <span className="d-inline-flex align-items-center gap-1.5">
+                                    <User size={12} style={{ color: '#64748B' }} />
+                                    <span>{lec.lecturer_name}</span>
+                                  </span>
+                                </td>
+                                <td style={{ padding: '9px 14px', color: '#475569' }}>
+                                  {lec.subject || '—'}
+                                </td>
+                                <td style={{ padding: '9px 14px', textAlign: 'center' }}>
+                                  {sched.lectures && sched.lectures.length > 1 && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleDeleteSingleLectureFromSchedule(sched, lec.lecture_number)}
+                                      className="btn btn-sm p-1"
+                                      style={{ color: '#DC2626', backgroundColor: 'transparent', border: 'none' }}
+                                      title={`Remove Lecture ${lec.lecture_number}`}
+                                    >
+                                      <Trash2 size={13} />
+                                    </button>
+                                  )}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  );
+                };
+
+                return (
+                  <>
+                    {showMangalvar && (
+                      <div className="d-flex flex-column gap-3">
+                        <div className="d-flex align-items-center justify-content-between flex-wrap gap-2">
+                          <h3 className="fw-bold m-0 d-flex align-items-center gap-2" style={{ fontSize: '15px', color: '#0F766E' }}>
+                            <MapPin size={16} />
+                            <span>Mangalvar Peth Branch — Shift Schedules</span>
+                          </h3>
+                        </div>
+
+                        <div className="row g-3">
+                          {/* Morning Shift */}
+                          <div className="col-12 col-xl-6">
+                            <div className="border rounded-4 p-3 h-100 d-flex flex-column gap-3" style={{ borderColor: '#FDE68A', backgroundColor: '#FFFDF7' }}>
+                              <div className="d-flex align-items-center justify-content-between gap-2 pb-2 border-bottom" style={{ borderColor: '#FDE68A' }}>
+                                <div className="d-flex align-items-center gap-2">
+                                  <Sun size={16} style={{ color: '#D97706' }} />
+                                  <span className="fw-bold" style={{ fontSize: '14px', color: '#92400E' }}>
+                                    Morning Schedule ({mangalvarMorning.length})
+                                  </span>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenCreateScheduleModal('Mangalvar Peth', 'Morning')}
+                                  className="btn btn-sm fw-semibold d-inline-flex align-items-center gap-1"
+                                  style={{ backgroundColor: '#FEF3C7', color: '#92400E', border: '1px solid #F59E0B', borderRadius: '6px', fontSize: '11.5px' }}
+                                >
+                                  <Plus size={13} />
+                                  <span>Add Morning</span>
+                                </button>
+                              </div>
+
+                              {mangalvarMorning.length === 0 ? (
+                                <div className="text-center py-4 text-sa-muted small">
+                                  No Morning shift schedules found for Mangalvar Peth.
+                                </div>
+                              ) : (
+                                <div className="d-flex flex-column gap-3">
+                                  {mangalvarMorning.map(renderScheduleCard)}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* Afternoon Shift */}
+                          <div className="col-12 col-xl-6">
+                            <div className="border rounded-4 p-3 h-100 d-flex flex-column gap-3" style={{ borderColor: '#BAE6FD', backgroundColor: '#F8FCFF' }}>
+                              <div className="d-flex align-items-center justify-content-between gap-2 pb-2 border-bottom" style={{ borderColor: '#BAE6FD' }}>
+                                <div className="d-flex align-items-center gap-2">
+                                  <Sunset size={16} style={{ color: '#0284C7' }} />
+                                  <span className="fw-bold" style={{ fontSize: '14px', color: '#075985' }}>
+                                    Afternoon Schedule ({mangalvarAfternoon.length})
+                                  </span>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenCreateScheduleModal('Mangalvar Peth', 'Afternoon')}
+                                  className="btn btn-sm fw-semibold d-inline-flex align-items-center gap-1"
+                                  style={{ backgroundColor: '#E0F2FE', color: '#075985', border: '1px solid #38BDF8', borderRadius: '6px', fontSize: '11.5px' }}
+                                >
+                                  <Plus size={13} />
+                                  <span>Add Afternoon</span>
+                                </button>
+                              </div>
+
+                              {mangalvarAfternoon.length === 0 ? (
+                                <div className="text-center py-4 text-sa-muted small">
+                                  No Afternoon shift schedules found for Mangalvar Peth.
+                                </div>
+                              ) : (
+                                <div className="d-flex flex-column gap-3">
+                                  {mangalvarAfternoon.map(renderScheduleCard)}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {showTarabai && (
+                      <div className="d-flex flex-column gap-3">
+                        <div className="d-flex align-items-center justify-content-between flex-wrap gap-2">
+                          <h3 className="fw-bold m-0 d-flex align-items-center gap-2" style={{ fontSize: '15px', color: '#8B1216' }}>
+                            <MapPin size={16} />
+                            <span>Tarabai Park Branch — Lecture Schedules ({tarabaiSchedules.length})</span>
+                          </h3>
+                          <button
+                            type="button"
+                            onClick={() => handleOpenCreateScheduleModal('Tarabai Park', '')}
+                            className="btn btn-sm fw-semibold d-inline-flex align-items-center gap-1"
+                            style={{ backgroundColor: '#FFF5F5', color: '#8B1216', border: '1px solid #FECACA', borderRadius: '6px', fontSize: '11.5px' }}
+                          >
+                            <Plus size={13} />
+                            <span>Add Tarabai Park Schedule</span>
+                          </button>
+                        </div>
+
+                        {tarabaiSchedules.length === 0 ? (
+                          <div className="border rounded-3 text-center py-4 text-sa-muted small" style={{ borderColor: '#E2E8F0' }}>
+                            No lecture schedules found for Tarabai Park. Click "Add Tarabai Park Schedule" to create one.
+                          </div>
+                        ) : (
+                          <div className="d-flex flex-column gap-3">
+                            {tarabaiSchedules.map(renderScheduleCard)}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
+            </div>
           ) : (
             /* Daily Activities Table - Responsive with Sticky Action Column */
             <div className="table-responsive border rounded-3" style={{ borderColor: '#FEE2E2', borderRadius: '12px', overflowX: 'auto', WebkitOverflowScrolling: 'touch', scrollbarWidth: 'thin' }}>
@@ -5344,6 +6089,344 @@ export default function ActivityTimetableManagement() {
             </div>
           </div>
         )}
+      </Modal>
+
+      {/* ========================================================= */}
+      {/* MODAL: CREATE / EDIT LECTURE SCHEDULE (DATE RANGE + SHIFTS) */}
+      {/* ========================================================= */}
+      <Modal
+        isOpen={isScheduleModalOpen}
+        onClose={() => {
+          setIsScheduleModalOpen(false);
+          setEditingScheduleId(null);
+          setScheduleFormError('');
+        }}
+        title={editingScheduleId ? 'Edit Lecture Schedule' : 'Create Lecture Schedule'}
+        size="lg"
+      >
+        <form onSubmit={handleSaveScheduleForm} className="d-flex flex-column gap-3">
+          {(scheduleFormError || (!scheduleValidation.valid && scheduleForm.from_date && scheduleForm.to_date && scheduleForm.from_date > scheduleForm.to_date)) && (
+            <div className="alert alert-danger py-2 px-3 mb-0 d-flex align-items-center gap-2" style={{ fontSize: '12.5px' }}>
+              <AlertCircle size={15} className="flex-shrink-0" />
+              <span>{scheduleFormError || scheduleValidation.error}</span>
+            </div>
+          )}
+
+          <div className="row g-2.5">
+            <div className="col-12 col-sm-6">
+              <label className="form-label text-sa-muted small fw-semibold mb-1">Branch <span className="text-danger">*</span></label>
+              {isSuperAdmin ? (
+                <select
+                  className="form-select form-select-sm border shadow-xs"
+                  value={scheduleForm.branch}
+                  onChange={(e) => {
+                    const br = e.target.value;
+                    const isMP = isMangalvarBranchName(br);
+                    setScheduleForm((prev) => ({
+                      ...prev,
+                      branch: br,
+                      shift: isMP ? (prev.shift || 'Morning') : '',
+                      batch: ''
+                    }));
+                  }}
+                  style={{ height: '38px', borderRadius: '8px', fontSize: '12.5px' }}
+                >
+                  <option value="Mangalvar Peth">Mangalvar Peth</option>
+                  <option value="Tarabai Park">Tarabai Park</option>
+                </select>
+              ) : (
+                <div
+                  className="form-control form-control-sm border shadow-xs bg-light d-flex align-items-center text-dark fw-semibold"
+                  style={{ height: '38px', borderRadius: '8px', fontSize: '12.5px' }}
+                >
+                  {userBranchNormalized}
+                </div>
+              )}
+            </div>
+
+            {isMangalvarBranchName(scheduleForm.branch) ? (
+              <div className="col-12 col-sm-6">
+                <label className="form-label text-sa-muted small fw-semibold mb-1">
+                  Shift (Mangalvar Peth) <span className="text-danger">*</span>
+                </label>
+                <div className="d-flex gap-2">
+                  {['Morning', 'Afternoon'].map((sh) => {
+                    const active = scheduleForm.shift === sh;
+                    return (
+                      <button
+                        key={sh}
+                        type="button"
+                        onClick={() => setScheduleForm((prev) => ({ ...prev, shift: sh }))}
+                        className="btn btn-sm flex-grow-1 d-inline-flex align-items-center justify-content-center gap-1.5 fw-semibold"
+                        style={{
+                          height: '38px',
+                          borderRadius: '8px',
+                          fontSize: '12.5px',
+                          backgroundColor: active ? (sh === 'Morning' ? '#D97706' : '#0284C7') : '#FFFFFF',
+                          color: active ? '#FFFFFF' : '#334155',
+                          border: active ? 'none' : '1px solid #CBD5E1'
+                        }}
+                      >
+                        {sh === 'Morning' ? <Sun size={14} /> : <Sunset size={14} />}
+                        <span>{sh}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : (
+              <div className="col-12 col-sm-6">
+                <label className="form-label text-sa-muted small fw-semibold mb-1">Batch (Optional)</label>
+                <select
+                  className="form-select form-select-sm border shadow-xs"
+                  value={scheduleForm.batch}
+                  onChange={(e) => setScheduleForm((prev) => ({ ...prev, batch: e.target.value }))}
+                  style={{ height: '38px', borderRadius: '8px', fontSize: '12.5px' }}
+                >
+                  <option value="">All Batches (Branch-wide)</option>
+                  {availableDailyBatches
+                    .filter((b) => isMangalvarBranchName(b) === isMangalvarBranchName(scheduleForm.branch))
+                    .map((b) => (
+                      <option key={b} value={b}>{b}</option>
+                    ))}
+                </select>
+              </div>
+            )}
+          </div>
+
+          <div className="row g-2.5">
+            <div className="col-12 col-sm-4">
+              <label className="form-label text-sa-muted small fw-semibold mb-1">
+                From Date <span className="text-danger">*</span>
+              </label>
+              <input
+                type="date"
+                required
+                className="form-control form-control-sm border shadow-xs"
+                value={scheduleForm.from_date}
+                onChange={(e) => setScheduleForm((prev) => ({ ...prev, from_date: e.target.value }))}
+                style={{ height: '38px', borderRadius: '8px', fontSize: '12.5px' }}
+              />
+            </div>
+
+            <div className="col-12 col-sm-4">
+              <label className="form-label text-sa-muted small fw-semibold mb-1">
+                To Date <span className="text-danger">*</span>
+              </label>
+              <input
+                type="date"
+                required
+                min={scheduleForm.from_date || undefined}
+                className="form-control form-control-sm border shadow-xs"
+                value={scheduleForm.to_date}
+                onChange={(e) => setScheduleForm((prev) => ({ ...prev, to_date: e.target.value }))}
+                style={{ height: '38px', borderRadius: '8px', fontSize: '12.5px' }}
+              />
+            </div>
+
+            <div className="col-12 col-sm-4">
+              <label className="form-label text-sa-muted small fw-semibold mb-1">Schedule Title (Optional)</label>
+              <input
+                type="text"
+                placeholder="e.g. Week 1 Regular Schedule"
+                className="form-control form-control-sm border shadow-xs"
+                value={scheduleForm.title}
+                onChange={(e) => setScheduleForm((prev) => ({ ...prev, title: e.target.value }))}
+                style={{ height: '38px', borderRadius: '8px', fontSize: '12.5px' }}
+              />
+            </div>
+          </div>
+
+          {isMangalvarBranchName(scheduleForm.branch) && (
+            <div>
+              <label className="form-label text-sa-muted small fw-semibold mb-1">Batch (Optional)</label>
+              <select
+                className="form-select form-select-sm border shadow-xs"
+                value={scheduleForm.batch}
+                onChange={(e) => setScheduleForm((prev) => ({ ...prev, batch: e.target.value }))}
+                style={{ height: '38px', borderRadius: '8px', fontSize: '12.5px' }}
+              >
+                <option value="">All Batches (Branch-wide)</option>
+                {availableDailyBatches
+                  .filter((b) => isMangalvarBranchName(b))
+                  .map((b) => (
+                    <option key={b} value={b}>{b}</option>
+                  ))}
+              </select>
+            </div>
+          )}
+
+          {/* Lectures List Builder */}
+          <div className="border rounded-3 p-3 bg-light" style={{ borderColor: '#E2E8F0' }}>
+            <div className="d-flex align-items-center justify-content-between mb-2.5">
+              <div>
+                <span className="fw-bold text-sa-charcoal" style={{ fontSize: '13px' }}>
+                  Lectures ({scheduleForm.lectures.length})
+                </span>
+                <div className="text-sa-muted" style={{ fontSize: '11.5px' }}>
+                  Configure lecture numbers, individual start/end times, and assigned lecturers.
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleAddLectureRow}
+                className="btn btn-sm text-white fw-semibold d-inline-flex align-items-center gap-1"
+                style={{ backgroundColor: '#8B1216', borderRadius: '6px', fontSize: '12px', padding: '5px 12px' }}
+              >
+                <Plus size={14} />
+                <span>Add Lecture</span>
+              </button>
+            </div>
+
+            <div className="d-flex flex-column gap-2">
+              {scheduleForm.lectures.map((lec, idx) => {
+                const hasConflict = scheduleValidation.overlappingNumbers.has(parseInt(lec.lecture_number, 10));
+                return (
+                  <div
+                    key={idx}
+                    className="bg-white border rounded-3 p-2.5 shadow-2xs"
+                    style={{ borderColor: hasConflict ? '#EF4444' : '#CBD5E1' }}
+                  >
+                    <div className="row g-2 align-items-end">
+                      <div className="col-4 col-md-2">
+                        <label className="form-label text-sa-muted mb-1" style={{ fontSize: '11px', fontWeight: 600 }}>
+                          Lecture #
+                        </label>
+                        <input
+                          type="number"
+                          min="1"
+                          required
+                          className="form-control form-control-sm border"
+                          value={lec.lecture_number}
+                          onChange={(e) => handleUpdateLectureRow(idx, 'lecture_number', e.target.value)}
+                          style={{ height: '34px', fontSize: '12px' }}
+                        />
+                      </div>
+
+                      <div className="col-4 col-md-2">
+                        <label className="form-label text-sa-muted mb-1" style={{ fontSize: '11px', fontWeight: 600 }}>
+                          Start Time
+                        </label>
+                        <input
+                          type="time"
+                          required
+                          className="form-control form-control-sm border"
+                          value={lec.start_time}
+                          onChange={(e) => handleUpdateLectureRow(idx, 'start_time', e.target.value)}
+                          style={{ height: '34px', fontSize: '12px' }}
+                        />
+                      </div>
+
+                      <div className="col-4 col-md-2">
+                        <label className="form-label text-sa-muted mb-1" style={{ fontSize: '11px', fontWeight: 600 }}>
+                          End Time
+                        </label>
+                        <input
+                          type="time"
+                          required
+                          className="form-control form-control-sm border"
+                          value={lec.end_time}
+                          onChange={(e) => handleUpdateLectureRow(idx, 'end_time', e.target.value)}
+                          style={{ height: '34px', fontSize: '12px' }}
+                        />
+                      </div>
+
+                      <div className="col-12 col-md-3">
+                        <label className="form-label text-sa-muted mb-1" style={{ fontSize: '11px', fontWeight: 600 }}>
+                          Lecturer Name <span className="text-danger">*</span>
+                        </label>
+                        {registeredLecturers.length > 0 ? (
+                          <select
+                            required
+                            className="form-select form-select-sm border"
+                            value={lec.lecturer_name}
+                            onChange={(e) => handleUpdateLectureRow(idx, 'lecturer_name', e.target.value)}
+                            style={{ height: '34px', fontSize: '12px' }}
+                          >
+                            <option value="">Select Lecturer</option>
+                            {lec.lecturer_name && !registeredLecturers.some((t) => t.name === lec.lecturer_name) && (
+                              <option value={lec.lecturer_name}>{lec.lecturer_name}</option>
+                            )}
+                            {registeredLecturers.map((t) => (
+                              <option key={t.id || t.name} value={t.name}>
+                                {t.name}{t.subject ? ` (${t.subject})` : ''}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <input
+                            type="text"
+                            required
+                            placeholder="Enter lecturer name"
+                            className="form-control form-control-sm border"
+                            value={lec.lecturer_name}
+                            onChange={(e) => handleUpdateLectureRow(idx, 'lecturer_name', e.target.value)}
+                            style={{ height: '34px', fontSize: '12px' }}
+                          />
+                        )}
+                      </div>
+
+                      <div className="col-10 col-md-2">
+                        <label className="form-label text-sa-muted mb-1" style={{ fontSize: '11px', fontWeight: 600 }}>
+                          Subject
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="Optional"
+                          className="form-control form-control-sm border"
+                          value={lec.subject || ''}
+                          onChange={(e) => handleUpdateLectureRow(idx, 'subject', e.target.value)}
+                          style={{ height: '34px', fontSize: '12px' }}
+                        />
+                      </div>
+
+                      <div className="col-2 col-md-1 text-end">
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveLectureRow(idx)}
+                          className="btn btn-sm p-1.5"
+                          style={{
+                            color: '#DC2626',
+                            backgroundColor: '#FEF2F2',
+                            border: '1px solid #FECACA',
+                            borderRadius: '6px',
+                            height: '34px',
+                            width: '34px'
+                          }}
+                          title="Remove Lecture"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="d-flex justify-content-end align-items-center gap-2 pt-2 border-top mt-1">
+            <button
+              type="button"
+              onClick={() => {
+                setIsScheduleModalOpen(false);
+                setEditingScheduleId(null);
+              }}
+              className="btn btn-sm btn-light border px-3 py-1.5 fw-medium"
+              style={{ borderRadius: '6px', fontSize: '12px' }}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={scheduleSaving}
+              className="btn btn-sm text-white px-4 py-1.5 fw-semibold shadow-xs"
+              style={{ backgroundColor: '#0F766E', borderRadius: '6px', fontSize: '12.5px' }}
+            >
+              {scheduleSaving ? 'Saving...' : (editingScheduleId ? 'Update Schedule' : 'Save Schedule')}
+            </button>
+          </div>
+        </form>
       </Modal>
     </div>
   );

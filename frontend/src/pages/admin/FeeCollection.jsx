@@ -17,8 +17,11 @@ import {
   ChevronRight,
   QrCode,
   FileCheck,
-  Calendar
+  Calendar,
+  BookOpen,
+  FileSpreadsheet
 } from 'lucide-react';
+import { exportBooksFeesToExcel } from '../../utils/excelExporter';
 import { useAuth } from '../../hooks/useAuth';
 import { getUserBranch } from '../../utils/branchUtils';
 import { BRANCH_MANGALWAR, BRANCH_TARABAI } from '../../config/branchBatchConfig';
@@ -54,6 +57,14 @@ export default function FeeCollection() {
   const [loadingStats, setLoadingStats] = useState(true);
   const [allReceipts, setAllReceipts] = useState([]);
   const [selectedCollectionMonth, setSelectedCollectionMonth] = useState('ALL');
+  const [booksExportFilters, setBooksExportFilters] = useState({
+    standard: 'ALL',
+    batch: 'ALL',
+    academicYear: 'ALL',
+    startDate: '',
+    endDate: ''
+  });
+  const [exportingBooks, setExportingBooks] = useState(false);
 
   const fetchStats = async (branchToFetch = selectedCampus) => {
     try {
@@ -452,6 +463,112 @@ export default function FeeCollection() {
         onSubmit={handleFeeSubmit}
         onStudentSelectChange={handleStudentSelectChange}
       />
+
+      {/* Books Fee – Abhishek Traders Excel Report Export */}
+      <div className="sa-card p-4 border shadow-sm" style={{ backgroundColor: '#FFFBEB', borderColor: '#FDE68A' }}>
+        <div className="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 mb-3">
+          <div className="d-flex align-items-center gap-2">
+            <BookOpen size={18} className="text-warning-emphasis" />
+            <div>
+              <h5 className="brand-font fw-bold text-sa-charcoal m-0 fs-6">
+                Books Fee – Abhishek Traders (Excel Report)
+              </h5>
+              <span className="text-muted small">
+                Filter and export Books Fee collections separately from tuition fees
+              </span>
+            </div>
+          </div>
+          <Button
+            size="sm"
+            variant="primary"
+            icon={FileSpreadsheet}
+            loading={exportingBooks}
+            onClick={async () => {
+              try {
+                setExportingBooks(true);
+                const records = await feeService.getBooksFees({
+                  branch: selectedCampus,
+                  standard: booksExportFilters.standard,
+                  batch: booksExportFilters.batch,
+                  academic_year: booksExportFilters.academicYear,
+                  start_date: booksExportFilters.startDate || undefined,
+                  end_date: booksExportFilters.endDate || undefined
+                });
+                if (!records || records.length === 0) {
+                  toast.info('No Books Fee records found matching the selected filters.');
+                  return;
+                }
+                exportBooksFeesToExcel(records, selectedCampus);
+                toast.success(`Exported ${records.length} Books Fee records to Excel (.xlsx)!`);
+              } catch (err) {
+                toast.error('Failed to export Books Fee report.');
+              } finally {
+                setExportingBooks(false);
+              }
+            }}
+          >
+            Export Books Fee Excel (.xlsx)
+          </Button>
+        </div>
+
+        <div className="row g-2">
+          <div className="col-6 col-md-3">
+            <label className="form-label small fw-semibold text-muted mb-1">Standard</label>
+            <select
+              className="form-select form-select-sm"
+              value={booksExportFilters.standard}
+              onChange={(e) => setBooksExportFilters(prev => ({ ...prev, standard: e.target.value }))}
+            >
+              <option value="ALL">All Standards</option>
+              <option value="11th Science">11th Science</option>
+              <option value="12th Science">12th Science</option>
+            </select>
+          </div>
+          <div className="col-6 col-md-3">
+            <label className="form-label small fw-semibold text-muted mb-1">Batch</label>
+            <select
+              className="form-select form-select-sm"
+              value={booksExportFilters.batch}
+              onChange={(e) => setBooksExportFilters(prev => ({ ...prev, batch: e.target.value }))}
+            >
+              <option value="ALL">All Batches</option>
+              <option value="PCM">PCM</option>
+              <option value="PCB">PCB</option>
+              <option value="PCMB">PCMB</option>
+            </select>
+          </div>
+          <div className="col-6 col-md-2">
+            <label className="form-label small fw-semibold text-muted mb-1">Academic Year</label>
+            <select
+              className="form-select form-select-sm"
+              value={booksExportFilters.academicYear}
+              onChange={(e) => setBooksExportFilters(prev => ({ ...prev, academicYear: e.target.value }))}
+            >
+              <option value="ALL">All Years</option>
+              <option value="2025-2026">2025-2026</option>
+              <option value="2026-2027">2026-2027</option>
+            </select>
+          </div>
+          <div className="col-6 col-md-2">
+            <label className="form-label small fw-semibold text-muted mb-1">From Date</label>
+            <input
+              type="date"
+              className="form-control form-control-sm"
+              value={booksExportFilters.startDate}
+              onChange={(e) => setBooksExportFilters(prev => ({ ...prev, startDate: e.target.value }))}
+            />
+          </div>
+          <div className="col-6 col-md-2">
+            <label className="form-label small fw-semibold text-muted mb-1">To Date</label>
+            <input
+              type="date"
+              className="form-control form-control-sm"
+              value={booksExportFilters.endDate}
+              onChange={(e) => setBooksExportFilters(prev => ({ ...prev, endDate: e.target.value }))}
+            />
+          </div>
+        </div>
+      </div>
 
       {/* Selected Student Payment History Section */}
       <div className="sa-card p-4 p-lg-4 border shadow-sm">

@@ -318,6 +318,30 @@ export const curriculumService = {
       console.warn('Seeding backend error:', err);
       return null;
     }
+  },
+
+  // -------------------------------------------------------------
+  // DAILY LOG ACTIVITY - LECTURE SCHEDULES (DATE RANGE + SHIFTS)
+  // -------------------------------------------------------------
+
+  getLectureSchedules: async (params = {}) => {
+    const res = await api.get('/daily-activities/schedules', { params });
+    return Array.isArray(res.data) ? res.data : [];
+  },
+
+  createLectureSchedule: async (data) => {
+    const res = await api.post('/daily-activities/schedules', data);
+    return res.data;
+  },
+
+  updateLectureSchedule: async (id, data) => {
+    const res = await api.put(`/daily-activities/schedules/${id}`, data);
+    return res.data;
+  },
+
+  deleteLectureSchedule: async (id) => {
+    const res = await api.delete(`/daily-activities/schedules/${id}`);
+    return res.data;
   }
 };
 

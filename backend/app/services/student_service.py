@@ -1,6 +1,6 @@
 from app.models.student import Student
 from app.models.user import User
-from app.models.fees import FeePayment, FeeStructure
+from app.models.fees import FeePayment, FeeStructure, BooksFeePayment
 from app.models.admission import Admission, AdmissionRecord
 from app.core.security import get_password_hash, verify_password
 from bson import ObjectId
@@ -83,6 +83,15 @@ async def _format_student(student: Student) -> dict:
     total_fees = float(getattr(student, "total_fees", 0.0) or 0.0)
     remaining_fees = max(0.0, total_fees - actual_paid)
 
+    # Calculate separate Books Fee – Abhishek Traders
+    books_payments = await BooksFeePayment.find(BooksFeePayment.student.id == student.id).to_list()
+    books_paid = sum(float(p.amount_paid or 0.0) for p in books_payments) if books_payments else float(getattr(student, "books_fee_paid", 0.0) or 0.0)
+    books_total = float(getattr(student, "books_fee_total", 0.0) or 0.0)
+    if books_total <= 0 and books_paid > 0:
+        books_total = books_paid
+    books_remaining = max(0.0, books_total - books_paid)
+    books_receipt_no = books_payments[-1].receipt_number if books_payments else None
+
     student_name = getattr(student, "full_name", None) or (user_obj.full_name if user_obj else None) or ""
     student_email = getattr(student, "email", None) or (user_obj.email if user_obj else None) or ""
 
@@ -137,6 +146,11 @@ async def _format_student(student: Student) -> dict:
         "total_fees": total_fees,
         "paid_fees": actual_paid,
         "remaining_fees": remaining_fees,
+        "books_fee_total": books_total,
+        "books_fee_paid": books_paid,
+        "books_fee_remaining": books_remaining,
+        "books_fee_vendor": getattr(student, "books_fee_vendor", None) or "Abhishek Traders",
+        "books_fee_receipt_number": books_receipt_no,
         "profile_completed": bool(getattr(student, "profile_completed", False)),
         "avatar": getattr(student, "avatar", None) or "",
         "admission_date": student.admission_date,
@@ -497,6 +511,30 @@ async def create_student(student_in: Any, current_user: Optional[User] = None) -
         disc_approved_by = None
         disc_approved_at = None
 
+    # Parse and validate separate Books Fee – Abhishek Traders (isolated from tuition fees)
+    books_fee_total = float(data.get("books_fee_total") if data.get("books_fee_total") is not None else (data.get("booksFeeTotal") or 0.0))
+    books_fee_paid = float(data.get("books_fee_paid") if data.get("books_fee_paid") is not None else (data.get("booksFeePaid") or 0.0))
+    if books_fee_total < 0 or books_fee_paid < 0:
+        raise HTTPException(status_code=400, detail="Books Fee amounts cannot be negative.")
+    if books_fee_total > 0 and books_fee_paid > books_fee_total:
+        raise HTTPException(status_code=400, detail="Books Fee paid amount cannot exceed Books Fee total amount.")
+    if books_fee_total == 0 and books_fee_paid > 0:
+        books_fee_total = books_fee_paid
+    books_fee_remaining = max(0.0, books_fee_total - books_fee_paid)
+    books_fee_payment_mode = data.get("books_fee_payment_mode") or data.get("booksFeePaymentMode") or "Cash"
+    books_fee_tx_ref = (data.get("books_fee_transaction_ref") or data.get("booksFeeTransactionRef") or "").strip()
+    books_fee_remarks = data.get("books_fee_remarks") or data.get("booksFeeRemarks") or "Books Fee – Abhishek Traders"
+    books_fee_pay_date_raw = data.get("books_fee_payment_date") or data.get("booksFeePaymentDate")
+    books_fee_pay_date = datetime.utcnow()
+    if books_fee_pay_date_raw:
+        if isinstance(books_fee_pay_date_raw, datetime):
+            books_fee_pay_date = books_fee_pay_date_raw
+        elif isinstance(books_fee_pay_date_raw, str) and books_fee_pay_date_raw.strip():
+            try:
+                books_fee_pay_date = datetime.fromisoformat(books_fee_pay_date_raw.replace("Z", "+00:00")).replace(tzinfo=None)
+            except Exception:
+                pass
+
     # Construct Year-wise Linked Admission Records (Combined single course fee across linked admissions)
     admissions_list = []
     if is_two_year:
@@ -661,6 +699,10 @@ async def create_student(student_in: Any, current_user: Optional[User] = None) -
             total_fees=total_fees,
             paid_fees=paid_fees,
             remaining_fees=remaining_fees,
+            books_fee_total=books_fee_total,
+            books_fee_paid=books_fee_paid,
+            books_fee_remaining=books_fee_remaining,
+            books_fee_vendor="Abhishek Traders",
             standard=norm_std,
             batch=norm_batch,
             academic_batch=norm_batch,
@@ -832,6 +874,29 @@ async def create_student(student_in: Any, current_user: Optional[User] = None) -
             payment_date=datetime.utcnow()
         )
         await initial_payment.insert()
+
+    # 3b. If Books Fee paid > 0, record separate BooksFeePayment entry with unique receipt
+    if books_fee_paid > 0:
+        bk_receipt_no = f"BK-REC-{datetime.utcnow().strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
+        books_payment = BooksFeePayment(
+            student=student,
+            vendor_name="Abhishek Traders",
+            fee_description="Books Fee – Abhishek Traders",
+            books_fee_total=books_fee_total,
+            amount_paid=books_fee_paid,
+            payment_date=books_fee_pay_date,
+            payment_method=books_fee_payment_mode,
+            transaction_reference=books_fee_tx_ref or f"BK-INIT-{student_id}",
+            remarks=books_fee_remarks,
+            standard=norm_std,
+            batch=norm_batch,
+            academic_year=student.academic_year or "2025-2026",
+            branch=norm_branch,
+            receipt_number=bk_receipt_no,
+            collected_by=current_user.full_name if current_user and getattr(current_user, "full_name", None) else "Academy Admin",
+            receipt_generated_at=datetime.utcnow()
+        )
+        await books_payment.insert()
 
     # 4. If batch assigned, update student count on the Batch record
     if student.batch:
@@ -1239,7 +1304,6 @@ async def update_student(id: str, student_in: dict, current_user: Optional[User]
                     payment_date=datetime.utcnow()
                 )
                 await initial_payment.insert()
-
         student_in.pop("paidFees", None)
         student.remaining_fees = max(0.0, student.total_fees - student.paid_fees)
         student_in["remaining_fees"] = student.remaining_fees

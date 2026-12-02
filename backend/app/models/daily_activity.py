@@ -1,6 +1,8 @@
 from beanie import Document
-from typing import Optional
+from pydantic import BaseModel, Field
+from typing import Optional, List
 from datetime import datetime
+
 
 class DailyActivity(Document):
     activity: Optional[str] = "Classroom Lecture & Theory"
@@ -26,3 +28,33 @@ class DailyActivity(Document):
 
     class Settings:
         name = "daily_activities"
+
+
+class LectureSlot(BaseModel):
+    lecture_number: int
+    start_time: str
+    end_time: str
+    lecturer_name: str
+    lecturer_id: Optional[str] = None
+    subject: Optional[str] = None
+    topic: Optional[str] = None
+
+
+class LectureSchedule(Document):
+    title: Optional[str] = None
+    branch: str
+    shift: Optional[str] = None  # "Morning" or "Afternoon" for Mangalvar Peth; None otherwise
+    standard: Optional[str] = None
+    batch: Optional[str] = None
+    from_date: str  # YYYY-MM-DD
+    to_date: str    # YYYY-MM-DD
+    lectures: List[LectureSlot] = Field(default_factory=list)
+    status: Optional[str] = "Active"
+    remarks: Optional[str] = None
+    created_by: Optional[str] = None
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+    updated_at: datetime = Field(default_factory=datetime.utcnow)
+
+    class Settings:
+        name = "lecture_schedules"
+

@@ -1,9 +1,10 @@
-from app.models.fees import FeePayment, FeeStructure, BranchUpiScanner, OfflineFeeRequest
+from app.models.fees import FeePayment, FeeStructure, BranchUpiScanner, OfflineFeeRequest, BooksFeePayment
 from app.models.student import Student
 from app.schemas.fees import (
     FeePaymentCreate, FeeDetailsResponse, FeeStructureCreate, FeeStructureUpdate, PendingFeeResponse,
     BranchUpiScannerCreate, BranchUpiScannerResponse, OfflineFeeRequestCreate, OfflineFeeRequestResponse,
-    OfflineFeeRequestVerify, OfflineFeeRequestReject
+    OfflineFeeRequestVerify, OfflineFeeRequestReject,
+    BooksFeePaymentCreate, BooksFeePaymentResponse, BooksFeeDetailsResponse
 )
 from fastapi import HTTPException
 from bson import ObjectId
@@ -1307,4 +1308,367 @@ async def reject_offline_fee_request(
         verified_at=req.verified_at,
         verified_by=req.verified_by
     )
+
+
+async def _resolve_student_for_books(payment: BooksFeePayment):
+    student_obj = None
+    if isinstance(payment.student, Student):
+        student_obj = payment.student
+    elif payment.student:
+        try:
+            ref_id = getattr(getattr(payment.student, "ref", None), "id", None) or getattr(payment.student, "id", None)
+            if ref_id:
+                student_obj = await Student.get(ref_id)
+        except Exception:
+            student_obj = None
+
+    student_name = ""
+    roll_number = "N/A"
+    student_id_str = ""
+    if student_obj:
+        student_id_str = str(student_obj.id)
+        roll_number = getattr(student_obj, "student_id", None) or "N/A"
+        student_name = getattr(student_obj, "full_name", None) or ""
+        if not student_name and getattr(student_obj, "user", None):
+            from app.models.user import User
+            try:
+                u_obj = student_obj.user if isinstance(student_obj.user, User) else await User.get(student_obj.user.ref.id)
+                if u_obj and getattr(u_obj, "full_name", None):
+                    student_name = u_obj.full_name
+            except Exception:
+                pass
+    return student_obj, student_id_str, student_name or "Student", roll_number
+
+
+async def _format_books_fee_payment(
+    payment: BooksFeePayment,
+    cumulative_paid_override: Optional[float] = None,
+    pending_override: Optional[float] = None
+) -> dict:
+    student_obj, student_id_str, student_name, roll_number = await _resolve_student_for_books(payment)
+    branch_val = getattr(payment, "branch", None) or (getattr(student_obj, "branch", "") if student_obj else "") or ""
+    standard_val = getattr(payment, "standard", None) or (getattr(student_obj, "standard", "") if student_obj else "") or ""
+    batch_val = getattr(payment, "batch", None) or (getattr(student_obj, "academic_batch", None) or getattr(student_obj, "batch", "") if student_obj else "") or ""
+    year_val = getattr(payment, "academic_year", None) or (getattr(student_obj, "academic_year", "2025-2026") if student_obj else "2025-2026")
+    total_val = float(getattr(payment, "books_fee_total", 0.0) or (getattr(student_obj, "books_fee_total", 0.0) if student_obj else 0.0) or 0.0)
+    paid_val = float(payment.amount_paid or 0.0)
+    cum_paid = cumulative_paid_override if cumulative_paid_override is not None else paid_val
+    pending_val = pending_override if pending_override is not None else max(0.0, total_val - cum_paid)
+    status_val = "Paid" if (total_val <= 0 or pending_val <= 0) else ("Partial" if cum_paid > 0 else "Pending")
+
+    return {
+        "id": str(payment.id),
+        "student_id": student_id_str,
+        "student_name": student_name,
+        "roll_number": roll_number,
+        "branch": branch_val,
+        "standard": standard_val,
+        "batch": batch_val,
+        "academic_year": year_val,
+        "vendor_name": getattr(payment, "vendor_name", None) or "Abhishek Traders",
+        "fee_description": getattr(payment, "fee_description", None) or "Books Fee – Abhishek Traders",
+        "fee_type": "BOOKS_FEE",
+        "books_fee_total": total_val,
+        "amount_paid": paid_val,
+        "pending_amount": pending_val,
+        "cumulative_paid": cum_paid,
+        "payment_date": payment.payment_date or datetime.utcnow(),
+        "payment_method": payment.payment_method or "Cash",
+        "transaction_reference": payment.transaction_reference or "N/A",
+        "remarks": payment.remarks or "Books Fee – Abhishek Traders",
+        "receipt_number": payment.receipt_number,
+        "collected_by": payment.collected_by or "Academy Admin",
+        "receipt_generated_at": getattr(payment, "receipt_generated_at", None) or payment.payment_date or datetime.utcnow(),
+        "payment_status": status_val
+    }
+
+
+def _generate_unique_books_receipt_no() -> str:
+    import uuid
+    return f"BK-REC-{datetime.utcnow().strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
+
+
+async def add_books_fee_payment(payment_in: BooksFeePaymentCreate, collected_by_name: Optional[str] = None) -> dict:
+    from app.services.student_service import resolve_student, student_matches_branch, student_matches_standard
+    student = await resolve_student(payment_in.student_id)
+    if not student:
+        raise HTTPException(status_code=404, detail="Student not found")
+
+    if getattr(payment_in, "branch", None) and not student_matches_branch(student, payment_in.branch):
+        raise HTTPException(status_code=400, detail=f"Student does not belong to branch: {payment_in.branch}")
+    if getattr(payment_in, "standard", None) and not student_matches_standard(student, payment_in.standard):
+        raise HTTPException(status_code=400, detail=f"Student does not belong to standard: {payment_in.standard}")
+
+    amount_paid = float(payment_in.amount_paid or 0.0)
+    if amount_paid <= 0:
+        raise HTTPException(status_code=400, detail="Books fee payment amount must be greater than zero.")
+
+    existing_payments = await BooksFeePayment.find(BooksFeePayment.student.id == student.id).to_list()
+    paid_so_far = sum(float(p.amount_paid or 0.0) for p in existing_payments)
+
+    current_total = float(getattr(student, "books_fee_total", 0.0) or 0.0)
+    if payment_in.books_fee_total is not None and float(payment_in.books_fee_total) > 0:
+        new_total = float(payment_in.books_fee_total)
+        if new_total < paid_so_far:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Books fee total (₹{new_total:,.0f}) cannot be less than already paid amount (₹{paid_so_far:,.0f})."
+            )
+        current_total = new_total
+    elif current_total <= 0:
+        current_total = paid_so_far + amount_paid
+
+    current_pending = max(0.0, current_total - paid_so_far)
+    if amount_paid > current_pending:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Books fee payment (₹{amount_paid:,.0f}) cannot exceed pending Books Fee balance (₹{current_pending:,.0f})."
+        )
+
+    raw_tx_ref = (payment_in.transaction_reference or "").strip()
+    if raw_tx_ref and raw_tx_ref.upper() not in ["N/A", "CASH", "DIRECT", "OFFLINE", ""]:
+        dup_tx = await BooksFeePayment.find_one(
+            BooksFeePayment.student.id == student.id,
+            BooksFeePayment.transaction_reference == raw_tx_ref
+        )
+        if dup_tx:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Duplicate Books Fee payment detected: Reference '{raw_tx_ref}' was already recorded."
+            )
+
+    receipt_no = (payment_in.receipt_number or "").strip() or _generate_unique_books_receipt_no()
+    dup_receipt = await BooksFeePayment.find_one(BooksFeePayment.receipt_number == receipt_no)
+    if dup_receipt:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Duplicate receipt number '{receipt_no}' is not allowed."
+        )
+
+    pay_date = datetime.utcnow()
+    if payment_in.payment_date:
+        if isinstance(payment_in.payment_date, datetime):
+            pay_date = payment_in.payment_date
+        elif isinstance(payment_in.payment_date, str) and payment_in.payment_date.strip():
+            try:
+                pay_date = datetime.fromisoformat(payment_in.payment_date.replace("Z", "+00:00")).replace(tzinfo=None)
+            except Exception:
+                pass
+
+    payment = BooksFeePayment(
+        student=student,
+        vendor_name="Abhishek Traders",
+        fee_description="Books Fee – Abhishek Traders",
+        books_fee_total=current_total,
+        amount_paid=amount_paid,
+        payment_date=pay_date,
+        payment_method=payment_in.payment_method or "Cash",
+        transaction_reference=raw_tx_ref or "N/A",
+        remarks=payment_in.remarks or "Books Fee – Abhishek Traders",
+        standard=payment_in.standard or getattr(student, "standard", None),
+        batch=payment_in.batch or getattr(student, "academic_batch", None) or getattr(student, "batch", None),
+        academic_year=payment_in.academic_year or getattr(student, "academic_year", "2025-2026"),
+        branch=payment_in.branch or getattr(student, "branch", "Tarabai Park"),
+        receipt_number=receipt_no,
+        collected_by=payment_in.collected_by or collected_by_name or "Academy Admin",
+        receipt_generated_at=datetime.utcnow()
+    )
+    await payment.insert()
+
+    new_paid = paid_so_far + amount_paid
+    new_pending = max(0.0, current_total - new_paid)
+    student.books_fee_total = current_total
+    student.books_fee_paid = new_paid
+    student.books_fee_remaining = new_pending
+    student.books_fee_vendor = "Abhishek Traders"
+    await student.save()
+
+    return await _format_books_fee_payment(
+        payment,
+        cumulative_paid_override=new_paid,
+        pending_override=new_pending
+    )
+
+
+async def get_all_books_fee_payments(
+    student_id: Optional[str] = None,
+    branch: Optional[str] = None,
+    standard: Optional[str] = None,
+    batch: Optional[str] = None,
+    academic_year: Optional[str] = None,
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None
+) -> list[dict]:
+    from app.services.student_service import student_matches_branch, student_matches_standard
+    payments = await BooksFeePayment.find_all().to_list()
+
+    for p in payments:
+        if not isinstance(p.student, Student) and p.student:
+            try:
+                ref_id = getattr(getattr(p.student, "ref", None), "id", None) or getattr(p.student, "id", None)
+                if ref_id:
+                    p.student = await Student.get(ref_id)
+            except Exception:
+                p.student = None
+
+    start_dt = None
+    end_dt = None
+    if start_date:
+        try:
+            start_dt = datetime.fromisoformat(start_date.split("T")[0])
+        except Exception:
+            pass
+    if end_date:
+        try:
+            end_dt = datetime.fromisoformat(end_date.split("T")[0]) + timedelta(days=1)
+        except Exception:
+            pass
+
+    student_payments_map = {}
+    for p in payments:
+        if not p.student or (p.amount_paid or 0) <= 0:
+            continue
+        s_id = str(p.student.id)
+        if student_id:
+            raw_s_id = str(getattr(p.student, "student_id", ""))
+            if s_id != student_id and raw_s_id != student_id:
+                continue
+        if branch and branch.upper() != "ALL" and not student_matches_branch(p.student, branch):
+            continue
+        if standard and standard.upper() != "ALL" and not student_matches_standard(p.student, standard):
+            continue
+        if batch and batch.upper() != "ALL":
+            p_batch = (getattr(p, "batch", None) or getattr(p.student, "academic_batch", None) or getattr(p.student, "batch", "") or "").lower()
+            if batch.lower() not in p_batch:
+                continue
+        if academic_year and academic_year.upper() != "ALL":
+            p_yr = (getattr(p, "academic_year", None) or getattr(p.student, "academic_year", "") or "").strip()
+            if p_yr != academic_year.strip():
+                continue
+        if start_dt and p.payment_date and p.payment_date.replace(tzinfo=None) < start_dt:
+            continue
+        if end_dt and p.payment_date and p.payment_date.replace(tzinfo=None) >= end_dt:
+            continue
+
+        student_payments_map.setdefault(s_id, []).append(p)
+
+    results = []
+    for s_id, s_payments in student_payments_map.items():
+        s_payments.sort(key=lambda p: (p.payment_date or datetime.min, str(p.id)))
+        stu = s_payments[0].student
+        stu_total = float(getattr(stu, "books_fee_total", 0.0) or 0.0)
+        if stu_total <= 0:
+            stu_total = max((float(p.books_fee_total or 0.0) for p in s_payments), default=0.0)
+        if stu_total <= 0:
+            stu_total = sum(float(p.amount_paid or 0.0) for p in s_payments)
+
+        running = 0.0
+        for p in s_payments:
+            running += float(p.amount_paid or 0.0)
+            pending_after = max(0.0, stu_total - running)
+            formatted = await _format_books_fee_payment(
+                p,
+                cumulative_paid_override=running,
+                pending_override=pending_after
+            )
+            formatted["books_fee_total"] = stu_total
+            results.append(formatted)
+
+    results.sort(key=lambda r: r["payment_date"], reverse=True)
+    return results
+
+
+async def get_books_fee_receipt(receipt_number: str) -> dict:
+    clean = (receipt_number or "").strip()
+    payment = await BooksFeePayment.find_one(BooksFeePayment.receipt_number == clean)
+    if not payment:
+        try:
+            payment = await BooksFeePayment.get(ObjectId(clean))
+        except Exception:
+            payment = None
+    if not payment:
+        raise HTTPException(status_code=404, detail=f"Books Fee receipt '{receipt_number}' not found")
+
+    student_obj = None
+    if payment.student:
+        ref_id = getattr(getattr(payment.student, "ref", None), "id", None) or getattr(payment.student, "id", None)
+        if ref_id:
+            student_obj = await Student.get(ref_id)
+
+    if student_obj:
+        all_stu_payments = await BooksFeePayment.find(BooksFeePayment.student.id == student_obj.id).to_list()
+        all_stu_payments.sort(key=lambda p: (p.payment_date or datetime.min, str(p.id)))
+        stu_total = float(getattr(student_obj, "books_fee_total", 0.0) or getattr(payment, "books_fee_total", 0.0) or 0.0)
+        running = 0.0
+        for p in all_stu_payments:
+            running += float(p.amount_paid or 0.0)
+            if str(p.id) == str(payment.id):
+                return await _format_books_fee_payment(
+                    p,
+                    cumulative_paid_override=running,
+                    pending_override=max(0.0, stu_total - running)
+                )
+
+    return await _format_books_fee_payment(payment)
+
+
+async def get_student_books_fee_details(student_id: str) -> BooksFeeDetailsResponse:
+    from app.services.student_service import resolve_student
+    student = await resolve_student(student_id)
+    if not student:
+        raise HTTPException(status_code=404, detail="Student not found")
+
+    payments = await BooksFeePayment.find(BooksFeePayment.student.id == student.id).to_list()
+    payments.sort(key=lambda p: (p.payment_date or datetime.min, str(p.id)))
+
+    total_paid = sum(float(p.amount_paid or 0.0) for p in payments)
+    books_total = float(getattr(student, "books_fee_total", 0.0) or 0.0)
+    if books_total <= 0 and total_paid > 0:
+        books_total = total_paid
+    books_remaining = max(0.0, books_total - total_paid)
+
+    if student.books_fee_total != books_total or student.books_fee_paid != total_paid or student.books_fee_remaining != books_remaining:
+        student.books_fee_total = books_total
+        student.books_fee_paid = total_paid
+        student.books_fee_remaining = books_remaining
+        await student.save()
+
+    formatted_payments = []
+    running = 0.0
+    for p in payments:
+        running += float(p.amount_paid or 0.0)
+        formatted_payments.append(await _format_books_fee_payment(
+            p,
+            cumulative_paid_override=running,
+            pending_override=max(0.0, books_total - running)
+        ))
+
+    stu_name = getattr(student, "full_name", "") or "Student"
+    if stu_name == "Student" and getattr(student, "user", None):
+        from app.models.user import User
+        try:
+            u_obj = student.user if isinstance(student.user, User) else await User.get(student.user.ref.id)
+            if u_obj and u_obj.full_name:
+                stu_name = u_obj.full_name
+        except Exception:
+            pass
+
+    status_val = "Not Applicable" if books_total <= 0 else ("Paid" if books_remaining <= 0 else ("Partial" if total_paid > 0 else "Pending"))
+
+    return BooksFeeDetailsResponse(
+        student_id=str(student.id),
+        student_name=stu_name,
+        roll_number=getattr(student, "student_id", "") or "N/A",
+        branch=getattr(student, "branch", "") or "",
+        standard=getattr(student, "standard", "") or "",
+        batch=getattr(student, "academic_batch", None) or getattr(student, "batch", "") or "",
+        academic_year=getattr(student, "academic_year", "2025-2026") or "2025-2026",
+        vendor_name="Abhishek Traders",
+        books_fee_total=books_total,
+        books_fee_paid=total_paid,
+        books_fee_remaining=books_remaining,
+        payment_status=status_val,
+        payments=formatted_payments
+    )
+
 

@@ -18,7 +18,9 @@ import {
   ArrowRight,
   RotateCcw,
   Layers,
-  Sparkles
+  Sparkles,
+  BookOpen,
+  Printer
 } from 'lucide-react';
 import studentService from '../../services/studentService';
 import batchService from '../../services/batchService';
@@ -144,6 +146,11 @@ export default function StudentRegistration() {
     totalFees: 55000,
     paidFees: 15000,
     remainingFees: 40000,
+    booksFeeTotal: '',
+    booksFeePaid: '',
+    booksFeePaymentMode: 'Cash',
+    booksFeePaymentDate: new Date().toISOString().split('T')[0],
+    booksFeeTransactionRef: '',
     password: '',
     admissionDate: new Date().toISOString().split('T')[0]
   });
@@ -579,6 +586,17 @@ export default function StudentRegistration() {
       errs.paidFees = 'Paid amount cannot exceed total course fee';
     }
 
+    const bkTotal = formData.booksFeeTotal === '' ? 0 : Number(formData.booksFeeTotal);
+    const bkPaid = formData.booksFeePaid === '' ? 0 : Number(formData.booksFeePaid);
+    if (isNaN(bkTotal) || bkTotal < 0) {
+      errs.booksFeeTotal = 'Books fee amount cannot be negative';
+    }
+    if (isNaN(bkPaid) || bkPaid < 0) {
+      errs.booksFeePaid = 'Books fee paid amount cannot be negative';
+    } else if (bkTotal > 0 && bkPaid > bkTotal) {
+      errs.booksFeePaid = 'Books fee paid cannot exceed Books fee total';
+    }
+
     setErrors(errs);
     return Object.keys(errs).length === 0;
   };
@@ -601,6 +619,9 @@ export default function StudentRegistration() {
       const paidFees = Number(formData.paidFees) || 0;
       const effectiveTotalFees = Math.max(0, origFees - discAmount);
       const remainingFees = Math.max(0, effectiveTotalFees - paidFees);
+      const booksTotal = Number(formData.booksFeeTotal) || 0;
+      const booksPaid = Number(formData.booksFeePaid) || 0;
+      const effectiveBooksTotal = booksTotal > 0 ? booksTotal : booksPaid;
 
       const payload = {
         name: formData.fullName.trim(),
@@ -650,6 +671,16 @@ export default function StudentRegistration() {
         paid_fees: paidFees,
         remainingFees: remainingFees,
         remaining_fees: remainingFees,
+        booksFeeTotal: effectiveBooksTotal,
+        books_fee_total: effectiveBooksTotal,
+        booksFeePaid: booksPaid,
+        books_fee_paid: booksPaid,
+        booksFeePaymentMode: formData.booksFeePaymentMode || 'Cash',
+        books_fee_payment_mode: formData.booksFeePaymentMode || 'Cash',
+        booksFeePaymentDate: formData.booksFeePaymentDate ? new Date(formData.booksFeePaymentDate).toISOString() : undefined,
+        books_fee_payment_date: formData.booksFeePaymentDate ? new Date(formData.booksFeePaymentDate).toISOString() : undefined,
+        booksFeeTransactionRef: formData.booksFeeTransactionRef?.trim() || undefined,
+        books_fee_transaction_ref: formData.booksFeeTransactionRef?.trim() || undefined,
         password: formData.password || formData.mobileNumber?.replace(/\D/g, '') || undefined,
         admission_date: new Date(formData.admissionDate).toISOString(),
         admission_type: formData.admissionType,
@@ -1369,6 +1400,146 @@ export default function StudentRegistration() {
                 </div>
               </div>
 
+              {/* Books Fee – Abhishek Traders (Separate from Tuition Fees) */}
+              <div
+                className="p-3 p-md-4 rounded-3 border mb-4"
+                style={{ backgroundColor: '#FFFBEB', borderColor: '#FDE68A' }}
+              >
+                <div className="d-flex flex-column flex-sm-row align-items-start align-items-sm-center justify-content-between gap-2 mb-3 pb-2 border-bottom border-warning border-opacity-25">
+                  <div className="d-flex align-items-center gap-2">
+                    <div
+                      className="rounded-circle d-flex align-items-center justify-content-center"
+                      style={{ width: '30px', height: '30px', backgroundColor: '#FEF3C7', color: '#B45309' }}
+                    >
+                      <BookOpen size={16} />
+                    </div>
+                    <div>
+                      <h6 className="fw-bold m-0 text-sa-charcoal" style={{ fontSize: '0.92rem' }}>
+                        Books Fee – Abhishek Traders
+                      </h6>
+                      <span className="text-muted small" style={{ fontSize: '0.76rem' }}>
+                        Vendor: <strong>Abhishek Traders</strong> • Recorded separately from tuition &amp; admission fees
+                      </span>
+                    </div>
+                  </div>
+                  <span className="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-2.5 py-1 rounded-pill fw-semibold" style={{ fontSize: '0.72rem' }}>
+                    Separate Books Ledger
+                  </span>
+                </div>
+
+                <div className="row g-3">
+                  <div className="col-12 col-md-4">
+                    <label className="form-label small fw-semibold text-sa-charcoal mb-1">
+                      Books Fee Amount (₹)
+                    </label>
+                    <div className="input-group">
+                      <span className="input-group-text bg-white text-muted fw-bold" style={{ height: '38px' }}>₹</span>
+                      <input
+                        type="number"
+                        name="booksFeeTotal"
+                        value={formData.booksFeeTotal}
+                        onChange={handleInputChange}
+                        min="0"
+                        step="1"
+                        placeholder="e.g. 4500"
+                        className={`form-control ${errors.booksFeeTotal ? 'is-invalid' : ''}`}
+                        style={{ height: '38px' }}
+                        disabled={loading}
+                      />
+                      {errors.booksFeeTotal && <div className="invalid-feedback">{errors.booksFeeTotal}</div>}
+                    </div>
+                  </div>
+
+                  <div className="col-12 col-md-4">
+                    <label className="form-label small fw-semibold text-sa-charcoal mb-1">
+                      Books Fee Paid (₹)
+                    </label>
+                    <div className="input-group">
+                      <span className="input-group-text bg-white text-muted fw-bold" style={{ height: '38px' }}>₹</span>
+                      <input
+                        type="number"
+                        name="booksFeePaid"
+                        value={formData.booksFeePaid}
+                        onChange={handleInputChange}
+                        min="0"
+                        step="1"
+                        placeholder="e.g. 4500"
+                        className={`form-control ${errors.booksFeePaid ? 'is-invalid' : ''}`}
+                        style={{ height: '38px' }}
+                        disabled={loading}
+                      />
+                      {errors.booksFeePaid && <div className="invalid-feedback">{errors.booksFeePaid}</div>}
+                    </div>
+                  </div>
+
+                  <div className="col-12 col-md-4">
+                    <label className="form-label small fw-semibold text-sa-charcoal mb-1">
+                      Books Fee Pending (₹)
+                    </label>
+                    <div className="input-group">
+                      <span className="input-group-text bg-white text-muted fw-bold" style={{ height: '38px' }}>₹</span>
+                      <input
+                        type="text"
+                        readOnly
+                        value={Math.max(0, (Number(formData.booksFeeTotal) || 0) - (Number(formData.booksFeePaid) || 0))}
+                        className="form-control fw-bold bg-light text-warning-emphasis"
+                        style={{ height: '38px' }}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="col-12 col-md-4">
+                    <label className="form-label small fw-semibold text-sa-charcoal mb-1">
+                      Books Payment Mode
+                    </label>
+                    <select
+                      name="booksFeePaymentMode"
+                      value={formData.booksFeePaymentMode}
+                      onChange={handleInputChange}
+                      className="form-select"
+                      style={{ height: '38px' }}
+                      disabled={loading}
+                    >
+                      <option value="Cash">Cash</option>
+                      <option value="UPI / Online Transfer">UPI / Online Transfer</option>
+                      <option value="Cheque">Cheque</option>
+                      <option value="Card">Card</option>
+                    </select>
+                  </div>
+
+                  <div className="col-12 col-md-4">
+                    <label className="form-label small fw-semibold text-sa-charcoal mb-1">
+                      Books Payment Date
+                    </label>
+                    <input
+                      type="date"
+                      name="booksFeePaymentDate"
+                      value={formData.booksFeePaymentDate}
+                      onChange={handleInputChange}
+                      className="form-control"
+                      style={{ height: '38px' }}
+                      disabled={loading}
+                    />
+                  </div>
+
+                  <div className="col-12 col-md-4">
+                    <label className="form-label small fw-semibold text-sa-charcoal mb-1">
+                      Transaction / Reference No.
+                    </label>
+                    <input
+                      type="text"
+                      name="booksFeeTransactionRef"
+                      value={formData.booksFeeTransactionRef}
+                      onChange={handleInputChange}
+                      placeholder="UTR / Cheque / Receipt Ref (optional)"
+                      className="form-control"
+                      style={{ height: '38px' }}
+                      disabled={loading}
+                    />
+                  </div>
+                </div>
+              </div>
+
               {/* Section 5: Fee Concession & Scholarship (Configurable) */}
               <div className="d-flex align-items-center gap-2 mb-3 pb-2 border-bottom">
                 <div
@@ -1856,6 +2027,11 @@ export default function StudentRegistration() {
                       totalFees: 55000,
                       paidFees: 15000,
                       remainingFees: 40000,
+                      booksFeeTotal: '',
+                      booksFeePaid: '',
+                      booksFeePaymentMode: 'Cash',
+                      booksFeePaymentDate: new Date().toISOString().split('T')[0],
+                      booksFeeTransactionRef: '',
                       password: '',
                       admissionDate: new Date().toISOString().split('T')[0]
                     });
@@ -2023,6 +2199,15 @@ export default function StudentRegistration() {
                 </span>
               </div>
 
+              {(Number(formData.booksFeeTotal) > 0 || Number(formData.booksFeePaid) > 0) && (
+                <div className="d-flex justify-content-between border-bottom pb-2">
+                  <span className="text-muted">Books Fee (Abhishek Traders):</span>
+                  <span className="fw-bold text-warning-emphasis">
+                    ₹{Number(formData.booksFeePaid || 0).toLocaleString()} / ₹{Number(formData.booksFeeTotal || formData.booksFeePaid || 0).toLocaleString()}
+                  </span>
+                </div>
+              )}
+
               <div className="d-flex justify-content-between border-bottom pb-2">
                 <span className="text-muted">Default Password:</span>
                 <span className="badge bg-light text-dark font-monospace border">
@@ -2136,7 +2321,21 @@ export default function StudentRegistration() {
                   )}
                 </div>
               </div>
-              <div className="modal-footer border-top bg-light">
+              <div className="modal-footer border-top bg-light d-flex justify-content-between gap-2 flex-wrap">
+                {confirmationDispatch.student?.books_fee_receipt_number ? (
+                  <button
+                    type="button"
+                    className="btn btn-warning btn-sm px-3 fw-semibold d-inline-flex align-items-center gap-1.5"
+                    onClick={() => {
+                      const recNo = confirmationDispatch.student.books_fee_receipt_number;
+                      setConfirmationDispatch(null);
+                      navigate(`/admin/fees/receipt?receiptNo=${recNo}&type=books`);
+                    }}
+                  >
+                    <Printer size={14} />
+                    <span>Print Books Fee Receipt</span>
+                  </button>
+                ) : <span />}
                 <button
                   type="button"
                   className="btn btn-dark btn-sm px-4 fw-semibold"

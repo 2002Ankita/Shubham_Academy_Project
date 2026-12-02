@@ -10,7 +10,7 @@ async def init_db():
     from app.models.student import Student
     from app.models.teacher import Teacher
     from app.models.attendance import Attendance
-    from app.models.fees import FeeStructure, FeePayment, BranchUpiScanner, OfflineFeeRequest
+    from app.models.fees import FeeStructure, FeePayment, BranchUpiScanner, OfflineFeeRequest, BooksFeePayment
     from app.models.marks import Exam, Mark
     from app.models.notices import Notice
     from app.models.salary import SalaryPayment
@@ -21,7 +21,7 @@ async def init_db():
     from app.models.reminders import ReminderSettings, ReminderHistory
     from app.models.discount import DiscountApproval
     from app.models.audit_log import NotificationAuditLog
-    from app.models.daily_activity import DailyActivity
+    from app.models.daily_activity import DailyActivity, LectureSchedule
     from app.models.topic_duration import TopicDuration
     
     from app.models.admission import Admission
@@ -32,6 +32,6 @@ async def init_db():
     await init_beanie(
         database=database, 
         document_models=[
-            User, Student, Admission, PassoutStudent, Teacher, Attendance, FeeStructure, FeePayment, BranchUpiScanner, OfflineFeeRequest, Exam, Mark, Notice, SalaryPayment, Material, LeaveRequest, InventoryItem, InventoryDelivery, Batch, ReminderSettings, ReminderHistory, DiscountApproval, NotificationAuditLog, DailyActivity, TopicDuration, BranchAccount
+            User, Student, Admission, PassoutStudent, Teacher, Attendance, FeeStructure, FeePayment, BooksFeePayment, BranchUpiScanner, OfflineFeeRequest, Exam, Mark, Notice, SalaryPayment, Material, LeaveRequest, InventoryItem, InventoryDelivery, Batch, ReminderSettings, ReminderHistory, DiscountApproval, NotificationAuditLog, DailyActivity, LectureSchedule, TopicDuration, BranchAccount
         ]
     )

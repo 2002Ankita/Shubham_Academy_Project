@@ -9,6 +9,7 @@ import batchService from '../../services/batchService';
 import notificationService from '../../services/notificationService';
 import SendMarksModal from '../../components/modals/SendMarksModal';
 import { useAuth } from '../../hooks/useAuth';
+import { exportStudentTestsToExcel } from '../../utils/excelExporter';
 import {
   getUserBranch,
   isSuperAdminUser,
@@ -406,47 +407,44 @@ export default function EnterMarks() {
   }, [examFilter, exams, postSaveNotice, activeModalExam]);
 
   const handleExport = () => {
-    const exportRows = filteredMarks.length ? filteredMarks : marks;
+    const exportRows = filteredMarks;
 
-    if (!exportRows.length) {
-      toast.info('No marks available to export yet.');
+    if (!exportRows || !exportRows.length) {
+      toast.info('No matching student test records found for the selected filters.');
       return;
     }
 
-    const headers = ['Roll No.', 'Student Name', 'Examination', 'Class', 'Subject', 'Max Marks', 'Obtained Marks', 'Percentage', 'Grade', 'Status', 'Faculty Remarks'];
-    const csvRows = exportRows.map((row) => {
-      const student = students.find((item) => item.id === row.studentId);
-      const className = student?.standard || student?.class || row.standard || '';
-      const pct = row.percentage || (row.obtainedMarks && row.maxMarks ? ((row.obtainedMarks / row.maxMarks) * 100).toFixed(1) : '');
-      return [
-        row.rollNumber || '',
-        row.studentName || '',
-        row.examTitle || row.examName || '',
-        className,
-        row.subject || '',
-        row.maxMarks ?? '',
-        row.obtainedMarks ?? '',
-        pct ? `${pct}%` : '',
-        row.grade || '',
-        row.status || 'Published',
-        row.remarks || ''
-      ];
+    const enrichedRows = exportRows.map((row) => {
+      const student = students.find((item) => item.id === row.studentId || item.rollNumber === row.rollNumber);
+      const exam = exams.find((item) => item.id === row.examId || item.examName === row.examName);
+      const maxM = Number(row.maxMarks ?? exam?.maxMarks ?? 100);
+      const obtM = row.obtainedMarks;
+      const hasMarks = obtM !== undefined && obtM !== null && obtM !== '';
+      const pct = hasMarks && maxM > 0 ? ((Number(obtM) / maxM) * 100).toFixed(1) : null;
+      const passMarks = Number(exam?.passingMarks ?? 35);
+      const resultStatus = hasMarks
+        ? (row.resultStatus || (Number(obtM) >= passMarks ? 'Pass' : 'Fail'))
+        : (row.status || 'Pending');
+
+      return {
+        ...row,
+        studentName: row.studentName || student?.name || student?.full_name || 'Student',
+        rollNumber: row.rollNumber || student?.rollNumber || student?.student_id || 'N/A',
+        branch: row.branch || student?.branch || exam?.branch || branchFilter || 'Tarabai Park',
+        standard: row.standard || student?.standard || exam?.standard || 'N/A',
+        batch: row.batch || student?.academicBatch || student?.batch || exam?.batch || 'N/A',
+        examName: row.examName || row.examTitle || exam?.examName || 'Test',
+        subject: row.subject || exam?.subject || 'N/A',
+        date: row.date || exam?.date || 'N/A',
+        maxMarks: maxM,
+        obtainedMarks: hasMarks ? Number(obtM) : null,
+        percentage: pct,
+        resultStatus
+      };
     });
 
-    const csvContent = [headers, ...csvRows]
-      .map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(','))
-      .join('\n');
-
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'student_marks_export.csv';
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-    toast.success('Student marks exported successfully.');
+    exportStudentTestsToExcel(enrichedRows, branchFilter || 'All Branches');
+    toast.success(`Exported ${enrichedRows.length} student test records to Excel (.xlsx)!`);
   };
 
   return (

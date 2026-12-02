@@ -10,6 +10,7 @@ import studentService from '../../services/studentService';
 import feeService from '../../services/feeService';
 import salaryService from '../../services/salaryService';
 import passoutService from '../../services/passoutService';
+import marksService from '../../services/marksService';
 import { useAuth } from '../../hooks/useAuth';
 import { getUserBranch, isSuperAdminUser } from '../../utils/branchUtils';
 import {
@@ -17,6 +18,8 @@ import {
   exportFeesToExcel,
   exportSalariesToExcel,
   exportDiscountsToExcel,
+  exportBooksFeesToExcel,
+  exportStudentTestsToExcel,
   exportToExcel
 } from '../../utils/excelExporter';
 import {
@@ -205,6 +208,42 @@ export default function AdminReports() {
     } catch (err) {
       console.error(err);
       toast.error('Failed to export passout report');
+    } finally {
+      setExportingModule(null);
+    }
+  };
+
+  const handleExportBooksFees = async () => {
+    setExportingModule('books_fees');
+    try {
+      toast.info('Compiling Books Fee (Abhishek Traders) records for Excel export...');
+      const branchArg = campusFilter !== 'ALL' ? campusFilter : undefined;
+      const records = await feeService.getBooksFees({ branch: branchArg });
+      exportBooksFeesToExcel(records || [], activeCampusName);
+      toast.success(`Exported ${(records || []).length} Books Fee records to Excel (.xlsx)!`);
+    } catch (err) {
+      console.error(err);
+      toast.error('Failed to export Books Fee report');
+    } finally {
+      setExportingModule(null);
+    }
+  };
+
+  const handleExportStudentTests = async () => {
+    setExportingModule('student_tests');
+    try {
+      toast.info('Compiling student test records & results for Excel export...');
+      const branchArg = campusFilter !== 'ALL' ? campusFilter : undefined;
+      const records = await marksService.getAll({ branch: branchArg });
+      let filtered = records || [];
+      if (campusFilter !== 'ALL') {
+        filtered = filtered.filter(r => (r.branch || '').toLowerCase().includes(campusFilter.toLowerCase()));
+      }
+      exportStudentTestsToExcel(filtered, activeCampusName);
+      toast.success(`Exported ${filtered.length} student test records to Excel (.xlsx)!`);
+    } catch (err) {
+      console.error(err);
+      toast.error('Failed to export student test records');
     } finally {
       setExportingModule(null);
     }
@@ -421,6 +460,60 @@ export default function AdminReports() {
               >
                 <FileSpreadsheet size={15} />
                 <span>{exportingModule === 'discounts' ? 'Exporting...' : 'Download Concessions Excel (.xlsx)'}</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Card 5b: Books Fee – Abhishek Traders */}
+          <div className="col-12 col-md-6 col-xl-4">
+            <div className="sa-card p-3.5 bg-white border rounded-3 h-100 d-flex flex-column justify-content-between shadow-2xs hover-lift transition-all">
+              <div>
+                <div className="d-flex align-items-center justify-content-between mb-2">
+                  <div className="p-2 rounded-2 bg-warning-subtle text-warning-emphasis">
+                    <BookOpen size={18} />
+                  </div>
+                  <span className="badge bg-light text-warning-emphasis border small fw-bold">Abhishek Traders</span>
+                </div>
+                <h6 className="fw-bold text-sa-charcoal mb-1 fs-6">Books Fee Collection Report</h6>
+                <p className="text-muted small mb-3" style={{ fontSize: '12px', lineHeight: 1.4 }}>
+                  Separate Books Fee ledger for books supplied by Abhishek Traders: receipt numbers, paid/pending amounts, and modes.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="btn btn-sm btn-outline-success w-100 d-flex align-items-center justify-content-center gap-1.5 fw-semibold py-2 rounded-2"
+                onClick={handleExportBooksFees}
+                disabled={exportingModule === 'books_fees'}
+              >
+                <FileSpreadsheet size={15} />
+                <span>{exportingModule === 'books_fees' ? 'Exporting...' : 'Download Books Fee Excel (.xlsx)'}</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Card 6: Student Test Records & Results */}
+          <div className="col-12 col-md-6 col-xl-4">
+            <div className="sa-card p-3.5 bg-white border rounded-3 h-100 d-flex flex-column justify-content-between shadow-2xs hover-lift transition-all">
+              <div>
+                <div className="d-flex align-items-center justify-content-between mb-2">
+                  <div className="p-2 rounded-2 bg-info-subtle text-info-emphasis">
+                    <GraduationCap size={18} />
+                  </div>
+                  <span className="badge bg-light text-info-emphasis border small fw-bold">Examinations</span>
+                </div>
+                <h6 className="fw-bold text-sa-charcoal mb-1 fs-6">Student Test Records &amp; Results</h6>
+                <p className="text-muted small mb-3" style={{ fontSize: '12px', lineHeight: 1.4 }}>
+                  Complete student test scores: test name, subject, date, max marks, obtained marks, percentage, and pass/fail status.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="btn btn-sm btn-outline-success w-100 d-flex align-items-center justify-content-center gap-1.5 fw-semibold py-2 rounded-2"
+                onClick={handleExportStudentTests}
+                disabled={exportingModule === 'student_tests'}
+              >
+                <FileSpreadsheet size={15} />
+                <span>{exportingModule === 'student_tests' ? 'Exporting...' : 'Download Test Results Excel (.xlsx)'}</span>
               </button>
             </div>
           </div>

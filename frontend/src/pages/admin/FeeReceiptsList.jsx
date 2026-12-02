@@ -22,13 +22,27 @@ export default function FeeReceiptsList() {
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [modeFilter, setModeFilter] = useState('ALL');
+  const [feeTypeFilter, setFeeTypeFilter] = useState('ALL');
 
   const fetchData = async () => {
     setLoading(true);
     try {
-      const data = await feeService.getAll({ branch: activeBranch });
-      const branchScoped = filterFeesByBranch(data || [], activeBranch);
-      setReceipts(branchScoped);
+      const [tuitionData, booksData] = await Promise.all([
+        feeService.getAll({ branch: activeBranch }).catch(() => []),
+        feeService.getBooksFees({ branch: activeBranch }).catch(() => [])
+      ]);
+      const branchScoped = filterFeesByBranch(tuitionData || [], activeBranch).map(r => ({
+        ...r,
+        feeType: 'TUITION_FEE'
+      }));
+      const booksScoped = (booksData || []).map(b => ({
+        ...b,
+        feeType: 'BOOKS_FEE'
+      }));
+      const combined = [...booksScoped, ...branchScoped].sort((a, b) =>
+        String(b.paymentDate || '').localeCompare(String(a.paymentDate || ''))
+      );
+      setReceipts(combined);
     } catch (err) {
       console.error('Failed to load receipts:', err);
       setReceipts([]);
@@ -52,7 +66,11 @@ export default function FeeReceiptsList() {
       modeFilter === 'ALL' ||
       (r.paymentMode && r.paymentMode.toLowerCase().includes(modeFilter.toLowerCase()));
 
-    return matchesSearch && matchesMode;
+    const matchesFeeType =
+      feeTypeFilter === 'ALL' ||
+      (r.feeType || 'TUITION_FEE') === feeTypeFilter;
+
+    return matchesSearch && matchesMode && matchesFeeType;
   });
 
   const totalCollected = receipts.reduce((acc, curr) => acc + (Number(curr.amountPaid) || 0), 0);
@@ -151,6 +169,17 @@ export default function FeeReceiptsList() {
           <select
             className="form-select form-select-sm py-2 px-3"
             style={{ width: 'auto' }}
+            value={feeTypeFilter}
+            onChange={(e) => setFeeTypeFilter(e.target.value)}
+          >
+            <option value="ALL">All Fee Types</option>
+            <option value="TUITION_FEE">Tuition &amp; Admission Fees</option>
+            <option value="BOOKS_FEE">Books Fee – Abhishek Traders</option>
+          </select>
+
+          <select
+            className="form-select form-select-sm py-2 px-3"
+            style={{ width: 'auto' }}
             value={modeFilter}
             onChange={(e) => setModeFilter(e.target.value)}
           >
@@ -206,7 +235,16 @@ export default function FeeReceiptsList() {
             {
               key: 'feeHead',
               title: 'FEE PARTICULARS',
-              render: (val) => val || 'Tuition & Academic Facilities Fee'
+              render: (val, row) => (
+                <div className="d-flex flex-column gap-1">
+                  <span>{val || 'Tuition & Academic Facilities Fee'}</span>
+                  {row.feeType === 'BOOKS_FEE' && (
+                    <span className="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle align-self-start" style={{ fontSize: '0.68rem' }}>
+                      Books Fee • Abhishek Traders
+                    </span>
+                  )}
+                </div>
+              )
             },
             {
               key: 'amountPaid',
@@ -236,11 +274,10 @@ export default function FeeReceiptsList() {
                 const isVerified = (Number(row.amountPaid) || 0) > 0;
                 return (
                   <span
-                    className={`badge ${
-                      isVerified
+                    className={`badge ${isVerified
                         ? 'bg-success bg-opacity-10 text-success border border-success border-opacity-25'
                         : 'bg-warning bg-opacity-10 text-warning border border-warning border-opacity-25'
-                    } px-2.5 py-1 rounded-pill small fw-semibold`}
+                      } px-2.5 py-1 rounded-pill small fw-semibold`}
                   >
                     ● {isVerified ? 'Verified' : 'Pending'}
                   </span>
@@ -257,7 +294,7 @@ export default function FeeReceiptsList() {
                     size="sm"
                     variant="outline"
                     icon={Printer}
-                    onClick={() => navigate(`/admin/fees/receipt?receiptNo=${val}`, { state: { receipt: row } })}
+                    onClick={() => navigate(`/admin/fees/receipt?receiptNo=${val}${row.feeType === 'BOOKS_FEE' ? '&type=books' : ''}`, { state: { receipt: row } })}
                   >
                     Print
                   </Button>
