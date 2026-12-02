@@ -32,19 +32,25 @@ import {
   Bell,
   XCircle,
   AlertTriangle,
-  CalendarX
+  CalendarX,
+  ClipboardList,
+  Link2
 } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import Modal from '../../components/common/Modal';
+import ExamForm from '../../components/forms/ExamForm';
 import { useConfirm } from '../../context/ConfirmContext';
 import { toast } from 'react-toastify';
 import * as XLSX from 'xlsx';
 import curriculumService from '../../services/curriculumService';
 import batchService from '../../services/batchService';
 import teacherService from '../../services/teacherService';
+import examService from '../../services/examService';
+import studentService from '../../services/studentService';
 import { notificationService } from '../../services/notificationService';
 import { useAuth } from '../../hooks/useAuth';
 import { getUserBranch, normalizeBranch, CAMPUS } from '../../utils/branchUtils';
+import { matchesStudentFilters } from '../../config/branchBatchConfig';
 import {
   formatStandardTimeRange,
   timesMatch,
@@ -301,21 +307,39 @@ export default function ActivityTimetableManagement() {
     subject: 'Physics',
     standard: '12th',
     academic_year: '2026 – 2027',
-    branch_scope: 'mp/tp'
+    branch_scope: 'mp/tp',
+    has_test: false,
+    test_status: 'Pending',
+    linked_exam_id: '',
+    linked_exam_name: '',
+    linked_exam_date: ''
   });
+
+  // Scheduled Exams state & quick topic-test linking
+  const [examsList, setExamsList] = useState([]);
+  const [linkingChapterId, setLinkingChapterId] = useState(null);
+  const [scheduleTopicModalChapter, setScheduleTopicModalChapter] = useState(null);
+  const [editingTopicExam, setEditingTopicExam] = useState(null);
+  const [scheduleTopicSaving, setScheduleTopicSaving] = useState(false);
 
   const loadSyllabusData = async (targetStandard = null) => {
     try {
       const activeStd = (targetStandard === '11th' || targetStandard === '12th')
         ? targetStandard
         : syllabusStandard;
-      const data = await curriculumService.getSyllabusPlan({
-        subject: 'All',
-        standard: activeStd,
-        academic_year: syllabusAcademicYear
-      });
+      const [data, examsData] = await Promise.all([
+        curriculumService.getSyllabusPlan({
+          subject: 'All',
+          standard: activeStd,
+          academic_year: syllabusAcademicYear
+        }),
+        examService.getAll({ branch: 'ALL' }).catch(() => [])
+      ]);
       if (Array.isArray(data)) {
         setSyllabusList(data);
+      }
+      if (Array.isArray(examsData)) {
+        setExamsList(examsData);
       }
     } catch (err) {
       console.warn('Failed to load syllabus plan:', err);
@@ -326,6 +350,16 @@ export default function ActivityTimetableManagement() {
     if (activeTab === 'syllabus' || dailyViewMode === 'excel') {
       loadSyllabusData(syllabusStandard);
     }
+  }, [activeTab, dailyViewMode, syllabusStandard]);
+
+  useEffect(() => {
+    const handleExamSync = () => {
+      if (activeTab === 'syllabus' || dailyViewMode === 'excel') {
+        loadSyllabusData(syllabusStandard);
+      }
+    };
+    window.addEventListener('sa_exams_updated', handleExamSync);
+    return () => window.removeEventListener('sa_exams_updated', handleExamSync);
   }, [activeTab, dailyViewMode, syllabusStandard]);
 
   const filteredSyllabusList = useMemo(() => {
@@ -615,9 +649,9 @@ export default function ActivityTimetableManagement() {
     }
 
     const wsData = [
-      ['', `${syllabusStandard} ${syllabusAcademicYear}`, '', ''],
-      ['', syllabusSubject, 'No of lec for mp/tp', ''],
-      ['Sr.no', 'Title', 'Boards', 'Entrance', 'Total']
+      ['', `${syllabusStandard} ${syllabusAcademicYear}`, '', '', '', '', ''],
+      ['', syllabusSubject, 'No of lec for mp/tp', '', '', '', ''],
+      ['Sr.no', 'Title', 'Boards', 'Entrance', 'Total', 'Topic Test Status', 'Linked Test']
     ];
 
     let totalBoards = 0;
@@ -626,12 +660,21 @@ export default function ActivityTimetableManagement() {
     filteredSyllabusList.forEach((item, idx) => {
       const b = item.boards_lectures || 0;
       const e = item.entrance_lectures || 0;
+      const tInfo = getChapterTestInfo(item);
       totalBoards += b;
       totalEntrance += e;
-      wsData.push([item.sr_no || idx + 1, item.title, b, e, b + e]);
+      wsData.push([
+        item.sr_no || idx + 1,
+        item.title,
+        b,
+        e,
+        b + e,
+        tInfo.isCompleted ? 'Completed' : 'Pending',
+        tInfo.testName ? `${tInfo.testName}${tInfo.testDate ? ` (${tInfo.testDate})` : ''}` : '--'
+      ]);
     });
 
-    wsData.push(['', 'Total Lectures', totalBoards, totalEntrance, totalBoards + totalEntrance]);
+    wsData.push(['', 'Total Lectures', totalBoards, totalEntrance, totalBoards + totalEntrance, '', '']);
 
     const ws = XLSX.utils.aoa_to_sheet(wsData);
     ws['!merges'] = [
@@ -847,6 +890,315 @@ export default function ActivityTimetableManagement() {
     toast.success(`Downloaded complete 4-subject ${syllabusStandard} syllabus template (Physics, Chemistry, Maths, Biology)!`);
   };
 
+  // Helper: Check if a topic has a linked scheduled/completed test
+  const getChapterTestInfo = (chapter) => {
+    const cId = String(chapter.id || '');
+    const cTid = String(chapter.topic_id || '');
+    const cTitle = (chapter.title || chapter.topic_name || '').trim().toLowerCase();
+    const cSub = (chapter.subject || '').trim().toLowerCase();
+    const cStd = (chapter.standard || syllabusStandard || '').trim().toLowerCase();
+
+    const activeExams = (examsList || []).filter(ex => (ex.status || '').toLowerCase() !== 'cancelled');
+    let matchedExam = null;
+
+    if (chapter.linked_exam_id) {
+      matchedExam = activeExams.find(ex => String(ex.id) === String(chapter.linked_exam_id)) || null;
+    }
+
+    if (!matchedExam) {
+      matchedExam = activeExams.find(ex => {
+        const exTid = String(ex.topic_id || ex.topicId || '');
+        const exTname = (ex.topic_name || ex.topicName || '').trim().toLowerCase();
+        if (exTid && (exTid === cTid || exTid === cId)) return true;
+        if (exTname && cTitle && exTname === cTitle) {
+          const exSub = (ex.subject || '').trim().toLowerCase();
+          const exStd = (ex.standard || '').trim().toLowerCase();
+          const subOk = !cSub || !exSub || cSub.slice(0, 4) === exSub.slice(0, 4);
+          const stdOk = !cStd || !exStd || (cStd.includes('11') && exStd.includes('11')) || (cStd.includes('12') && exStd.includes('12'));
+          return subOk && stdOk;
+        }
+        return false;
+      }) || null;
+    }
+
+    const explicitStatus = String(chapter.test_status || '').trim();
+    if (explicitStatus.toLowerCase() === 'incompleted') {
+      return {
+        isCompleted: false,
+        examObj: matchedExam,
+        testName: matchedExam ? (matchedExam.title || matchedExam.exam_name) : (chapter.linked_exam_name || ''),
+        testDate: matchedExam ? (matchedExam.date || '') : (chapter.linked_exam_date || '')
+      };
+    }
+
+    const isCompleted = Boolean(matchedExam || explicitStatus.toLowerCase() === 'completed' || chapter.has_test);
+    return {
+      isCompleted,
+      examObj: matchedExam,
+      testName: matchedExam ? (matchedExam.title || matchedExam.exam_name) : (chapter.linked_exam_name || ''),
+      testDate: matchedExam ? (matchedExam.date || '') : (chapter.linked_exam_date || '')
+    };
+  };
+
+  // Toggle Topic Test status manually between Completed and Incompleted
+  const handleToggleTopicTestStatus = async (chapter, newStatus) => {
+    const targetId = String(chapter.id || chapter.topic_id || '');
+    const isComp = newStatus === 'Completed';
+    setLinkingChapterId(targetId);
+
+    // Optimistic UI update so Completed / Incompleted is immediately visible
+    setSyllabusList(prev => prev.map(item => {
+      const itemId = String(item.id || item.topic_id || '');
+      const sameTopic = itemId === targetId || (chapter.topic_id && item.topic_id === chapter.topic_id);
+      if (!sameTopic) return item;
+      return {
+        ...item,
+        has_test: isComp,
+        test_status: isComp ? 'Completed' : 'Incompleted',
+        linked_exam_id: isComp ? (item.linked_exam_id || '') : '',
+        linked_exam_name: isComp ? (item.linked_exam_name || '') : '',
+        linked_exam_date: isComp ? (item.linked_exam_date || '') : ''
+      };
+    }));
+
+    try {
+      await curriculumService.updateTopicDuration(targetId, {
+        has_test: isComp,
+        test_status: isComp ? 'Completed' : 'Incompleted',
+        linked_exam_id: isComp ? (chapter.linked_exam_id || '') : '',
+        linked_exam_name: isComp ? (chapter.linked_exam_name || '') : '',
+        linked_exam_date: isComp ? (chapter.linked_exam_date || '') : ''
+      });
+      toast.success(`"${chapter.title || chapter.topic_name}" Topic Test marked ${isComp ? 'Completed' : 'Incompleted'}.`);
+    } catch (err) {
+      console.error('Failed to update topic test status:', err);
+      toast.error('Failed to update topic test status.');
+    } finally {
+      setLinkingChapterId(null);
+    }
+  };
+
+  // Helper: List candidate scheduled exams matching a chapter's subject & standard (sorted with matching subject/standard first)
+  const getMatchingExamsForChapter = (chapter) => {
+    const cSub = (chapter.subject || syllabusSubject || '').trim().toLowerCase();
+    const cStd = (chapter.standard || syllabusStandard || '').trim().toLowerCase();
+    const activeExams = (examsList || []).filter(ex => (ex.status || '').toLowerCase() !== 'cancelled');
+
+    const matching = activeExams.filter(ex => {
+      const exSub = (ex.subject || '').trim().toLowerCase();
+      const exStd = (ex.standard || '').trim().toLowerCase();
+      const subOk = !cSub || cSub === 'all' || !exSub || cSub.slice(0, 4) === exSub.slice(0, 4);
+      const stdOk = !cStd || !exStd || (cStd.includes('11') && exStd.includes('11')) || (cStd.includes('12') && exStd.includes('12'));
+      return subOk && stdOk;
+    });
+
+    return matching.length > 0 ? matching : activeExams;
+  };
+
+  // Link an existing scheduled test to a particular topic (automatically marks topic test as Completed)
+  const handleLinkExamToTopic = async (chapter, examId) => {
+    if (!examId) return;
+    if (examId === '__SCHEDULE_NEW__') {
+      setScheduleTopicModalChapter(chapter);
+      return;
+    }
+
+    const exam = examsList.find(ex => String(ex.id) === String(examId));
+    if (!exam) return;
+
+    const targetId = chapter.id || chapter.topic_id;
+    const topicTitle = chapter.title || chapter.topic_name;
+    const topicIdentifier = chapter.topic_id || chapter.id;
+    const examName = exam.title || exam.exam_name || 'Scheduled Test';
+    const examDate = exam.date || '';
+
+    setLinkingChapterId(targetId);
+    try {
+      await Promise.all([
+        examService.update(exam.id, {
+          topic_id: topicIdentifier,
+          topic_name: topicTitle
+        }).catch(() => null),
+        curriculumService.updateTopicDuration(targetId, {
+          has_test: true,
+          test_status: 'Completed',
+          linked_exam_id: String(exam.id),
+          linked_exam_name: examName,
+          linked_exam_date: examDate
+        }).catch(() => null)
+      ]);
+
+      setExamsList(prev => prev.map(e => (String(e.id) === String(exam.id)
+        ? { ...e, topic_id: topicIdentifier, topicId: topicIdentifier, topic_name: topicTitle, topicName: topicTitle }
+        : e)));
+      setSyllabusList(prev => prev.map(item => ((item.id === targetId || item.topic_id === targetId)
+        ? { ...item, has_test: true, test_status: 'Completed', linked_exam_id: String(exam.id), linked_exam_name: examName, linked_exam_date: examDate }
+        : item)));
+
+      toast.success(`Test "${examName}" linked to "${topicTitle}" — Marked Completed!`);
+    } catch (err) {
+      console.error('Failed to link test to topic:', err);
+      toast.error('Failed to link test to topic.');
+    } finally {
+      setLinkingChapterId(null);
+    }
+  };
+
+  // Unlink test from a topic
+  const handleUnlinkExamFromTopic = async (chapter) => {
+    const targetId = chapter.id || chapter.topic_id;
+    const testInfo = getChapterTestInfo(chapter);
+    setLinkingChapterId(targetId);
+    try {
+      const tasks = [
+        curriculumService.updateTopicDuration(targetId, {
+          has_test: false,
+          test_status: 'Incompleted',
+          linked_exam_id: '',
+          linked_exam_name: '',
+          linked_exam_date: ''
+        }).catch(() => null)
+      ];
+      if (testInfo.examObj?.id) {
+        tasks.push(
+          examService.update(testInfo.examObj.id, {
+            topic_id: '',
+            topic_name: ''
+          }).catch(() => null)
+        );
+      }
+      await Promise.all(tasks);
+
+      if (testInfo.examObj?.id) {
+        setExamsList(prev => prev.map(e => (String(e.id) === String(testInfo.examObj.id)
+          ? { ...e, topic_id: '', topicId: '', topic_name: '', topicName: '' }
+          : e)));
+      }
+      setSyllabusList(prev => prev.map(item => ((item.id === targetId || item.topic_id === targetId)
+        ? { ...item, has_test: false, test_status: 'Incompleted', linked_exam_id: '', linked_exam_name: '', linked_exam_date: '' }
+        : item)));
+
+      toast.info(`Test unlinked from "${chapter.title || chapter.topic_name}".`);
+    } catch (err) {
+      console.error('Failed to unlink test:', err);
+      toast.error('Failed to unlink test.');
+    } finally {
+      setLinkingChapterId(null);
+    }
+  };
+
+  // Schedule a brand-new test directly from a topic row
+  const handleScheduleTopicTestSubmit = async (formData) => {
+    if (!scheduleTopicModalChapter) return;
+    setScheduleTopicSaving(true);
+    try {
+      const topicTitle = scheduleTopicModalChapter.title || scheduleTopicModalChapter.topic_name;
+      const topicIdentifier = scheduleTopicModalChapter.topic_id || scheduleTopicModalChapter.id;
+      const created = await examService.create({
+        ...formData,
+        topic_id: formData.topic_id || topicIdentifier,
+        topic_name: formData.topic_name || topicTitle
+      });
+
+      try {
+        notificationService.notifyTestScheduledToStudentsAndTeacher(formData, teachers);
+      } catch (_) {}
+
+      if (formData.notify_parents !== false) {
+        try {
+          const allStudents = await studentService.getAll();
+          let batchStudents = (allStudents || []).filter(s =>
+            matchesStudentFilters(s, {
+              branch: formData.branch,
+              academicBatch: formData.academicBatch,
+              session: formData.session
+            })
+          );
+          if (formData.targetStudentId) {
+            batchStudents = batchStudents.filter(s =>
+              String(s.id || s.student_id) === String(formData.targetStudentId)
+            );
+          }
+          notificationService.recordTestScheduleDispatch({
+            testName: formData.title,
+            subject: formData.subject,
+            batch: formData.batch,
+            testDate: formData.date,
+            testTime: `${formData.startTime || '10:00 am'} - ${formData.endTime || '01:00 pm'}`,
+            students: batchStudents.length > 0 ? batchStudents : [],
+            channels: formData.channels || ['SMS', 'WhatsApp']
+          });
+        } catch (_) {}
+      }
+
+      const targetId = scheduleTopicModalChapter.id || scheduleTopicModalChapter.topic_id;
+      await curriculumService.updateTopicDuration(targetId, {
+        has_test: true,
+        test_status: 'Completed',
+        linked_exam_id: String(created?.id || ''),
+        linked_exam_name: formData.title,
+        linked_exam_date: formData.date || ''
+      }).catch(() => null);
+
+      toast.success(`Test "${formData.title}" scheduled for "${topicTitle}" — Automatically marked Completed!`);
+      setScheduleTopicModalChapter(null);
+      loadSyllabusData(syllabusStandard);
+    } catch (err) {
+      console.error('Failed to schedule topic test:', err);
+      toast.error(err.response?.data?.detail || 'Failed to schedule test for topic.');
+    } finally {
+      setScheduleTopicSaving(false);
+    }
+  };
+
+  // Edit an existing test linked to a topic row
+  const handleEditTopicTestSubmit = async (formData) => {
+    if (!editingTopicExam) return;
+    setScheduleTopicSaving(true);
+    try {
+      const { chapter, exam } = editingTopicExam;
+      const topicTitle = chapter.title || chapter.topic_name;
+      const topicIdentifier = chapter.topic_id || chapter.id;
+      let savedExam = null;
+
+      if (exam?.id) {
+        savedExam = await examService.update(exam.id, {
+          ...formData,
+          topic_id: formData.topic_id || topicIdentifier,
+          topic_name: formData.topic_name || topicTitle
+        });
+      } else {
+        savedExam = await examService.create({
+          ...formData,
+          topic_id: formData.topic_id || topicIdentifier,
+          topic_name: formData.topic_name || topicTitle
+        });
+      }
+
+      try {
+        notificationService.notifyTestScheduledToStudentsAndTeacher(formData, teachers);
+      } catch (_) {}
+
+      const targetId = chapter.id || chapter.topic_id;
+      await curriculumService.updateTopicDuration(targetId, {
+        has_test: true,
+        test_status: 'Completed',
+        linked_exam_id: String(savedExam?.id || exam?.id || ''),
+        linked_exam_name: formData.title,
+        linked_exam_date: formData.date || ''
+      }).catch(() => null);
+
+      toast.success(`Test "${formData.title}" updated successfully!`);
+      setEditingTopicExam(null);
+      loadSyllabusData(syllabusStandard);
+    } catch (err) {
+      console.error('Failed to update topic test:', err);
+      toast.error(err.response?.data?.detail || 'Failed to update scheduled test.');
+    } finally {
+      setScheduleTopicSaving(false);
+    }
+  };
+
   const handleOpenAddChapterModal = (targetSubject) => {
     const defaultSub = (targetSubject && targetSubject !== 'All') ? targetSubject : (syllabusSubject === 'All' ? 'Physics' : syllabusSubject);
     const existingForSub = syllabusList.filter((s) => s.subject && s.subject.toLowerCase() === defaultSub.toLowerCase());
@@ -859,12 +1211,18 @@ export default function ActivityTimetableManagement() {
       subject: defaultSub,
       standard: syllabusStandard,
       academic_year: syllabusAcademicYear,
-      branch_scope: 'mp/tp'
+      branch_scope: 'mp/tp',
+      has_test: false,
+      test_status: 'Incompleted',
+      linked_exam_id: '',
+      linked_exam_name: '',
+      linked_exam_date: ''
     });
     setIsChapterModalOpen(true);
   };
 
   const handleOpenEditChapterModal = (chapter) => {
+    const tInfo = getChapterTestInfo(chapter);
     setEditingChapterId(chapter.id || chapter.topic_id);
     setChapterForm({
       sr_no: String(chapter.sr_no || ''),
@@ -874,7 +1232,12 @@ export default function ActivityTimetableManagement() {
       subject: chapter.subject || syllabusSubject,
       standard: chapter.standard || syllabusStandard,
       academic_year: chapter.academic_year || syllabusAcademicYear,
-      branch_scope: chapter.branch_scope || 'mp/tp'
+      branch_scope: chapter.branch_scope || 'mp/tp',
+      has_test: tInfo.isCompleted,
+      test_status: tInfo.isCompleted ? 'Completed' : 'Incompleted',
+      linked_exam_id: tInfo.examObj?.id || chapter.linked_exam_id || '',
+      linked_exam_name: tInfo.testName || chapter.linked_exam_name || '',
+      linked_exam_date: tInfo.testDate || chapter.linked_exam_date || ''
     });
     setIsChapterModalOpen(true);
   };
@@ -890,6 +1253,7 @@ export default function ActivityTimetableManagement() {
       const bLec = parseInt(chapterForm.boards_lectures, 10) || 0;
       const eLec = parseInt(chapterForm.entrance_lectures, 10) || 0;
       const tLec = bLec + eLec;
+      const isTestCompleted = chapterForm.test_status === 'Completed' || Boolean(chapterForm.linked_exam_id || chapterForm.has_test);
 
       if (editingChapterId) {
         await curriculumService.updateTopicDuration(editingChapterId, {
@@ -904,29 +1268,54 @@ export default function ActivityTimetableManagement() {
           subject: chapterForm.subject,
           standard: chapterForm.standard,
           academic_year: chapterForm.academic_year,
-          branch_scope: chapterForm.branch_scope
+          branch_scope: chapterForm.branch_scope,
+          has_test: isTestCompleted,
+          test_status: isTestCompleted ? 'Completed' : 'Incompleted',
+          linked_exam_id: chapterForm.linked_exam_id || '',
+          linked_exam_name: chapterForm.linked_exam_name || '',
+          linked_exam_date: chapterForm.linked_exam_date || ''
         });
+        if (chapterForm.linked_exam_id) {
+          await examService.update(chapterForm.linked_exam_id, {
+            topic_id: editingChapterId,
+            topic_name: chapterForm.title
+          }).catch(() => null);
+        }
         toast.success(`Updated chapter: ${chapterForm.title}`);
       } else {
-        await curriculumService.saveBulkSyllabusPlan({
+        const createdTopic = await curriculumService.createTopicDuration({
+          sr_no: parseInt(chapterForm.sr_no, 10) || (filteredSyllabusList.length + 1),
+          title: chapterForm.title.trim(),
+          chapter: chapterForm.title.trim(),
+          topic_name: chapterForm.title.trim(),
+          boards_lectures: bLec,
+          entrance_lectures: eLec,
+          total_lectures: tLec,
+          required_periods: tLec,
           subject: chapterForm.subject,
           standard: chapterForm.standard,
+          batch: `${chapterForm.standard} (${chapterForm.branch_scope || 'mp/tp'})`,
           academic_year: chapterForm.academic_year,
-          branch_scope: chapterForm.branch_scope,
-          chapters: [
-            {
-              sr_no: parseInt(chapterForm.sr_no, 10) || (filteredSyllabusList.length + 1),
-              title: chapterForm.title,
-              boards_lectures: bLec,
-              entrance_lectures: eLec,
-              total_lectures: tLec
-            }
-          ]
+          branch_scope: chapterForm.branch_scope || 'mp/tp',
+          status: 'In Progress',
+          has_test: isTestCompleted,
+          test_status: isTestCompleted ? 'Completed' : 'Incompleted',
+          linked_exam_id: chapterForm.linked_exam_id || '',
+          linked_exam_name: chapterForm.linked_exam_name || '',
+          linked_exam_date: chapterForm.linked_exam_date || '',
+          is_imported: true,
+          source: 'manual'
         });
+        if (chapterForm.linked_exam_id) {
+          await examService.update(chapterForm.linked_exam_id, {
+            topic_id: createdTopic?.topic_id || createdTopic?.id || '',
+            topic_name: chapterForm.title.trim()
+          }).catch(() => null);
+        }
         toast.success(`Added chapter: ${chapterForm.title}`);
       }
       setIsChapterModalOpen(false);
-      loadSyllabusData(chapterForm.subject);
+      loadSyllabusData(syllabusStandard);
     } catch (err) {
       console.error('Failed to save chapter:', err);
       toast.error('Failed to save chapter.');
@@ -2029,6 +2418,9 @@ export default function ActivityTimetableManagement() {
                 <span className="badge bg-white text-dark border px-2 py-1 rounded-pill fw-medium" style={{ fontSize: '11px', borderColor: '#CBD5E1' }}>
                   {boardsTotal} Boards + {entranceTotal} Entrance = {lecturesTotal} Total Lectures
                 </span>
+                <span className="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 rounded-pill fw-semibold" style={{ fontSize: '11px' }}>
+                  ✓ {chapters.filter(ch => getChapterTestInfo(ch).isCompleted).length} / {chapters.length} Topic Tests Completed
+                </span>
               </>
             )}
           </div>
@@ -2071,7 +2463,7 @@ export default function ActivityTimetableManagement() {
               {/* Row 1: Academic Year Header */}
               <tr style={{ backgroundColor: '#FFFFFF' }}>
                 <th
-                  colSpan={6}
+                  colSpan={7}
                   className="text-center fw-bold"
                   style={{
                     color: '#DC2626',
@@ -2124,6 +2516,21 @@ export default function ActivityTimetableManagement() {
                   }}
                 >
                   Total
+                </th>
+                <th
+                  rowSpan={2}
+                  className="text-center fw-bold"
+                  style={{
+                    width: '245px',
+                    minWidth: '245px',
+                    color: '#8B1216',
+                    backgroundColor: '#FEF2F2',
+                    borderColor: '#475569',
+                    verticalAlign: 'middle',
+                    fontSize: '12px'
+                  }}
+                >
+                  Topic Test
                 </th>
                 <th
                   rowSpan={2}
@@ -2204,7 +2611,7 @@ export default function ActivityTimetableManagement() {
             <tbody>
               {chapters.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="text-center py-5 text-sa-muted" style={{ backgroundColor: '#FAFAFA' }}>
+                  <td colSpan={7} className="text-center py-5 text-sa-muted" style={{ backgroundColor: '#FAFAFA' }}>
                     <div className="d-flex flex-column align-items-center justify-content-center gap-2 py-3">
                       <div className="p-3 rounded-circle bg-white border shadow-2xs mb-1">
                         <FileSpreadsheet size={34} color="#DC2626" />
@@ -2245,10 +2652,13 @@ export default function ActivityTimetableManagement() {
                   const boards = chapter.boards_lectures || 0;
                   const entrance = chapter.entrance_lectures || 0;
                   const total = boards + entrance;
+                  const testInfo = getChapterTestInfo(chapter);
+                  const rowKey = chapter.id || chapter.topic_id || `${subjectName}-${idx}`;
+                  const isLinking = linkingChapterId === (chapter.id || chapter.topic_id);
 
                   return (
                     <tr
-                      key={chapter.id || chapter.topic_id || `${subjectName}-${idx}`}
+                      key={rowKey}
                       style={{ backgroundColor: '#FFFFFF' }}
                     >
                       {/* 1. Sr.no */}
@@ -2329,7 +2739,165 @@ export default function ActivityTimetableManagement() {
                         </span>
                       </td>
 
-                      {/* 6. Action */}
+                      {/* 6. Topic Test (Editable Completed / Incompleted + Test Link / Schedule) */}
+                      <td
+                        style={{
+                          textAlign: 'center',
+                          padding: '8px 10px',
+                          borderColor: '#475569',
+                          backgroundColor: testInfo.isCompleted ? '#F0FDF4' : '#FFFBEB',
+                          verticalAlign: 'middle'
+                        }}
+                      >
+                        <div className="d-flex flex-column align-items-center gap-1.5">
+                          <div
+                            className="d-inline-flex align-items-center rounded-2 border p-0.5 bg-white"
+                            style={{ borderColor: '#CBD5E1', gap: '2px' }}
+                          >
+                            <button
+                              type="button"
+                              disabled={isLinking}
+                              onClick={() => handleToggleTopicTestStatus(chapter, 'Incompleted')}
+                              className="btn btn-sm fw-semibold border-0 text-nowrap"
+                              style={{
+                                fontSize: '11px',
+                                lineHeight: '16px',
+                                padding: '4px 8px',
+                                borderRadius: '4px',
+                                backgroundColor: !testInfo.isCompleted ? '#FEF3C7' : 'transparent',
+                                color: !testInfo.isCompleted ? '#92400E' : '#64748B',
+                                cursor: 'pointer'
+                              }}
+                              title="Mark Topic Test Incompleted"
+                            >
+                              Incompleted
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isLinking}
+                              onClick={() => handleToggleTopicTestStatus(chapter, 'Completed')}
+                              className="btn btn-sm fw-bold border-0 d-inline-flex align-items-center gap-1 text-nowrap"
+                              style={{
+                                fontSize: '11px',
+                                lineHeight: '16px',
+                                padding: '4px 8px',
+                                borderRadius: '4px',
+                                backgroundColor: testInfo.isCompleted ? '#16A34A' : 'transparent',
+                                color: testInfo.isCompleted ? '#FFFFFF' : '#64748B',
+                                cursor: 'pointer'
+                              }}
+                              title="Mark Topic Test Completed"
+                            >
+                              <CheckCircle2 size={11} />
+                              <span>Completed</span>
+                            </button>
+                          </div>
+
+                          {testInfo.isCompleted && testInfo.testName ? (
+                            <div className="d-flex flex-column align-items-center gap-1 w-100" style={{ maxWidth: '225px' }}>
+                              <span
+                                className="text-success fw-semibold text-truncate w-100 text-center"
+                                style={{ fontSize: '10.5px' }}
+                                title={`${testInfo.testName}${testInfo.testDate ? ` (${testInfo.testDate})` : ''}`}
+                              >
+                                {testInfo.testName}{testInfo.testDate ? ` • ${testInfo.testDate}` : ''}
+                              </span>
+                              <div className="d-inline-flex align-items-center justify-content-center gap-1">
+                                <button
+                                  type="button"
+                                  disabled={isLinking}
+                                  onClick={() => setEditingTopicExam({
+                                    chapter,
+                                    exam: testInfo.examObj || {
+                                      id: chapter.linked_exam_id || null,
+                                      title: testInfo.testName,
+                                      date: testInfo.testDate,
+                                      subject: chapter.subject || syllabusSubject,
+                                      standard: chapter.standard || syllabusStandard,
+                                      topic_id: chapter.topic_id || chapter.id,
+                                      topic_name: chapter.title || chapter.topic_name
+                                    }
+                                  })}
+                                  className="btn btn-sm fw-semibold d-inline-flex align-items-center gap-1 text-nowrap"
+                                  style={{
+                                    fontSize: '10.5px',
+                                    lineHeight: '14px',
+                                    padding: '3px 8px',
+                                    borderRadius: '4px',
+                                    border: '1px solid #BFDBFE',
+                                    backgroundColor: '#EFF6FF',
+                                    color: '#2563EB',
+                                    cursor: 'pointer'
+                                  }}
+                                  title={`Edit scheduled test: ${testInfo.testName}`}
+                                >
+                                  <Edit3 size={10} />
+                                  <span>Edit Test</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isLinking}
+                                  onClick={() => setScheduleTopicModalChapter(chapter)}
+                                  className="btn btn-sm p-0 d-inline-flex align-items-center justify-content-center flex-shrink-0"
+                                  style={{
+                                    width: '20px',
+                                    height: '20px',
+                                    borderRadius: '4px',
+                                    border: '1px solid #FECACA',
+                                    backgroundColor: '#FDF0F0',
+                                    color: '#8B1216',
+                                    cursor: 'pointer'
+                                  }}
+                                  title={`Schedule another test for ${chapter.title || chapter.topic_name}`}
+                                >
+                                  <Plus size={10} />
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isLinking}
+                                  onClick={() => handleUnlinkExamFromTopic(chapter)}
+                                  className="btn btn-sm p-0 d-inline-flex align-items-center justify-content-center flex-shrink-0"
+                                  style={{
+                                    width: '20px',
+                                    height: '20px',
+                                    borderRadius: '4px',
+                                    border: '1px solid #CBD5E1',
+                                    backgroundColor: '#FFFFFF',
+                                    color: '#64748B',
+                                    cursor: 'pointer'
+                                  }}
+                                  title="Clear linked scheduled test"
+                                >
+                                  <XCircle size={10} />
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={isLinking}
+                              onClick={() => setScheduleTopicModalChapter(chapter)}
+                              className="btn btn-sm fw-semibold d-inline-flex align-items-center justify-content-center gap-1 w-100"
+                              style={{
+                                fontSize: '11px',
+                                lineHeight: '16px',
+                                padding: '4px 10px',
+                                borderRadius: '6px',
+                                backgroundColor: '#FDF0F0',
+                                color: '#8B1216',
+                                border: '1px solid #FECACA',
+                                cursor: 'pointer'
+                              }}
+                              title={`Schedule Test for ${chapter.title || chapter.topic_name}`}
+                            >
+                              <Plus size={12} />
+                              <span>Schedule Test</span>
+                            </button>
+                          )}
+                        </div>
+                      </td>
+
+                      {/* 7. Action */}
                       <td
                         style={{
                           textAlign: 'center',
@@ -2395,6 +2963,9 @@ export default function ActivityTimetableManagement() {
                   </td>
                   <td style={{ textAlign: 'center', padding: '9px 8px', borderColor: '#475569', color: '#0F172A', fontSize: '13px' }}>
                     {lecturesTotal} lec
+                  </td>
+                  <td style={{ textAlign: 'center', padding: '9px 8px', borderColor: '#475569', color: '#15803D', fontSize: '12px' }}>
+                    {chapters.filter(ch => getChapterTestInfo(ch).isCompleted).length} / {chapters.length} Completed
                   </td>
                   <td style={{ borderColor: '#475569' }}></td>
                 </tr>
@@ -5206,6 +5777,67 @@ export default function ActivityTimetableManagement() {
             </span>
           </div>
 
+          <div className="p-3 rounded-3 border bg-white d-flex flex-column gap-2">
+            <div className="d-flex align-items-center justify-content-between">
+              <label className="form-label text-sa-charcoal small fw-bold m-0 d-flex align-items-center gap-1.5">
+                <ClipboardList size={14} className="text-danger" />
+                <span>Topic Test Link / Status</span>
+              </label>
+              {(chapterForm.has_test || chapterForm.test_status === 'Completed' || chapterForm.linked_exam_id) && (
+                <span className="badge bg-success-subtle text-success border border-success-subtle" style={{ fontSize: '11px' }}>
+                  ✓ Completed
+                </span>
+              )}
+            </div>
+            <select
+              className="form-select form-select-sm border shadow-xs"
+              value={chapterForm.linked_exam_id || ''}
+              onChange={(e) => {
+                const exId = e.target.value;
+                const found = examsList.find(ex => String(ex.id) === String(exId));
+                setChapterForm(prev => ({
+                  ...prev,
+                  linked_exam_id: exId,
+                  linked_exam_name: found ? (found.title || found.exam_name || '') : '',
+                  linked_exam_date: found ? (found.date || '') : '',
+                  has_test: Boolean(exId || prev.has_test),
+                  test_status: exId ? 'Completed' : (prev.has_test ? 'Completed' : 'Pending')
+                }));
+              }}
+              style={{ height: '38px', borderRadius: '8px', fontSize: '12.5px' }}
+            >
+              <option value="">-- Select Scheduled Test to Link (Optional) --</option>
+              {getMatchingExamsForChapter({ subject: chapterForm.subject, standard: chapterForm.standard }).map((ex) => (
+                <option key={ex.id} value={ex.id}>
+                  {ex.title || ex.exam_name} ({ex.subject}{ex.date && ex.date !== 'N/A' ? ` • ${ex.date}` : ''})
+                </option>
+              ))}
+            </select>
+            <div className="mt-1">
+              <label className="form-label text-sa-muted small fw-semibold mb-1">Topic Test Status</label>
+              <select
+                className="form-select form-select-sm border shadow-xs"
+                value={(chapterForm.test_status === 'Completed' || chapterForm.has_test || chapterForm.linked_exam_id) ? 'Completed' : 'Incompleted'}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  const isComp = val === 'Completed';
+                  setChapterForm(prev => ({
+                    ...prev,
+                    has_test: isComp,
+                    test_status: val,
+                    linked_exam_id: isComp ? prev.linked_exam_id : '',
+                    linked_exam_name: isComp ? prev.linked_exam_name : '',
+                    linked_exam_date: isComp ? prev.linked_exam_date : ''
+                  }));
+                }}
+                style={{ height: '38px', borderRadius: '8px', fontSize: '12.5px' }}
+              >
+                <option value="Incompleted">Incompleted</option>
+                <option value="Completed">Completed</option>
+              </select>
+            </div>
+          </div>
+
           <div className="d-flex justify-content-end align-items-center gap-2 pt-2 border-top">
             <button
               type="button"
@@ -5228,6 +5860,62 @@ export default function ActivityTimetableManagement() {
             </button>
           </div>
         </form>
+      </Modal>
+
+      {/* ========================================================= */}
+      {/* MODAL: SCHEDULE NEW TEST FOR PARTICULAR TOPIC             */}
+      {/* ========================================================= */}
+      <Modal
+        isOpen={Boolean(scheduleTopicModalChapter)}
+        onClose={() => setScheduleTopicModalChapter(null)}
+        title={`Schedule Test for Topic: ${scheduleTopicModalChapter?.title || scheduleTopicModalChapter?.topic_name || ''}`}
+        size="xl"
+      >
+        {scheduleTopicModalChapter && (
+          <ExamForm
+            teachers={teachers}
+            initialBranch={activeBranch && activeBranch !== 'All' ? activeBranch : undefined}
+            fixedBranch={!isSuperAdmin}
+            initialTopic={{
+              topic_id: scheduleTopicModalChapter.topic_id || scheduleTopicModalChapter.id,
+              topic_name: scheduleTopicModalChapter.title || scheduleTopicModalChapter.topic_name,
+              subject: scheduleTopicModalChapter.subject || syllabusSubject,
+              standard: scheduleTopicModalChapter.standard || syllabusStandard
+            }}
+            loading={scheduleTopicSaving}
+            onSubmit={handleScheduleTopicTestSubmit}
+            onCancel={() => setScheduleTopicModalChapter(null)}
+          />
+        )}
+      </Modal>
+
+      {/* ========================================================= */}
+      {/* MODAL: EDIT SCHEDULED TEST FOR TOPIC                      */}
+      {/* ========================================================= */}
+      <Modal
+        isOpen={Boolean(editingTopicExam)}
+        onClose={() => setEditingTopicExam(null)}
+        title={`Edit Scheduled Test: ${editingTopicExam?.exam?.title || editingTopicExam?.exam?.exam_name || ''}`}
+        size="xl"
+      >
+        {editingTopicExam && (
+          <ExamForm
+            key={editingTopicExam.exam?.id || editingTopicExam.chapter?.id || 'edit-topic-test'}
+            teachers={teachers}
+            initialBranch={activeBranch && activeBranch !== 'All' ? activeBranch : undefined}
+            fixedBranch={!isSuperAdmin}
+            initialTopic={{
+              topic_id: editingTopicExam.chapter?.topic_id || editingTopicExam.chapter?.id,
+              topic_name: editingTopicExam.chapter?.title || editingTopicExam.chapter?.topic_name,
+              subject: editingTopicExam.chapter?.subject || syllabusSubject,
+              standard: editingTopicExam.chapter?.standard || syllabusStandard
+            }}
+            initialExam={editingTopicExam.exam}
+            loading={scheduleTopicSaving}
+            onSubmit={handleEditTopicTestSubmit}
+            onCancel={() => setEditingTopicExam(null)}
+          />
+        )}
       </Modal>
 
       {/* ========================================================= */}

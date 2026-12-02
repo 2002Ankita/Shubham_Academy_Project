@@ -8,6 +8,7 @@ import examService from '../../services/examService';
 import marksService from '../../services/marksService';
 import batchService from '../../services/batchService';
 import studentService from '../../services/studentService';
+import curriculumService from '../../services/curriculumService';
 import AuthContext from '../../context/AuthContext';
 import { getUserBranch, filterExamsByBranch } from '../../utils/branchUtils';
 import { useNavigate } from 'react-router-dom';
@@ -75,6 +76,8 @@ export default function TeacherExaminations() {
     standard: '',
     section: '',
     subject: '',
+    topic_id: '',
+    topic_name: '',
     exam_date: new Date().toISOString().split('T')[0],
     start_time: '10:00',
     end_time: '12:00',
@@ -83,6 +86,16 @@ export default function TeacherExaminations() {
     max_marks: 100
   };
   const [formData, setFormData] = useState(initialForm);
+  const [syllabusTopics, setSyllabusTopics] = useState([]);
+
+  useEffect(() => {
+    if (!showCreateModal) return;
+    const stdKey = String(formData.standard || '12th').includes('12') ? '12th' : '11th';
+    const subKey = formData.subject || 'Physics';
+    curriculumService.getSyllabusPlan({ subject: subKey, standard: stdKey, academic_year: '2026 - 2027' })
+      .then((list) => setSyllabusTopics(Array.isArray(list) ? list : []))
+      .catch(() => setSyllabusTopics([]));
+  }, [showCreateModal, formData.subject, formData.standard]);
 
   const fetchData = async () => {
     setLoading(true);
@@ -221,15 +234,8 @@ export default function TeacherExaminations() {
   }, [formData.standard, availableClasses, batches, students]);
 
   const availableSubjects = useMemo(() => {
-    const targetClass = formData.standard || availableClasses[0];
-    const set = new Set();
-    batches.filter(b => !targetClass || b.standard === targetClass).forEach(b => b.subject && set.add(b.subject));
-    exams.filter(e => !targetClass || e.standard === targetClass).forEach(e => e.subject && set.add(e.subject));
-    if (set.size === 0) {
-      return ['Physics', 'Chemistry', 'Mathematics', 'Biology', 'General'];
-    }
-    return Array.from(set);
-  }, [formData.standard, availableClasses, batches, exams]);
+    return ['Physics', 'Chemistry', 'Mathematics', 'Biology'];
+  }, []);
 
   // Duration auto-calculation
   const calculateDuration = (startTime, endTime) => {
@@ -319,6 +325,8 @@ export default function TeacherExaminations() {
       standard: exam.examStandard || exam.standard || availableClasses[0] || '',
       section: exam.section || '',
       subject: exam.subject || availableSubjects[0] || '',
+      topic_id: exam.topic_id || '',
+      topic_name: exam.topic_name || '',
       exam_date: exam.date && exam.date !== 'N/A' ? exam.date : new Date().toISOString().split('T')[0],
       start_time: exam.startTimeInput || '10:00',
       end_time: exam.endTimeInput || '12:00',
@@ -369,6 +377,8 @@ export default function TeacherExaminations() {
           section: formData.section,
           batch: formData.section || 'General',
           subject: formData.subject,
+          topic_id: formData.topic_id || '',
+          topic_name: formData.topic_name || '',
           date: formData.exam_date,
           startTime: formData.start_time,
           endTime: formData.end_time,
@@ -389,6 +399,8 @@ export default function TeacherExaminations() {
           section: formData.section,
           batch: formData.section || 'General',
           subject: formData.subject,
+          topic_id: formData.topic_id || '',
+          topic_name: formData.topic_name || '',
           date: formData.exam_date,
           startTime: formData.start_time,
           endTime: formData.end_time,
@@ -1040,10 +1052,45 @@ export default function TeacherExaminations() {
                 label="Subject"
                 name="subject"
                 value={formData.subject}
-                onChange={handleFormChange}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setFormData(prev => ({ ...prev, subject: val, topic_id: '', topic_name: '' }));
+                }}
                 options={availableSubjects}
                 required
               />
+            </div>
+
+            {/* Linked Syllabus Topic */}
+            <div className="col-12 col-md-8">
+              <label className="form-label small fw-semibold text-sa-charcoal mb-1">
+                Linked Syllabus Topic / Chapter (Marks Topic Test Completed)
+              </label>
+              <select
+                className="form-select border shadow-xs"
+                value={formData.topic_id || ''}
+                onChange={(e) => {
+                  const tid = e.target.value;
+                  const found = syllabusTopics.find(t => (t.topic_id || t.id) === tid);
+                  setFormData(prev => ({
+                    ...prev,
+                    topic_id: tid,
+                    topic_name: found ? (found.title || found.topic_name || '') : ''
+                  }));
+                }}
+                style={{ height: '42px', borderRadius: '8px', fontSize: '13px' }}
+              >
+                <option value="">-- Select Syllabus Topic (Optional) --</option>
+                {syllabusTopics.map((t, idx) => {
+                  const tid = t.topic_id || t.id;
+                  const tTitle = t.title || t.topic_name || `Topic ${idx + 1}`;
+                  return (
+                    <option key={tid || idx} value={tid}>
+                      {t.sr_no || idx + 1}. {tTitle}
+                    </option>
+                  );
+                })}
+              </select>
             </div>
 
             {/* 6. Exam Date */}

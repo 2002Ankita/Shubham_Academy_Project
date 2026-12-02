@@ -11,6 +11,7 @@ import { Calendar, Trash2, Bell, Building, Building2, ClipboardList } from 'luci
 import { useAuth } from '../../hooks/useAuth';
 import { useConfirm } from '../../context/ConfirmContext';
 import { getUserBranch, filterExamsByBranch, CAMPUS } from '../../utils/branchUtils';
+import { matchesStudentFilters } from '../../config/branchBatchConfig';
 import { toast } from 'react-toastify';
 import TestAttendanceModal from '../../components/common/TestAttendanceModal';
 
@@ -73,14 +74,29 @@ export default function CreateExam() {
     try {
       await examService.create(formData);
 
+      // Send portal notifications strictly to selected batch/campus (or particular student) and particular teacher
+      try {
+        notificationService.notifyTestScheduledToStudentsAndTeacher(formData, teachers);
+      } catch (pErr) {
+        console.warn('Portal test notification note:', pErr);
+      }
+
       // Record in notification dispatch history
       if (formData.notify_parents !== false) {
         try {
           const allStudents = await studentService.getAll();
-          const targetBatch = (formData.batch || '').toLowerCase();
-          const batchStudents = (allStudents || []).filter(s =>
-            (s.batch || s.standard || '').toLowerCase().includes(targetBatch)
+          let batchStudents = (allStudents || []).filter(s =>
+            matchesStudentFilters(s, {
+              branch: formData.branch,
+              academicBatch: formData.academicBatch,
+              session: formData.session
+            })
           );
+          if (formData.targetStudentId) {
+            batchStudents = batchStudents.filter(s =>
+              String(s.id || s.student_id) === String(formData.targetStudentId)
+            );
+          }
           notificationService.recordTestScheduleDispatch({
             testName: formData.title,
             subject: formData.subject,
@@ -113,6 +129,9 @@ export default function CreateExam() {
         toast.error(detail);
       } else {
         // Fallback for demo when backend is offline or uncontactable
+        try {
+          notificationService.notifyTestScheduledToStudentsAndTeacher(formData, teachers);
+        } catch (_) {}
         if (formData.notify_parents !== false) {
           notificationService.recordTestScheduleDispatch({
             testName: formData.title,
@@ -317,7 +336,14 @@ export default function CreateExam() {
             { key: 'title', title: 'Test / Exam Name', render: (val, row) => (
               <div>
                 <span className="fw-bold text-sa-charcoal d-block">{val || row.exam_name}</span>
-                <span className="small text-muted">{row.duration || '2 Hours'}</span>
+                <div className="d-flex align-items-center gap-1.5 flex-wrap mt-0.5">
+                  <span className="small text-muted">{row.duration || '2 Hours'}</span>
+                  {row.topic_name && (
+                    <span className="badge bg-success-subtle text-success border border-success-subtle fw-semibold" style={{ fontSize: '10px' }}>
+                      Topic: {row.topic_name}
+                    </span>
+                  )}
+                </div>
               </div>
             )},
             {

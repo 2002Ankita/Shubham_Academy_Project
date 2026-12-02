@@ -13,6 +13,9 @@ class Notice(Document):
     branch: Optional[str] = None # e.g. "Mangalvar Peth", "Tarabai Park", "ALL"
     batch: Optional[str] = None  # e.g. "11th pcm Mangalvar peth", "12th pcb tarabai park"
     standard: Optional[str] = None # e.g. "11th Science", "12th Science"
+    target_student_id: Optional[str] = None
+    target_student_name: Optional[str] = None
+    target_teacher_name: Optional[str] = None
     created_by: Optional[Link[User]] = None
     created_at: datetime = datetime.utcnow()
 

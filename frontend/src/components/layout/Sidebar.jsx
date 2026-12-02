@@ -384,12 +384,13 @@ export default function Sidebar({ isOpen, onClose, width, isStudent: propIsStude
       menuKey: 'Accounts & Finance',
       path: '/admin/accounts',
       isAccountsProtected: true,
-      matchPrefixes: ['/admin/accounts', '/admin/teachers/salary', '/admin/fees/structure', '/admin/fees/structures'],
+      matchPrefixes: ['/admin/accounts', '/admin/teachers/salary', '/admin/staff/salary', '/admin/fees/structure', '/admin/fees/structures'],
       exactMatches: ['/admin/fees', '/admin/fees/'],
       children: [
         { label: 'Accounts Dashboard', path: '/admin/accounts', exact: true },
         { label: 'Monthly Fees Counter', path: '/admin/fees', exact: true },
         { label: 'Teacher Salary & Payroll', path: '/admin/teachers/salary', exact: true },
+        { label: 'Staff Salary (Non-Teaching)', path: '/admin/staff/salary', exact: true },
         { label: 'Fee Structure', path: '/admin/fees/structure', exact: true }
       ]
     };

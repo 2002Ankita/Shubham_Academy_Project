@@ -10,6 +10,8 @@ class ExamCreate(BaseModel):
     batch: Optional[str] = "General"
     branch: Optional[str] = "Tarabai Park"
     subject: str
+    topic_id: Optional[str] = ""
+    topic_name: Optional[str] = ""
     exam_date: datetime
     start_time: datetime
     end_time: datetime
@@ -18,6 +20,11 @@ class ExamCreate(BaseModel):
     max_marks: float = 100.0
     passing_marks: Optional[float] = 35.0
     teacher_id: Optional[str] = ""
+    teacher_name: Optional[str] = ""
+    notify_teacher_id: Optional[str] = ""
+    notify_teacher_name: Optional[str] = ""
+    target_student_id: Optional[str] = ""
+    target_student_name: Optional[str] = ""
 
     @field_validator("exam_date", "start_time", "end_time", mode="before")
     @classmethod

@@ -171,14 +171,27 @@ export const salaryService = {
     return res.data;
   },
 
-  disburseSalary: async (salaryId, amount = null, paymentMode = 'NEFT', accountType = null) => {
-    const res = await api.post(`/salary/disburse/${salaryId}`, { amount, paymentMode, accountType });
+  disburseSalary: async (salaryId, amountOrPayload = null, paymentMode = 'Online', accountType = null) => {
+    const payload =
+      typeof amountOrPayload === 'object' && amountOrPayload !== null
+        ? amountOrPayload
+        : { amount: amountOrPayload, paymentMode, accountType };
+    const res = await api.post(`/salary/disburse/${salaryId}`, payload);
+    return res.data;
+  },
+
+  recordFirmSalary: async (payload) => {
+    const res = await api.post('/salary/firm-payment', payload);
     return res.data;
   },
 
   generateDrafts: async (monthName) => {
     const res = await api.post(`/salary/generate/${encodeURIComponent(monthName)}`);
     return res.data;
+  },
+
+  getAllDisbursements: async (params = {}) => {
+    return salaryService.getAll(params);
   }
 };
 

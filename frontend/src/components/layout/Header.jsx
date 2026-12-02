@@ -84,7 +84,12 @@ export default function Header({ onToggleSidebar, globalDateFilter, setGlobalDat
               String(n.title || '').toLowerCase().includes('cancel') ||
               String(n.content || '').toLowerCase().includes('cancel');
             const noticeId = `NOTICE-${n.id}`;
-            if (!readIds.includes(noticeId) && !unreadNotifs.some((u) => u.id === noticeId || u.title === n.title)) {
+            const rawExamTitle = String(n.title || '').replace(/^Scheduled Examination:\s*/i, '').trim().toLowerCase();
+            const isDupExam = rawExamTitle && unreadNotifs.some((u) =>
+              (u.type === 'exam' || String(u.title || '').includes('Test')) &&
+              String(u.title || '').toLowerCase().includes(rawExamTitle)
+            );
+            if (!readIds.includes(noticeId) && !isDupExam && !unreadNotifs.some((u) => u.id === noticeId || u.title === n.title)) {
               unreadNotifs.push({
                 id: noticeId,
                 title: n.title,
@@ -96,6 +101,13 @@ export default function Header({ onToggleSidebar, globalDateFilter, setGlobalDat
                 batch: n.batch,
                 standard: n.standard,
                 targetAudience: n.targetAudience,
+                target_batches: n.target_batches,
+                target_student_id: n.target_student_id,
+                target_student_name: n.target_student_name,
+                target_teacher_name: n.target_teacher_name,
+                studentId: n.target_student_id,
+                studentName: n.target_student_name,
+                recipientTeacherName: n.target_teacher_name,
                 date: n.publishedDate,
                 time: '10:00 AM',
                 read: false,
@@ -146,6 +158,10 @@ export default function Header({ onToggleSidebar, globalDateFilter, setGlobalDat
 
           return true;
         });
+      }
+
+      if (isTeacher) {
+        unreadNotifs = unreadNotifs.filter((n) => notificationService.matchesTeacherIdentity(n, user));
       }
 
       if (isMounted) {

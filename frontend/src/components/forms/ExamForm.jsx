@@ -8,9 +8,12 @@ import {
   BRANCH_TARABAI,
   BRANCH_MANGALWAR,
   ACADEMIC_BATCHES,
-  formatStudentBatchDisplay
+  formatStudentBatchDisplay,
+  matchesStudentFilters
 } from '../../config/branchBatchConfig';
 import { getUserBranch } from '../../utils/branchUtils';
+import teacherService from '../../services/teacherService';
+import studentService from '../../services/studentService';
 
 const parseTimeToMinutes = (timeStr) => {
   if (!timeStr) return null;
@@ -39,36 +42,120 @@ const parseDurationToMinutes = (durStr) => {
   return Math.round(parseFloat(match[1]) * 60);
 };
 
-export default function ExamForm({ onSubmit, loading, onCancel, teachers = [], initialBranch, fixedBranch = false }) {
+export default function ExamForm({ onSubmit, loading, onCancel, teachers = [], initialBranch, fixedBranch = false, initialTopic = null, initialExam = null }) {
   const { user } = useAuth();
   const isSuperAdmin = user?.role === 'SuperAdmin';
-  const activeBranch = initialBranch || getUserBranch(user);
+  const activeBranch = initialExam?.branch || initialBranch || getUserBranch(user);
   const isMangal = Boolean(activeBranch && activeBranch.toLowerCase().includes('mangal'));
   const defaultBranch = activeBranch ? (isMangal ? BRANCH_MANGALWAR : BRANCH_TARABAI) : BRANCH_TARABAI;
-  const defaultSession = isMangal ? 'Morning' : '';
+
+  const examBatchRaw = String(initialExam?.batch || '');
+  const initSession = examBatchRaw.toLowerCase().includes('afternoon')
+    ? 'Afternoon'
+    : (examBatchRaw.toLowerCase().includes('morning') ? 'Morning' : (isMangal ? 'Morning' : ''));
+
+  const matchedBatchOption = initialExam
+    ? ACADEMIC_BATCHES.find(b => examBatchRaw.toLowerCase().includes(b.toLowerCase()))
+    : null;
+  const stdSource = initialExam?.standard || initialTopic?.standard || '';
+  const initAcademicBatch = matchedBatchOption
+    || (String(stdSource).includes('12')
+      ? (ACADEMIC_BATCHES.find(b => b.includes('12th')) || ACADEMIC_BATCHES[0])
+      : ACADEMIC_BATCHES[0]);
+  const initStd = String(stdSource).includes('12') || initAcademicBatch.includes('12th')
+    ? '12th Science'
+    : '11th Science';
+
+  const initDate = (() => {
+    const raw = initialExam?.date || initialExam?.exam_date;
+    if (!raw) return new Date().toISOString().split('T')[0];
+    const str = String(raw);
+    if (str.includes('T')) return str.split('T')[0];
+    if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str;
+    return new Date().toISOString().split('T')[0];
+  })();
 
   const [formData, setFormData] = useState({
-    title: 'Weekly Test - Mechanics & Kinematics',
-    standard: '11th Science',
+    title: initialExam?.title || initialExam?.exam_name || (initialTopic?.topic_name ? `Test - ${initialTopic.topic_name}` : 'Weekly Test - Mechanics & Kinematics'),
+    standard: initStd,
     branch: defaultBranch,
-    session: defaultSession,
-    academicBatch: ACADEMIC_BATCHES[0],
-    batch: `${defaultBranch} • ${defaultSession ? `${defaultSession} • ` : ''}${ACADEMIC_BATCHES[0]}`,
-    subject: 'Physics',
-    date: new Date().toISOString().split('T')[0],
-    startTime: '10:00 am',
-    endTime: '01:00 pm',
-    duration: '3 Hours',
-    maxMarks: 100,
-    passingMarks: 35,
-    roomNo: 'Hall A & B',
-    teacher_id: '',
+    session: initSession,
+    academicBatch: initAcademicBatch,
+    batch: initialExam?.batch || formatStudentBatchDisplay({ branch: defaultBranch, session: initSession, academicBatch: initAcademicBatch }),
+    subject: initialExam?.subject || initialTopic?.subject || 'Physics',
+    topic_id: initialExam?.topic_id || initialTopic?.topic_id || '',
+    topic_name: initialExam?.topic_name || initialTopic?.topic_name || '',
+    date: initDate,
+    startTime: initialExam?.startTime || '10:00 am',
+    endTime: initialExam?.endTime || '01:00 pm',
+    duration: initialExam?.duration || '3 Hours',
+    maxMarks: initialExam?.maxMarks ?? initialExam?.max_marks ?? 100,
+    passingMarks: initialExam?.passingMarks ?? initialExam?.passing_marks ?? 35,
+    roomNo: initialExam?.roomNo || initialExam?.room_no || 'Hall A & B',
+    teacher_id: initialExam?.teacher_id || '',
+    teacher_name: initialExam?.teacher_name || '',
+    notifyTeacherId: initialExam?.notify_teacher_id || initialExam?.teacher_id || '',
+    notifyTeacherName: initialExam?.notify_teacher_name || '',
+    targetStudentId: initialExam?.target_student_id || initialExam?.targetStudentId || '',
+    targetStudentName: initialExam?.target_student_name || initialExam?.targetStudentName || '',
+    targetStudentRoll: '',
     notifySMS: true,
     notifyWhatsApp: true
   });
 
+  const [allStudents, setAllStudents] = useState([]);
+  const [fetchedTeachers, setFetchedTeachers] = useState([]);
+  const [loadingTeachers, setLoadingTeachers] = useState(false);
+
   useEffect(() => {
-    if (!isSuperAdmin && activeBranch) {
+    let active = true;
+    studentService.getAll()
+      .then((list) => {
+        if (active) setAllStudents(Array.isArray(list) ? list : []);
+      })
+      .catch(() => {
+        if (active) setAllStudents([]);
+      });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (Array.isArray(teachers) && teachers.length > 0) return;
+    let active = true;
+    setLoadingTeachers(true);
+    teacherService.getAll()
+      .then((list) => {
+        if (active) setFetchedTeachers(Array.isArray(list) ? list : []);
+      })
+      .catch(() => {
+        if (active) setFetchedTeachers([]);
+      })
+      .finally(() => {
+        if (active) setLoadingTeachers(false);
+      });
+    return () => { active = false; };
+  }, [teachers]);
+
+  const onboardedTeachers = React.useMemo(() => {
+    const source = (Array.isArray(teachers) && teachers.length > 0) ? teachers : fetchedTeachers;
+    return (source || []).filter((t) => {
+      const status = String(t.status || 'Active').toLowerCase();
+      return status !== 'inactive' && status !== 'archived';
+    });
+  }, [teachers, fetchedTeachers]);
+
+  const eligibleStudents = React.useMemo(() => {
+    return (allStudents || []).filter((s) =>
+      matchesStudentFilters(s, {
+        branch: formData.branch,
+        academicBatch: formData.academicBatch,
+        session: formData.session
+      })
+    );
+  }, [allStudents, formData.branch, formData.academicBatch, formData.session]);
+
+  useEffect(() => {
+    if (!isSuperAdmin && activeBranch && !initialExam) {
       const b = isMangal ? BRANCH_MANGALWAR : BRANCH_TARABAI;
       const s = isMangal ? (formData.session || 'Morning') : '';
       setFormData(prev => ({
@@ -78,26 +165,34 @@ export default function ExamForm({ onSubmit, loading, onCancel, teachers = [], i
         batch: formatStudentBatchDisplay({ branch: b, session: s, academicBatch: prev.academicBatch })
       }));
     }
-  }, [activeBranch, isSuperAdmin, isMangal]);
+  }, [activeBranch, isSuperAdmin, isMangal, initialExam]);
 
   const [previewTab, setPreviewTab] = useState('whatsapp'); // 'whatsapp' or 'sms'
 
   useEffect(() => {
-    if (initialBranch) {
+    if (initialBranch && !initialExam) {
       const bNorm = initialBranch.toLowerCase().includes('mangal') ? BRANCH_MANGALWAR : BRANCH_TARABAI;
       setFormData(prev => ({
         ...prev,
         branch: bNorm,
-        batch: `${bNorm} • ${prev.academicBatch || ACADEMIC_BATCHES[0]}`
+        batch: formatStudentBatchDisplay({ branch: bNorm, session: prev.session, academicBatch: prev.academicBatch })
       }));
     }
-  }, [initialBranch]);
+  }, [initialBranch, initialExam]);
 
+  const filterMountRef = React.useRef(false);
   useEffect(() => {
-    if (teachers.length > 0 && !formData.teacher_id) {
-      setFormData(prev => ({ ...prev, teacher_id: teachers[0].id }));
+    if (!filterMountRef.current) {
+      filterMountRef.current = true;
+      return;
     }
-  }, [teachers]);
+    setFormData(prev => ({
+      ...prev,
+      targetStudentId: '',
+      targetStudentName: '',
+      targetStudentRoll: ''
+    }));
+  }, [formData.branch, formData.session, formData.academicBatch]);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -135,9 +230,25 @@ export default function ExamForm({ onSubmit, loading, onCancel, teachers = [], i
     e.preventDefault();
     const resolvedBranch = formData.branch || defaultBranch || 'Tarabai Park';
     const resolvedBatch = formData.batch || `${resolvedBranch} • ${formData.academicBatch || ACADEMIC_BATCHES[0]}`;
+    const enteredTeacher = (formData.teacher_name || '').trim();
+    const selectedTeacher = onboardedTeachers.find(
+      (t) => String(t.id || t._id || t.employee_id) === String(formData.notifyTeacherId || '')
+    );
+    const matchedSupervisor = onboardedTeachers.find((t) => {
+      const tName = (t.full_name || t.name || '').trim().toLowerCase();
+      return enteredTeacher && tName && (tName === enteredTeacher.toLowerCase() || tName.includes(enteredTeacher.toLowerCase()));
+    });
+    const resolvedTeacherObj = selectedTeacher || matchedSupervisor || null;
+    const resolvedNotifyName = selectedTeacher
+      ? (selectedTeacher.full_name || selectedTeacher.name || formData.notifyTeacherName || '').trim()
+      : (formData.notifyTeacherName || '').trim();
 
     onSubmit({
       ...formData,
+      teacher_name: enteredTeacher,
+      teacher_id: resolvedTeacherObj?.id || formData.teacher_id || '',
+      notifyTeacherId: selectedTeacher?.id || formData.notifyTeacherId || '',
+      notifyTeacherName: resolvedNotifyName,
       batch: resolvedBatch,
       branch: resolvedBranch,
       standard: formData.standard || formData.academicBatch || '11th Science',
@@ -159,7 +270,7 @@ export default function ExamForm({ onSubmit, loading, onCancel, teachers = [], i
       <div className="d-flex align-items-center justify-content-between mb-3 border-bottom pb-2">
         <div>
           <h5 className="brand-font fw-bold text-sa-charcoal mb-0 fs-6">
-            Schedule Assessment / Test & Dispatch Parent Alerts
+            {initialExam ? 'Edit Scheduled Test & Update Alerts' : 'Schedule Assessment / Test & Dispatch Parent Alerts'}
           </h5>
           <span className="small text-muted">
             Enter test details and schedule; parents of enrolled students will be alerted automatically via SMS and WhatsApp.
@@ -180,8 +291,48 @@ export default function ExamForm({ onSubmit, loading, onCancel, teachers = [], i
             value={formData.title}
             onChange={handleChange}
             placeholder="e.g. Thermodynamics Weekly Unit Test"
+            className="mb-0"
             required
           />
+        </div>
+
+        <div className="col-12 col-md-6">
+          <label className="form-label d-flex justify-content-between align-items-center mb-1">
+            <span className="fw-semibold" style={{ fontSize: '13px' }}>
+              Select Particular Student (Optional)
+            </span>
+          </label>
+          <select
+            className="form-select border shadow-xs"
+            value={formData.targetStudentId || ''}
+            onChange={(e) => {
+              const sid = e.target.value;
+              const stu = eligibleStudents.find(s => String(s.id || s.student_id) === String(sid));
+              setFormData(prev => ({
+                ...prev,
+                targetStudentId: sid,
+                targetStudentName: stu ? (stu.name || stu.full_name || '') : '',
+                targetStudentRoll: stu ? (stu.rollNumber || stu.student_id || '') : ''
+              }));
+            }}
+          >
+            <option value="">
+              All Students in {formData.academicBatch} ({formData.branch}{formData.session ? ` • ${formData.session}` : ''}) [{eligibleStudents.length}]
+            </option>
+            {eligibleStudents.map((s) => {
+              const sid = s.id || s.student_id;
+              const sName = s.name || s.full_name || 'Student';
+              const sRoll = s.rollNumber || s.student_id || '';
+              return (
+                <option key={sid} value={sid}>
+                  {sName}{sRoll ? ` (${sRoll})` : ''}
+                </option>
+              );
+            })}
+          </select>
+          <span className="text-muted d-block mt-1" style={{ fontSize: '11px' }}>
+            Alerts only the selected campus &amp; batch (or selected student) and assigned teacher.
+          </span>
         </div>
 
         <div className="col-12">
@@ -207,6 +358,7 @@ export default function ExamForm({ onSubmit, loading, onCancel, teachers = [], i
               standard: ab.includes('12th') ? '12th Science' : '11th Science'
             }))}
             layout="grid"
+            showQuickPills={false}
           />
         </div>
 
@@ -215,9 +367,59 @@ export default function ExamForm({ onSubmit, loading, onCancel, teachers = [], i
             label="Subject"
             name="subject"
             value={formData.subject}
-            onChange={handleChange}
-            options={['Physics', 'Chemistry', 'Mathematics', 'Biology', 'Accountancy', 'Economics', 'Comprehensive Science']}
+            onChange={(e) => {
+              const nextSub = e.target.value;
+              setFormData(prev => ({
+                ...prev,
+                subject: nextSub
+              }));
+            }}
+            options={['Physics', 'Chemistry', 'Mathematics', 'Biology']}
+            className="mb-0"
           />
+        </div>
+
+        <div className="col-12 col-md-8">
+          <label className="form-label d-flex justify-content-between align-items-center mb-1">
+            <span className="fw-semibold" style={{ fontSize: '13px' }}>
+              Select Teacher to Notify (Onboarded Faculty — Optional)
+            </span>
+          </label>
+          <select
+            className="form-select border shadow-xs"
+            value={formData.notifyTeacherId || ''}
+            onChange={(e) => {
+              const tid = e.target.value;
+              const tch = onboardedTeachers.find(
+                (t) => String(t.id || t._id || t.employee_id) === String(tid)
+              );
+              const tName = tch ? (tch.full_name || tch.name || '') : '';
+              setFormData(prev => ({
+                ...prev,
+                notifyTeacherId: tid,
+                notifyTeacherName: tName,
+                teacher_id: tid || ''
+              }));
+            }}
+          >
+            <option value="">
+              {loadingTeachers
+                ? 'Loading onboarded teachers...'
+                : `-- Select Onboarded Teacher to Notify (${onboardedTeachers.length}) --`}
+            </option>
+            {onboardedTeachers.map((t, idx) => {
+              const tid = t.id || t._id || t.employee_id || idx;
+              const tName = t.full_name || t.name || `Teacher ${idx + 1}`;
+              return (
+                <option key={tid} value={tid}>
+                  {tName}
+                </option>
+              );
+            })}
+          </select>
+          <span className="text-muted d-block mt-1" style={{ fontSize: '11px' }}>
+            Selected onboarded teacher receives an instant portal &amp; SMS notification about this scheduled test.
+          </span>
         </div>
 
         <div className="col-12 col-md-4">
@@ -227,71 +429,78 @@ export default function ExamForm({ onSubmit, loading, onCancel, teachers = [], i
             type="date"
             value={formData.date}
             onChange={handleChange}
+            className="mb-0"
             required
           />
         </div>
 
         <div className="col-12 col-md-4">
-          <Select
+          <Input
             label="Invigilator / Supervisor"
-            name="teacher_id"
-            value={formData.teacher_id}
+            name="teacher_name"
+            value={formData.teacher_name}
             onChange={handleChange}
-            options={teachers.map(t => ({ value: t.id, label: t.name }))}
+            placeholder="Enter invigilator / supervisor name..."
+            className="mb-0"
           />
         </div>
 
         <div className="col-12 col-md-4">
-          <Input
-            label="Start Time"
-            name="startTime"
-            value={formData.startTime}
-            onChange={handleChange}
-            placeholder="e.g. 10:00 am"
-            required
-          />
-        </div>
-
-        <div className="col-12 col-md-4">
-          <Input
-            label="End Time"
-            name="endTime"
-            value={formData.endTime}
-            onChange={handleChange}
-            placeholder="e.g. 01:00 pm"
-            required
-          />
-        </div>
-
-        <div className="col-12 col-md-4">
-          <Input
-            label="Duration"
-            name="duration"
-            value={formData.duration}
-            onChange={handleChange}
-            placeholder="e.g. 3 Hours"
-            required
-          />
-        </div>
-
-        <div className="col-12 col-md-6">
-          <Input
-            label="Maximum Marks"
-            name="maxMarks"
-            type="number"
-            value={formData.maxMarks}
-            onChange={handleChange}
-            required
-          />
-        </div>
-
-        <div className="col-12 col-md-6">
           <Input
             label="Assigned Hall / Classroom"
             name="roomNo"
             value={formData.roomNo}
             onChange={handleChange}
             placeholder="e.g. Hall A (Main Campus)"
+            className="mb-0"
+          />
+        </div>
+
+        <div className="col-12 col-md-3">
+          <Input
+            label="Start Time"
+            name="startTime"
+            value={formData.startTime}
+            onChange={handleChange}
+            placeholder="e.g. 10:00 am"
+            className="mb-0"
+            required
+          />
+        </div>
+
+        <div className="col-12 col-md-3">
+          <Input
+            label="End Time"
+            name="endTime"
+            value={formData.endTime}
+            onChange={handleChange}
+            placeholder="e.g. 01:00 pm"
+            className="mb-0"
+            required
+          />
+        </div>
+
+        <div className="col-12 col-md-3">
+          <Input
+            label="Duration"
+            name="duration"
+            value={formData.duration}
+            onChange={handleChange}
+            placeholder="e.g. 3 Hours"
+            className="mb-0"
+            required
+          />
+        </div>
+
+        <div className="col-12 col-md-3">
+          <Input
+            label="Maximum Marks"
+            name="maxMarks"
+            type="number"
+            value={formData.maxMarks}
+            onChange={handleChange}
+            className="mb-0"
+            required
           />
         </div>
 
@@ -401,7 +610,7 @@ export default function ExamForm({ onSubmit, loading, onCancel, teachers = [], i
           </Button>
         )}
         <Button type="submit" variant="primary" loading={loading}>
-          Schedule Test & Dispatch Alerts
+          {initialExam ? 'Update Scheduled Test' : 'Schedule Test & Dispatch Alerts'}
         </Button>
       </div>
     </form>

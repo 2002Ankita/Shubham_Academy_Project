@@ -39,6 +39,7 @@ export default function BranchBatchSelector({
   disabled = false,
   fixedBranch = false,
   allowedBranches = null,
+  showQuickPills = true,
   size = 'md', // 'sm' | 'md'
   layout = 'row', // 'row' | 'stacked' | 'grid'
   labels = {},
@@ -75,7 +76,11 @@ export default function BranchBatchSelector({
   const isSessionDisabled = Boolean(disabled || !branch || !needsSession);
 
   const selectClass = size === 'sm' ? 'form-select form-select-sm' : 'form-select';
-  const labelClass = 'form-label small fw-semibold text-sa-charcoal d-flex align-items-center gap-1.5 mb-1 text-nowrap';
+  const labelClass = 'form-label fw-semibold text-sa-charcoal d-flex align-items-center gap-1.5 mb-1 text-nowrap';
+  const labelStyle = { fontSize: '13px', minHeight: '22px' };
+  const controlStyle = size === 'sm'
+    ? { fontSize: '0.825rem', lineHeight: '1.4', paddingTop: '0.35rem', paddingBottom: '0.35rem', minHeight: '34px' }
+    : { fontSize: '0.9rem', lineHeight: '1.45', minHeight: '44px' };
 
   // Available branch choices
   const branchOptions = allowedBranches && allowedBranches.length > 0
@@ -102,7 +107,7 @@ export default function BranchBatchSelector({
       <div className={layout === 'stacked' ? 'd-flex flex-column gap-3' : 'row g-3'}>
         {/* Step 1: Branch Display / Dropdown */}
         <div className={colClass}>
-          <label className="form-label small fw-semibold text-sa-charcoal d-flex align-items-center gap-2 mb-1">
+          <label className="form-label fw-semibold text-sa-charcoal d-flex align-items-center gap-2 mb-1" style={labelStyle}>
             <span className="d-inline-flex align-items-center gap-1.5 text-nowrap">
               <Building size={14} className="text-sa-primary flex-shrink-0" />
               <span>{labels.branch || 'Branch / Campus'}</span>
@@ -134,12 +139,11 @@ export default function BranchBatchSelector({
                 value={branch ? (branch.toLowerCase().includes('mangal') ? '🏛️ Mangalvar Peth Campus' : '🌲 Tarabai Park Campus') : 'Not Selected'}
                 className={`${size === 'sm' ? 'form-control form-control-sm' : 'form-control'} fw-bold pe-4`}
                 style={{
+                  ...controlStyle,
                   backgroundColor: '#F8FAFC',
                   borderColor: '#E2E8F0',
                   color: '#1E293B',
-                  cursor: 'not-allowed',
-                  height: size === 'sm' ? '31px' : '38px',
-                  fontSize: size === 'sm' ? '0.8rem' : '0.875rem'
+                  cursor: 'not-allowed'
                 }}
               />
               <span
@@ -153,10 +157,7 @@ export default function BranchBatchSelector({
           ) : (
             <select
               className={`${selectClass} ${!branch && required ? 'border-warning' : ''}`}
-              style={{
-                height: size === 'sm' ? '31px' : '38px',
-                fontSize: size === 'sm' ? '0.8rem' : '0.875rem'
-              }}
+              style={controlStyle}
               value={normalizeBranch(branch) || branch || ''}
               onChange={(e) => handleBranchSelect(e.target.value)}
               disabled={disabled}
@@ -184,7 +185,7 @@ export default function BranchBatchSelector({
         {/* Step 2: Center Type / Institute Option (Tarabai vs Mangalwar) */}
         {showCenterType && (
           <div className={colClass}>
-            <label className={labelClass}>
+            <label className={labelClass} style={labelStyle}>
               <School size={14} className="text-sa-primary flex-shrink-0" />
               <span>{labels.centerType || 'Institute / Unit'}</span>
               {required && <span className="text-danger">*</span>}
@@ -197,8 +198,7 @@ export default function BranchBatchSelector({
                 disabled={disabled || !branch}
                 required={required}
                 style={{
-                  height: size === 'sm' ? '31px' : '38px',
-                  fontSize: size === 'sm' ? '0.8rem' : '0.875rem',
+                  ...controlStyle,
                   backgroundColor: disabled || !branch ? '#F8FAFC' : '#FFFFFF',
                   borderColor: '#CBD5E1',
                   color: '#1E293B'
@@ -212,7 +212,7 @@ export default function BranchBatchSelector({
               </select>
             </div>
             {/* Quick 1-click pill buttons for instant selection */}
-            {centerTypeOptions.length > 0 && !disabled && branch && (
+            {showQuickPills && centerTypeOptions.length > 0 && !disabled && branch && (
               <div className="d-flex align-items-center gap-1.5 mt-1.5 flex-wrap">
                 <span className="text-muted" style={{ fontSize: '10.5px' }}>Choice:</span>
                 {centerTypeOptions.map((opt) => {
@@ -245,7 +245,7 @@ export default function BranchBatchSelector({
         {/* Step 3: Session Dropdown (Shown or required for Mangalwar Peth) */}
         {needsSession && (
           <div className={colClass}>
-            <label className={labelClass}>
+            <label className={labelClass} style={labelStyle}>
               <Clock size={14} className="text-sa-primary flex-shrink-0" />
               <span>{labels.session || 'Session'}</span>
               {required && <span className="text-danger">*</span>}
@@ -257,8 +257,7 @@ export default function BranchBatchSelector({
               disabled={isSessionDisabled}
               required={required && needsSession}
               style={{
-                height: size === 'sm' ? '31px' : '38px',
-                fontSize: size === 'sm' ? '0.8rem' : '0.875rem',
+                ...controlStyle,
                 backgroundColor: isSessionDisabled ? '#F8FAFC' : '#FFFFFF',
                 borderColor: '#CBD5E1',
                 color: '#1E293B'
@@ -276,7 +275,7 @@ export default function BranchBatchSelector({
               ))}
             </select>
             {/* Quick 1-click pill buttons for session */}
-            {!disabled && branch && needsSession && (
+            {showQuickPills && !disabled && branch && needsSession && (
               <div className="d-flex align-items-center gap-1.5 mt-1.5 flex-wrap">
                 <span className="text-muted" style={{ fontSize: '10.5px' }}>Shift:</span>
                 {SESSIONS.map((s) => {
@@ -308,7 +307,7 @@ export default function BranchBatchSelector({
 
         {/* Step 4: Academic Batch Dropdown */}
         <div className={colClass}>
-          <label className={labelClass}>
+          <label className={labelClass} style={labelStyle}>
             <Layers size={14} className="text-sa-primary flex-shrink-0" />
             <span>{labels.batch || 'Academic Batch'}</span>
             {required && <span className="text-danger">*</span>}
@@ -327,8 +326,7 @@ export default function BranchBatchSelector({
             disabled={isBatchDisabled}
             required={required}
             style={{
-              height: size === 'sm' ? '31px' : '38px',
-              fontSize: size === 'sm' ? '0.8rem' : '0.875rem',
+              ...controlStyle,
               backgroundColor: isBatchDisabled ? '#F8FAFC' : '#FFFFFF',
               borderColor: '#CBD5E1',
               color: '#1E293B'
@@ -348,7 +346,7 @@ export default function BranchBatchSelector({
             ))}
           </select>
           {/* Quick 1-click pill buttons for academic batch */}
-          {!disabled && branch && (
+          {showQuickPills && !disabled && branch && (
             <div className="d-flex align-items-center gap-1.5 mt-1.5 flex-wrap">
               <span className="text-muted" style={{ fontSize: '10.5px' }}>Stream:</span>
               {ACADEMIC_BATCHES.map((b) => {

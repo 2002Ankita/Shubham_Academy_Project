@@ -148,20 +148,81 @@ async def get_syllabus_plan(
         query["subject"] = {"$regex": f"^{subject.strip()}$", "$options": "i"}
 
     existing = await TopicDuration.find(query).sort("subject", "sr_no").to_list()
+
+    # Fetch exams to compute live topic-test link completion status
+    try:
+        from app.models.marks import Exam
+        all_exams = await Exam.find_all().to_list()
+    except Exception:
+        all_exams = []
+
+    active_exams = [e for e in all_exams if (getattr(e, "status", "") or "").lower() != "cancelled"]
+
     res = []
     for doc in existing:
+        doc_id = str(doc.id)
+        doc_tid = doc.topic_id or doc_id
+        doc_title = (doc.title or doc.topic_name or doc.chapter or "").strip()
+        doc_title_low = doc_title.lower()
+        doc_sub_low = (doc.subject or "").strip().lower()
+        doc_std_low = (doc.standard or "").strip().lower()
+
+        matched_exam = None
+        # 1. Exact linked_exam_id on TopicDuration
+        if getattr(doc, "linked_exam_id", None):
+            for ex in active_exams:
+                if str(ex.id) == str(doc.linked_exam_id):
+                    matched_exam = ex
+                    break
+        # 2. Exam linked by topic_id or topic_name (+ subject/standard match)
+        if not matched_exam:
+            for ex in active_exams:
+                ex_tid = (getattr(ex, "topic_id", "") or "").strip()
+                ex_tname = (getattr(ex, "topic_name", "") or "").strip().lower()
+                if ex_tid and (ex_tid == doc_tid or ex_tid == doc_id):
+                    matched_exam = ex
+                    break
+                if ex_tname and doc_title_low and ex_tname == doc_title_low:
+                    ex_sub_low = (getattr(ex, "subject", "") or "").strip().lower()
+                    ex_std_low = (getattr(ex, "standard", "") or "").strip().lower()
+                    sub_ok = (not doc_sub_low or not ex_sub_low or doc_sub_low[:4] == ex_sub_low[:4])
+                    std_ok = (not doc_std_low or not ex_std_low or ("11" in doc_std_low and "11" in ex_std_low) or ("12" in doc_std_low and "12" in ex_std_low))
+                    if sub_ok and std_ok:
+                        matched_exam = ex
+                        break
+
+        explicit_status = (getattr(doc, "test_status", None) or "").strip()
+        if explicit_status.lower() == "incompleted":
+            has_test = False
+            test_status = "Incompleted"
+        else:
+            has_test = bool(matched_exam or getattr(doc, "has_test", False) or explicit_status.lower() == "completed")
+            test_status = "Completed" if has_test else "Incompleted"
+        linked_exam_id = str(matched_exam.id) if matched_exam else (getattr(doc, "linked_exam_id", None) or "")
+        linked_exam_name = matched_exam.exam_name if matched_exam else (getattr(doc, "linked_exam_name", None) or "")
+        linked_exam_date = ""
+        if matched_exam and getattr(matched_exam, "exam_date", None):
+            linked_exam_date = matched_exam.exam_date.strftime("%Y-%m-%d") if hasattr(matched_exam.exam_date, "strftime") else str(matched_exam.exam_date).split("T")[0]
+        elif getattr(doc, "linked_exam_date", None):
+            linked_exam_date = doc.linked_exam_date
+
         res.append({
-            "id": str(doc.id),
-            "topic_id": doc.topic_id or str(doc.id),
+            "id": doc_id,
+            "topic_id": doc_tid,
             "sr_no": doc.sr_no or (len(res) + 1),
-            "title": doc.title or doc.topic_name or doc.chapter,
+            "title": doc_title,
             "boards_lectures": doc.boards_lectures or 0,
             "entrance_lectures": doc.entrance_lectures or 0,
             "total_lectures": doc.total_lectures or ((doc.boards_lectures or 0) + (doc.entrance_lectures or 0)),
             "subject": doc.subject or "Physics",
             "standard": doc.standard or "12th",
             "academic_year": doc.academic_year or "2026 - 2027",
-            "branch_scope": doc.branch_scope or "mp/tp"
+            "branch_scope": doc.branch_scope or "mp/tp",
+            "has_test": has_test,
+            "test_status": test_status,
+            "linked_exam_id": linked_exam_id,
+            "linked_exam_name": linked_exam_name,
+            "linked_exam_date": linked_exam_date
         })
     return res
 
@@ -207,6 +268,11 @@ async def save_bulk_syllabus_plan(payload: SyllabusPlanBulkSaveRequest):
             branch_scope=branch_scope,
             academic_year=academic_year,
             status="In Progress",
+            has_test=bool(getattr(item, "has_test", False) or getattr(item, "test_status", "") == "Completed"),
+            test_status=getattr(item, "test_status", None) or ("Completed" if getattr(item, "has_test", False) else "Pending"),
+            linked_exam_id=getattr(item, "linked_exam_id", None) or "",
+            linked_exam_name=getattr(item, "linked_exam_name", None) or "",
+            linked_exam_date=getattr(item, "linked_exam_date", None) or "",
             is_imported=True,
             source="excel_import",
             created_at=datetime.utcnow(),

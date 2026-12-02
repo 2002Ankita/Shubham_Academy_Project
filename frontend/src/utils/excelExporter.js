@@ -160,35 +160,55 @@ export function exportFeesToExcel(payments = [], campus = 'All Campuses') {
 export function exportSalariesToExcel(salaries = [], campus = 'All Campuses') {
   const headers = [
     'Faculty / Staff Name',
+    'Subject',
     'Campus Branch',
     'Salary Month',
-    'Base Salary (₹)',
     'Working Hours',
+    'Hourly Rate (₹)',
+    'Calculated Salary (₹)',
     'Recovery / Deduction (₹)',
     'Net Payable (₹)',
     'Amount Paid (₹)',
+    'Pending Balance (₹)',
     'Payment Mode',
     'Account Type',
     'Status'
   ];
 
-  const rows = salaries.map(s => [
-    s.teacherName || s.teacher_name || 'Faculty',
-    s.branch || campus,
-    s.month || 'Current Month',
-    Number(s.baseSalary || s.yearlySalary || 0),
-    Number(s.workingHours || 0),
-    Number(s.recovery || 0),
-    Number(s.netPayable || s.amount || 0),
-    Number(s.amountPaid || s.amount || 0),
-    s.paymentMode || 'NEFT',
-    s.accountType || 'Academy Account',
-    s.status || 'Disbursed'
-  ]);
+  const rows = salaries.map(s => {
+    const hrs = Number(s.workingHours ?? s.working_hours ?? 0);
+    const rate = Number(s.hourlyRate ?? s.hourly_rate ?? 500) || 500;
+    const calcSal = Number(s.calculatedSalary ?? Math.round(hrs * rate));
+    const rec = Number(s.recovery ?? s.deductions ?? 0);
+    const net = Number(s.netPayable ?? s.net_payable ?? Math.max(0, calcSal - rec));
+    const paid = Number(s.amountPaid ?? s.amount_paid ?? s.amount ?? 0);
+    const pend = s.amountPending != null
+      ? Number(s.amountPending)
+      : (s.status === 'Disbursed' || s.status === 'Fully Paid' ? 0 : Math.max(0, net - paid));
 
-  const totalPaid = rows.reduce((acc, r) => acc + (Number(r[7]) || 0), 0);
+    return [
+      s.teacherName || s.teacher_name || 'Faculty',
+      s.subject || 'General',
+      s.branch || campus,
+      s.month || s.month_name || 'Current Month',
+      hrs,
+      rate,
+      calcSal,
+      rec,
+      net,
+      paid,
+      pend,
+      s.paymentMode || s.payment_mode || 'NEFT',
+      s.accountType || s.account_type || 'Academy',
+      s.status || 'Processing'
+    ];
+  });
+
+  const totalNet = rows.reduce((acc, r) => acc + (Number(r[8]) || 0), 0);
+  const totalPaid = rows.reduce((acc, r) => acc + (Number(r[9]) || 0), 0);
+  const totalPending = rows.reduce((acc, r) => acc + (Number(r[10]) || 0), 0);
   const summary = [
-    ['TOTAL FACULTY PROCESSED:', rows.length, '', '', '', 'TOTAL DISBURSED:', '', totalPaid, '', '', '']
+    ['TOTAL RECORDS:', rows.length, '', '', '', '', 'TOTALS:', '', totalNet, totalPaid, totalPending, '', '', '']
   ];
 
   return exportToExcel({

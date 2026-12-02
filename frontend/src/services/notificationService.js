@@ -129,9 +129,9 @@ export function isPermittedForStudent(notif, studentUser = null) {
 
   // 2. CHECK IF THIS NOTIFICATION IS TARGETED TO AN INDIVIDUAL STUDENT
   // (e.g. Marks sent to a student, Admission confirmation for a student, Fee receipt for a student)
-  let nName = String(notif.student_name || notif.studentName || '').toLowerCase().trim();
+  let nName = String(notif.student_name || notif.studentName || notif.target_student_name || '').toLowerCase().trim();
   const nRoll = String(notif.roll_number || notif.rollNumber || '').toLowerCase().trim();
-  const nId = String(notif.studentId || notif.student_id || notif.recipient_student_id || '').toLowerCase().trim();
+  const nId = String(notif.studentId || notif.student_id || notif.recipient_student_id || notif.target_student_id || '').toLowerCase().trim();
 
   // Parse student name from title or details if not explicitly present on the object
   if (!nName) {
@@ -250,31 +250,49 @@ export function isPermittedForStudent(notif, studentUser = null) {
       }
     }
 
-    // Specific stream / batch check (e.g. PCM vs PCB) if student has a defined batch
+    // Specific stream / batch & session check (e.g. PCM vs PCB vs PCMB, Morning vs Afternoon) if student has a defined batch
     if (sBatch && sBatch !== 'pending selection' && sBatch !== 'null') {
-      const isPCM = sBatch.includes('pcm') && !sBatch.includes('pcmb');
-      const isPCB = sBatch.includes('pcb') && !sBatch.includes('pcmb');
+      const sStream = sBatch.includes('pcmb') ? 'pcmb' : (sBatch.includes('pcb') ? 'pcb' : (sBatch.includes('pcm') ? 'pcm' : ''));
+      const sSession = String(currentStudent.session || (sBatch.includes('afternoon') ? 'afternoon' : (sBatch.includes('morning') ? 'morning' : ''))).toLowerCase().trim();
 
-      if (isPCM) {
-        if ((targetAud.includes('pcb') || nBatch.includes('pcb')) &&
-            !targetAud.includes('pcm') && !nBatch.includes('pcm') && !targetAud.includes('all batches') && !targetAud.includes('all students')) {
-          return false;
+      const batchHints = [targetAud, nBatch, ...nTargetBatches].filter(Boolean);
+      const hasBatchRestriction = batchHints.some(h => !h.includes('all batches') && !h.includes('all students') && !h.includes('all branches'));
+
+      if (hasBatchRestriction) {
+        // Session check (Mangalvar Peth Morning vs Afternoon)
+        const combinedHints = batchHints.join(' ');
+        if (sSession) {
+          if (sSession.includes('morning') && combinedHints.includes('afternoon') && !combinedHints.includes('morning')) {
+            return false;
+          }
+          if (sSession.includes('afternoon') && combinedHints.includes('morning') && !combinedHints.includes('afternoon')) {
+            return false;
+          }
         }
-      } else if (isPCB) {
-        if ((targetAud.includes('pcm') || nBatch.includes('pcm')) &&
-            !targetAud.includes('pcb') && !nBatch.includes('pcb') && !targetAud.includes('all batches') && !targetAud.includes('all students')) {
-          return false;
+
+        // Exact stream check (pcm vs pcb vs pcmb)
+        if (sStream) {
+          const specifiedStreams = new Set();
+          batchHints.forEach(h => {
+            if (h.includes('pcmb')) specifiedStreams.add('pcmb');
+            else if (h.includes('pcb')) specifiedStreams.add('pcb');
+            else if (h.includes('pcm')) specifiedStreams.add('pcm');
+          });
+          if (specifiedStreams.size > 0 && !specifiedStreams.has(sStream)) {
+            return false;
+          }
         }
       }
 
       if (nTargetBatches.length > 0) {
-        const matchesAnyBatch = nTargetBatches.some(b =>
-          b.includes('all') ||
-          sBatch.includes(b) ||
-          b.includes(sBatch) ||
-          (is11th && b.includes('11')) ||
-          (is12th && b.includes('12'))
-        );
+        const matchesAnyBatch = nTargetBatches.some(b => {
+          if (b.includes('all')) return true;
+          const bStream = b.includes('pcmb') ? 'pcmb' : (b.includes('pcb') ? 'pcb' : (b.includes('pcm') ? 'pcm' : ''));
+          if (sStream && bStream && sStream !== bStream) return false;
+          if (is11th && b.includes('12') && !b.includes('11')) return false;
+          if (is12th && b.includes('11') && !b.includes('12')) return false;
+          return sBatch.includes(b) || b.includes(sBatch) || (sStream && bStream && sStream === bStream && ((is11th && b.includes('11')) || (is12th && b.includes('12'))));
+        });
         if (!matchesAnyBatch) return false;
       }
     }
@@ -334,10 +352,30 @@ export function isPermittedForStudent(notif, studentUser = null) {
   return false;
 }
 
+function matchesTeacherIdentity(notif, teacherUser) {
+  if (!notif) return true;
+  if (notif.forStudentOnly) return false;
+  const nTchId = String(notif.recipientTeacherId || '').toLowerCase().trim();
+  const nTchName = String(notif.recipientTeacherName || notif.target_teacher_name || (notif.forTeacherOnly ? notif.teacherName : '') || '').toLowerCase().trim();
+  if (!nTchId && !nTchName) return true;
+  if (!teacherUser) return false;
+
+  const uId = String(teacherUser.id || teacherUser._id || '').toLowerCase().trim();
+  const uName = String(teacherUser.full_name || teacherUser.name || '').toLowerCase().trim();
+  if (nTchId && uId && nTchId === uId) return true;
+  if (nTchName && uName) {
+    const cleanU = uName.replace(/^(dr\.|prof\.|mr\.|mrs\.|ms\.)\s*/i, '').replace(/[^a-z0-9\s]/g, '').trim();
+    const cleanN = nTchName.replace(/^(dr\.|prof\.|mr\.|mrs\.|ms\.)\s*/i, '').replace(/[^a-z0-9\s]/g, '').trim();
+    if (cleanU && cleanN && (cleanU === cleanN || cleanU.includes(cleanN) || cleanN.includes(cleanU))) return true;
+  }
+  return false;
+}
+
 function getCombinedNotifications(isSuperAdmin = false, role = null) {
   const storedUser = getCurrentStoredUser();
   const userRole = (role || storedUser?.role || '').toLowerCase();
   const isStudent = userRole === 'student';
+  const isTeacher = userRole === 'teacher';
 
   const activeBranch = getUserBranch(storedUser);
   const customItems = getCustomNotifications();
@@ -348,6 +386,11 @@ function getCombinedNotifications(isSuperAdmin = false, role = null) {
   // If user is a student, STRICTLY filter out all teacher salary, staff leave, and administrative notifications
   if (isStudent) {
     filteredCustom = filteredCustom.filter(n => isPermittedForStudent(n, storedUser));
+  }
+
+  // If user is a teacher, exclude student-only alerts and enforce particular-teacher targeting
+  if (isTeacher) {
+    filteredCustom = filteredCustom.filter(n => matchesTeacherIdentity(n, storedUser));
   }
 
   // Branch filtering for non-superadmin
@@ -380,6 +423,7 @@ function getCombinedNotifications(isSuperAdmin = false, role = null) {
 
 export const notificationService = {
   isPermittedForStudent: (notif, studentUser = null) => isPermittedForStudent(notif, studentUser),
+  matchesTeacherIdentity: (notif, teacherUser = null) => matchesTeacherIdentity(notif, teacherUser),
   addNotification: (notif) => {
     const activeBranch = getUserBranch();
     const now = new Date();
@@ -399,13 +443,26 @@ export const notificationService = {
       details: notif.details || '',
       read: false,
       forSuperAdminOnly: notif.forSuperAdminOnly || false,
+      forTeacherOnly: notif.forTeacherOnly || false,
+      forFacultyOnly: notif.forFacultyOnly || false,
+      forStudentOnly: notif.forStudentOnly || false,
       branch: notif.branch || activeBranch || undefined,
       batch: notif.batch,
+      standard: notif.standard,
+      session: notif.session,
+      targetAudience: notif.targetAudience,
+      target_batches: notif.target_batches,
       subject: notif.subject,
+      topic_name: notif.topic_name,
       cancellationReason: notif.cancellationReason,
       slotTime: notif.slotTime,
       studentId: notif.studentId,
       studentName: notif.studentName,
+      rollNumber: notif.rollNumber,
+      roll_number: notif.roll_number || notif.rollNumber,
+      teacherName: notif.teacherName,
+      recipientTeacherName: notif.recipientTeacherName,
+      recipientTeacherId: notif.recipientTeacherId,
       discountAmount: notif.discountAmount,
       recommendedBy: notif.recommendedBy
     };
@@ -418,6 +475,99 @@ export const notificationService = {
       window.dispatchEvent(new CustomEvent('sa_notifications_updated', { detail: newEntry }));
     }
     return newEntry;
+  },
+
+  notifyTestScheduledToStudentsAndTeacher: (formData = {}, teachersList = []) => {
+    const branchVal = formData.branch || getUserBranch() || 'Mangalvar Peth';
+    const academicBatch = formData.academicBatch || formData.batch || '';
+    const batchDisplay = formData.batch || `${branchVal}${formData.session ? ` • ${formData.session}` : ''} • ${academicBatch}`;
+    const topicSuffix = formData.topic_name ? ` (Topic: ${formData.topic_name})` : '';
+    const timeStr = `${formData.startTime || '10:00 am'} - ${formData.endTime || '01:00 pm'}`;
+    const ts = Date.now();
+
+    // 1. Student Notification (either for a selected particular student OR for the selected batch & campus)
+    if (formData.targetStudentId || formData.targetStudentName) {
+      notificationService.addNotification({
+        id: `NTF-TEST-STU-${ts}`,
+        title: `📝 Test Scheduled: ${formData.title}`,
+        type: 'exam',
+        category: 'Examinations',
+        priority: 'High',
+        forStudentOnly: true,
+        branch: branchVal,
+        batch: batchDisplay,
+        standard: formData.standard,
+        session: formData.session,
+        subject: formData.subject,
+        topic_name: formData.topic_name,
+        studentId: formData.targetStudentId || '',
+        studentName: formData.targetStudentName || '',
+        rollNumber: formData.targetStudentRoll || '',
+        author: 'Examination Cell',
+        details: `Dear ${formData.targetStudentName || 'Student'}, a test "${formData.title}"${topicSuffix} for ${formData.subject} is scheduled on ${formData.date} (${timeStr}) at ${branchVal} (${formData.roomNo || 'Hall A'}).`
+      });
+    } else {
+      notificationService.addNotification({
+        id: `NTF-TEST-BATCH-${ts}`,
+        title: `📝 Test Scheduled: ${formData.title} (${academicBatch || formData.standard})`,
+        type: 'exam',
+        category: 'Examinations',
+        priority: 'High',
+        forStudentOnly: true,
+        branch: branchVal,
+        batch: batchDisplay,
+        standard: formData.standard,
+        session: formData.session,
+        targetAudience: `${branchVal} ${formData.session || ''} ${academicBatch}`.trim(),
+        target_batches: [academicBatch, batchDisplay].filter(Boolean),
+        subject: formData.subject,
+        topic_name: formData.topic_name,
+        author: 'Examination Cell',
+        details: `Test "${formData.title}"${topicSuffix} for ${formData.subject} is scheduled on ${formData.date} (${timeStr}) for ${batchDisplay} at ${formData.roomNo || 'Hall A'}.`
+      });
+    }
+
+    // 2. Particular Onboarded Teacher Notification
+    const preferredTeacherId = (formData.notifyTeacherId || formData.teacher_id || '').trim();
+    const preferredTeacherName = (formData.notifyTeacherName || '').trim();
+    const enteredTeacher = (formData.teacher_name || '').trim();
+    const lookupName = preferredTeacherName || enteredTeacher;
+
+    const matchedTeacher = (teachersList || []).find(t => {
+      const tId = String(t.id || t._id || t.employee_id || '').trim();
+      const tName = (t.full_name || t.name || '').trim().toLowerCase();
+      if (preferredTeacherId && tId && tId === preferredTeacherId) return true;
+      if (lookupName && tName && (tName === lookupName.toLowerCase() || tName.includes(lookupName.toLowerCase()))) return true;
+      return false;
+    });
+
+    const targetTeacherName = preferredTeacherName || matchedTeacher?.full_name || matchedTeacher?.name || enteredTeacher || '';
+    const targetTeacherId = matchedTeacher?.id || preferredTeacherId || '';
+
+    if (targetTeacherName || targetTeacherId) {
+      const targetWho = formData.targetStudentName
+        ? `student ${formData.targetStudentName} (${academicBatch || formData.standard})`
+        : `batch ${batchDisplay}`;
+      notificationService.addNotification({
+        id: `NTF-TEST-TCH-${ts + 1}`,
+        title: `📋 Test Assigned: ${formData.title}`,
+        type: 'exam',
+        category: 'Examinations',
+        priority: 'High',
+        forTeacherOnly: true,
+        forFacultyOnly: true,
+        branch: branchVal,
+        batch: batchDisplay,
+        standard: formData.standard,
+        subject: formData.subject,
+        topic_name: formData.topic_name,
+        recipientTeacherName: targetTeacherName,
+        recipientTeacherId: targetTeacherId,
+        teacherName: targetTeacherName,
+        author: 'Examination Cell',
+        details: `You are assigned for test "${formData.title}"${topicSuffix} (${formData.subject}) on ${formData.date} (${timeStr}) for ${targetWho} at ${branchVal} (${formData.roomNo || 'Hall A'}).`
+      });
+    }
   },
 
   pruneFinalizedDiscounts: (students = []) => {

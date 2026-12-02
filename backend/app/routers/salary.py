@@ -1,7 +1,14 @@
 from fastapi import APIRouter, Depends
 from typing import List
-from app.schemas.salary import SalaryPaymentResponse, SalaryUpdateRequest, SalaryDisburseRequest
-from app.services.salary_service import get_all_salaries, update_salary, disburse_salary, generate_monthly_salaries, get_my_salaries
+from app.schemas.salary import SalaryPaymentResponse, SalaryUpdateRequest, SalaryDisburseRequest, FirmTeacherSalaryCreate
+from app.services.salary_service import (
+    get_all_salaries,
+    update_salary,
+    disburse_salary,
+    generate_monthly_salaries,
+    get_my_salaries,
+    create_firm_teacher_salary_payment,
+)
 from app.services.auth_service import get_current_user
 from app.routers.auth import oauth2_scheme
 
@@ -17,6 +24,11 @@ async def list_my_salaries(token: str = Depends(oauth2_scheme)):
     user = await get_current_user(token)
     return await get_my_salaries(user.id)
 
+@router.post("/firm-payment", response_model=SalaryPaymentResponse)
+async def create_firm_salary_endpoint(req: FirmTeacherSalaryCreate, token: str = Depends(oauth2_scheme)):
+    await get_current_user(token)
+    return await create_firm_teacher_salary_payment(req)
+
 @router.put("/{id}", response_model=SalaryPaymentResponse)
 async def update_salary_endpoint(id: str, req: SalaryUpdateRequest, token: str = Depends(oauth2_scheme)):
     await get_current_user(token)
@@ -31,16 +43,35 @@ async def update_salary_endpoint(id: str, req: SalaryUpdateRequest, token: str =
         account_type=req.accountType,
         payment_mode=req.paymentMode,
         working_hours=req.workingHours,
-        hourly_rate=req.hourlyRate
+        hourly_rate=req.hourlyRate,
+        firm_code=req.firmCode,
+        firm_name=req.firmName,
+        branch=req.branch,
+        standard=req.standard,
+        batch=req.batch,
+        remarks=req.remarks
     )
 
 @router.post("/disburse/{id}", response_model=SalaryPaymentResponse)
 async def disburse_salary_endpoint(id: str, req: SalaryDisburseRequest = None, token: str = Depends(oauth2_scheme)):
     await get_current_user(token)
     amount = req.amount if req else None
-    payment_mode = req.paymentMode if req and req.paymentMode else "NEFT"
+    payment_mode = req.paymentMode if req and req.paymentMode else "Online"
     account_type = req.accountType if req else None
-    return await disburse_salary(id, amount, payment_mode=payment_mode, account_type=account_type)
+    return await disburse_salary(
+        id,
+        amount,
+        payment_mode=payment_mode,
+        account_type=account_type,
+        firm_code=req.firmCode if req else None,
+        firm_name=req.firmName if req else None,
+        branch=req.branch if req else None,
+        standard=req.standard if req else None,
+        batch=req.batch if req else None,
+        payment_date=req.paymentDate if req else None,
+        transaction_ref=req.transactionRef if req else None,
+        remarks=req.remarks if req else ""
+    )
 
 @router.post("/generate/{month}")
 async def generate_salaries_endpoint(month: str, token: str = Depends(oauth2_scheme)):

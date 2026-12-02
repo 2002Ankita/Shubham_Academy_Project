@@ -31,6 +31,10 @@ class FeePayment(Document):
     academic_year: Optional[str] = None
     receipt_number: Optional[str] = None
     branch: Optional[str] = None
+    batch: Optional[str] = None
+    parent_name: Optional[str] = None
+    firm_code: Optional[str] = None
+    firm_name: Optional[str] = None
     collected_by: Optional[str] = None
 
     class Settings:
@@ -57,6 +61,8 @@ class OfflineFeeRequest(Document):
     student_name: str
     roll_number: str
     branch: str
+    firm_code: Optional[str] = None
+    firm_name: Optional[str] = None
     batch: Optional[str] = None
     standard: Optional[str] = None
     amount: float

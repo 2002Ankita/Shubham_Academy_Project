@@ -4,8 +4,11 @@ import Button from '../../components/common/Button';
 import Modal from '../../components/common/Modal';
 import Input from '../../components/common/Input';
 import salaryService from '../../services/salaryService';
+import teacherService from '../../services/teacherService';
 import notificationService from '../../services/notificationService';
+import { FIRMS, getFirmByCode, getFirmsForBranch } from '../../config/firmConfig';
 import { useAuth } from '../../hooks/useAuth';
+import { getUserBranch, isSuperAdminUser } from '../../utils/branchUtils';
 import {
   CreditCard,
   CheckCircle,
@@ -21,7 +24,9 @@ import {
   RefreshCw,
   Users,
   Download,
-  Bell
+  Bell,
+  Plus,
+  Building2
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { toast } from 'react-toastify';
@@ -37,6 +42,13 @@ const matchesMonth = (m1, m2) => {
 
 export default function TeacherSalary() {
   const { user } = useAuth();
+  const isSuper = isSuperAdminUser(user);
+  const userBranch = getUserBranch(user) || 'Tarabai Park';
+  const availableFirms = useMemo(
+    () => getFirmsForBranch(isSuper ? 'ALL' : userBranch),
+    [isSuper, userBranch]
+  );
+
   const [salaries, setSalaries] = useState([]);
   const [loading, setLoading] = useState(true);
   const [editModalOpen, setEditModalOpen] = useState(false);
@@ -53,23 +65,62 @@ export default function TeacherSalary() {
   });
   const [generating, setGenerating] = useState(false);
   const [disburseModalOpen, setDisburseModalOpen] = useState(false);
-  const [disburseForm, setDisburseForm] = useState({ id: null, name: '', amount: '', paymentMode: 'NEFT', accountType: 'Academy' });
+  const [disburseForm, setDisburseForm] = useState({
+    id: null,
+    name: '',
+    amount: '',
+    firmCode: '',
+    standard: '11th',
+    batch: 'PCM',
+    paymentDate: new Date().toISOString().split('T')[0],
+    paymentMode: 'Online',
+    transactionRef: '',
+    remarks: ''
+  });
+
+  // Standalone firm-wise teacher salary recording (supports multiple firms per teacher)
+  const [teachersList, setTeachersList] = useState([]);
+  const [firmSalaryModalOpen, setFirmSalaryModalOpen] = useState(false);
+  const [firmSalarySaving, setFirmSalarySaving] = useState(false);
+  const [firmSalaryForm, setFirmSalaryForm] = useState({
+    teacherId: '',
+    branch: isSuper ? 'ALL' : userBranch,
+    firmCode: '',
+    standard: '11th',
+    batch: 'PCM',
+    salaryMonth: new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
+    salaryAmount: '',
+    paymentDate: new Date().toISOString().split('T')[0],
+    paymentMode: 'Online',
+    transactionRef: '',
+    remarks: ''
+  });
+
+  const modalAvailableFirms = useMemo(
+    () => getFirmsForBranch(isSuper ? (firmSalaryForm.branch || 'ALL') : userBranch),
+    [isSuper, firmSalaryForm.branch, userBranch]
+  );
+
+  // Filter & Search states
+  const [selectedMonth, setSelectedMonth] = useState('ALL');
+  const [selectedFirmFilter, setSelectedFirmFilter] = useState('ALL');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [viewMode, setViewMode] = useState('detailed'); // 'detailed' | 'monthly'
 
   // Determine current calendar month (e.g., 'November 2026')
   const currentMonthName = useMemo(() => {
     return new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
   }, []);
 
-  // Filter & Search states (default to active calendar month)
-  const [selectedMonth, setSelectedMonth] = useState(currentMonthName);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [viewMode, setViewMode] = useState('detailed'); // 'detailed' | 'monthly'
-
   const fetchSalaries = async () => {
     setLoading(true);
     try {
-      const data = await salaryService.getAll();
+      const [data, tList] = await Promise.all([
+        salaryService.getAll(),
+        teacherService.getAll().catch(() => [])
+      ]);
       setSalaries(Array.isArray(data) ? data : []);
+      setTeachersList(Array.isArray(tList) ? tList : []);
     } catch (err) {
       console.error('Failed to load salaries:', err);
       toast.error('Failed to load salary register');
@@ -86,8 +137,6 @@ export default function TeacherSalary() {
   const availableMonths = useMemo(() => {
     const list = [currentMonthName];
     salaries.forEach((s) => {
-      const yr = parseInt((s.month || '').match(/\d{4}/)?.[0] || '0', 10);
-      if (yr > 2035) return;
       if (s.month && !list.some((m) => matchesMonth(m, s.month))) {
         list.push(s.month);
       }
@@ -104,26 +153,31 @@ export default function TeacherSalary() {
     return list;
   }, [salaries, currentMonthName]);
 
-  // Filtered salaries based on active month selection and search query
+  // Filtered salaries based on active month selection, firm filter, and search query
   const filteredSalaries = useMemo(() => {
     return salaries.filter((s) => {
-      const yr = parseInt((s.month || '').match(/\d{4}/)?.[0] || '0', 10);
-      if (yr > 2035) return false;
       if (selectedMonth !== 'ALL' && !matchesMonth(s.month, selectedMonth)) {
         return false;
+      }
+      if (selectedFirmFilter !== 'ALL') {
+        const matchesDirect = s.firmCode === selectedFirmFilter;
+        const matchesInst = (s.installments || []).some((inst) => inst.firmCode === selectedFirmFilter);
+        if (!matchesDirect && !matchesInst) return false;
       }
       if (searchQuery) {
         const q = searchQuery.toLowerCase();
         const tName = (s.teacherName || '').toLowerCase();
+        const empId = (s.employeeId || '').toLowerCase();
         const sub = (s.subject || '').toLowerCase();
         const m = (s.month || '').toLowerCase();
-        if (!tName.includes(q) && !sub.includes(q) && !m.includes(q)) {
+        const fName = (s.firmName || '').toLowerCase();
+        if (!tName.includes(q) && !empId.includes(q) && !sub.includes(q) && !m.includes(q) && !fName.includes(q)) {
           return false;
         }
       }
       return true;
     });
-  }, [salaries, selectedMonth, searchQuery]);
+  }, [salaries, selectedMonth, selectedFirmFilter, searchQuery]);
 
   // Summary statistics for current or filtered view
   const stats = useMemo(() => {
@@ -215,26 +269,49 @@ export default function TeacherSalary() {
   }, [salaries, currentMonthName]);
 
   const handleDisburseClick = (row) => {
-    const inferredMode = row.paymentMode || (String(row.transactionRef || '').toUpperCase().startsWith('CASH') ? 'Cash' : 'NEFT');
+    const inferredMode = String(row.paymentMode || '').toLowerCase().includes('cash') ? 'Cash' : 'Online';
     setDisburseForm({
       id: row.id,
       name: row.teacherName || 'Faculty Member',
       amount: '',
+      firmCode: row.firmCode || '',
+      standard: row.standard || '11th',
+      batch: row.batch || 'PCM',
+      paymentDate: new Date().toISOString().split('T')[0],
       paymentMode: inferredMode,
-      accountType: row.accountType || 'Academy'
+      transactionRef: '',
+      remarks: row.remarks || ''
     });
     setDisburseModalOpen(true);
   };
 
   const submitDisburse = async (e) => {
     e.preventDefault();
+    if (!disburseForm.firmCode) {
+      toast.error('Paying Firm selection is mandatory.');
+      return;
+    }
+    const isCash = String(disburseForm.paymentMode || '').toLowerCase() === 'cash';
+    if (!isCash && (!disburseForm.transactionRef || !disburseForm.transactionRef.trim())) {
+      toast.error('Transaction ID / Reference Number is required for Online payments.');
+      return;
+    }
+    const selectedFirm = getFirmByCode(disburseForm.firmCode);
+
     try {
-      const updated = await salaryService.disburseSalary(
-        disburseForm.id,
-        Number(disburseForm.amount),
-        disburseForm.paymentMode,
-        disburseForm.accountType
-      );
+      const updated = await salaryService.disburseSalary(disburseForm.id, {
+        amount: Number(disburseForm.amount),
+        paymentMode: disburseForm.paymentMode,
+        firmCode: disburseForm.firmCode,
+        firmName: selectedFirm?.display_name || '',
+        branch: selectedFirm?.branch || '',
+        standard: disburseForm.standard,
+        batch: disburseForm.batch,
+        paymentDate: disburseForm.paymentDate ? `${disburseForm.paymentDate}T12:00:00` : undefined,
+        transactionRef: isCash ? (disburseForm.transactionRef?.trim() || '') : disburseForm.transactionRef.trim(),
+        remarks: disburseForm.remarks || '',
+        accountType: selectedFirm?.firm_name || 'Academy'
+      });
       const targetRow = salaries.find((s) => s.id === disburseForm.id) || {};
       const newPaid = Number(updated?.amountPaid ?? (Number(targetRow.amountPaid || 0) + Number(disburseForm.amount)));
       const net = Number(updated?.netPayable ?? targetRow.netPayable ?? 0);
@@ -252,22 +329,75 @@ export default function TeacherSalary() {
           paymentStatus: payStatus,
           recovery: updated?.recovery ?? targetRow.recovery ?? targetRow.deductions ?? 0,
           yearlySalary: updated?.yearlySalary ?? targetRow.yearlySalary ?? Math.round(net * 12),
-          accountType: disburseForm.accountType || updated?.accountType || targetRow.accountType || 'Academy',
+          accountType: selectedFirm?.display_name || updated?.firmName || targetRow.accountType || 'Academy',
           workingHours: updated?.workingHours ?? targetRow.workingHours ?? 0,
-          paymentMode: disburseForm.paymentMode || updated?.paymentMode || targetRow.paymentMode || 'NEFT',
+          paymentMode: disburseForm.paymentMode || updated?.paymentMode || 'Online',
           month: updated?.month || targetRow.month || '',
           paidBy: user?.full_name || user?.name || 'Academy Admin',
-          branch: user?.branch || 'Kolhapur',
-          transactionRef: updated?.transactionRef || targetRow.transactionRef || ''
+          branch: selectedFirm?.branch || user?.branch || 'Kolhapur',
+          transactionRef: updated?.transactionRef || disburseForm.transactionRef || ''
         });
       } catch (notifErr) {
         console.warn('Could not send Super Admin salary notification:', notifErr);
       }
-      toast.success(`Payment of ₹${Number(disburseForm.amount).toLocaleString()} (${disburseForm.paymentMode}) disbursed to ${disburseForm.name}! Super Admin notified.`);
+      toast.success(`Payment of ₹${Number(disburseForm.amount).toLocaleString()} (${selectedFirm?.display_name || disburseForm.paymentMode}) disbursed to ${disburseForm.name}!`);
       setDisburseModalOpen(false);
       fetchSalaries();
     } catch (err) {
-      toast.error('Failed to disburse salary.');
+      toast.error(err.response?.data?.detail || 'Failed to disburse salary.');
+    }
+  };
+
+  const handleRecordFirmSalarySubmit = async (e) => {
+    e.preventDefault();
+    if (!firmSalaryForm.teacherId) {
+      toast.error('Please select a teacher.');
+      return;
+    }
+    if (!firmSalaryForm.firmCode) {
+      toast.error('Please select the Paying Firm.');
+      return;
+    }
+    const amt = Number(firmSalaryForm.salaryAmount);
+    if (!amt || amt <= 0) {
+      toast.error('Please enter a valid salary amount.');
+      return;
+    }
+    const isCash = firmSalaryForm.paymentMode === 'Cash';
+    if (!isCash && (!firmSalaryForm.transactionRef || !firmSalaryForm.transactionRef.trim())) {
+      toast.error('Transaction ID / Reference Number is required for Online payments.');
+      return;
+    }
+    const firmObj = getFirmByCode(firmSalaryForm.firmCode);
+
+    setFirmSalarySaving(true);
+    try {
+      await salaryService.recordFirmSalary({
+        teacherId: firmSalaryForm.teacherId,
+        firmCode: firmSalaryForm.firmCode,
+        branch: firmObj?.branch || '',
+        standard: firmSalaryForm.standard,
+        batch: firmSalaryForm.batch,
+        salaryMonth: firmSalaryForm.salaryMonth,
+        salaryAmount: amt,
+        paymentDate: firmSalaryForm.paymentDate ? `${firmSalaryForm.paymentDate}T12:00:00` : undefined,
+        paymentMode: firmSalaryForm.paymentMode,
+        transactionRef: isCash ? (firmSalaryForm.transactionRef?.trim() || '') : firmSalaryForm.transactionRef.trim(),
+        remarks: firmSalaryForm.remarks || ''
+      });
+      toast.success(`Firm-wise salary ₹${amt.toLocaleString()} recorded under ${firmObj?.display_name || 'Firm'}!`);
+      setFirmSalaryModalOpen(false);
+      setFirmSalaryForm((prev) => ({
+        ...prev,
+        salaryAmount: '',
+        transactionRef: '',
+        remarks: ''
+      }));
+      fetchSalaries();
+    } catch (err) {
+      toast.error(err.response?.data?.detail || 'Failed to record firm salary payment.');
+    } finally {
+      setFirmSalarySaving(false);
     }
   };
 
@@ -282,6 +412,58 @@ export default function TeacherSalary() {
       toast.error('Failed to generate drafts.');
     } finally {
       setGenerating(false);
+    }
+  };
+
+  const handleInlineFirmChange = async (row, nextFirmCode) => {
+    const firmObj = getFirmByCode(nextFirmCode);
+    const nextFirmName = firmObj ? firmObj.display_name : '';
+    const nextBranch = firmObj ? firmObj.branch : (row.branch || '');
+    const nextAccount = firmObj ? firmObj.firm_name : 'Academy';
+
+    setSalaries((prev) =>
+      prev.map((item) =>
+        item.id === row.id
+          ? {
+              ...item,
+              firmCode: nextFirmCode,
+              firmName: nextFirmName,
+              branch: nextBranch,
+              accountType: nextAccount
+            }
+          : item
+      )
+    );
+
+    if (String(row.id || '').startsWith('syn-') || String(row.id || '').startsWith('fallback-')) {
+      return;
+    }
+
+    try {
+      await salaryService.updateSalary(row.id, {
+        baseSalary: Number(row.baseSalary ?? row.netPayable ?? 0),
+        allowances: Number(row.allowances ?? 0),
+        deductions: Number(row.deductions ?? 0),
+        recovery: Number(row.recovery ?? row.deductions ?? 0),
+        yearlySalary: Number(row.yearlySalary ?? Math.round(Number(row.netPayable || 0) * 12)),
+        accountType: nextAccount,
+        paymentMode: row.paymentMode || 'Online',
+        workingHours: Number(row.workingHours ?? 0),
+        hourlyRate: Number(row.hourlyRate ?? 500),
+        netPayable: Number(row.netPayable ?? 0),
+        firmCode: nextFirmCode,
+        firmName: nextFirmName,
+        branch: nextBranch
+      });
+      toast.success(
+        firmObj
+          ? `Paying firm updated to ${firmObj.display_name} for ${row.teacherName}!`
+          : `Paying firm cleared for ${row.teacherName}.`
+      );
+    } catch (err) {
+      console.error('Failed to update firm on salary row:', err);
+      toast.error('Failed to save selected firm.');
+      fetchSalaries();
     }
   };
 
@@ -458,6 +640,14 @@ export default function TeacherSalary() {
               Monthly Collection & Payout View
             </button>
           </div>
+          <Button
+            variant="primary"
+            icon={Plus}
+            onClick={() => setFirmSalaryModalOpen(true)}
+            className="d-inline-flex align-items-center gap-1.5 shadow-sm"
+          >
+            Record Firm Salary
+          </Button>
           <Button
             variant="outline"
             icon={Download}
@@ -649,8 +839,19 @@ export default function TeacherSalary() {
             })}
           </div>
 
-          {/* Search & Month Dropdown */}
-          <div className="d-flex align-items-center gap-2">
+          {/* Search, Firm & Month Dropdown */}
+          <div className="d-flex align-items-center gap-2 flex-wrap">
+            <select
+              className="form-select form-select-sm fw-semibold"
+              style={{ width: '230px', fontSize: '12px' }}
+              value={selectedFirmFilter}
+              onChange={(e) => setSelectedFirmFilter(e.target.value)}
+            >
+              <option value="ALL">All Firms ({availableFirms.length} Firms)</option>
+              {availableFirms.map((f) => (
+                <option key={f.firm_code} value={f.firm_code}>{f.display_name}</option>
+              ))}
+            </select>
             <div className="input-group input-group-sm" style={{ width: '220px' }}>
               <span className="input-group-text bg-light border-end-0 text-muted">
                 <Search size={14} />
@@ -778,19 +979,22 @@ export default function TeacherSalary() {
             {
               key: 'teacherName',
               title: 'Faculty',
-              render: (val) => (
-                <div className="fw-semibold text-sa-charcoal">
-                  {val || 'Academy Faculty'}
+              render: (val, row) => (
+                <div>
+                  <div className="fw-semibold text-sa-charcoal">
+                    {val || 'Academy Faculty'}
+                  </div>
+                  <div className="d-flex flex-wrap align-items-center gap-1 mt-0.5">
+                    <span className="badge bg-light text-sa-muted border px-1.5 py-0 rounded-pill" style={{ fontSize: '10px' }}>
+                      {row.subject || 'General'}
+                    </span>
+                    {(row.employeeId || row.branch) && (
+                      <span className="text-muted" style={{ fontSize: '10.5px' }}>
+                        {row.employeeId ? `${row.employeeId}` : ''}{row.employeeId && row.branch ? ' • ' : ''}{row.branch || ''}
+                      </span>
+                    )}
+                  </div>
                 </div>
-              )
-            },
-            {
-              key: 'subject',
-              title: 'Subject',
-              render: (val) => (
-                <span className="badge bg-light text-sa-muted border px-2 py-1 rounded-pill" style={{ fontSize: '11px' }}>
-                  {val || 'General'}
-                </span>
               )
             },
             {
@@ -798,28 +1002,60 @@ export default function TeacherSalary() {
               title: 'Hours',
               render: (val) => {
                 const hrs = Number(val || 0);
-                const formattedHrs = hrs % 1 === 0 ? hrs : hrs.toFixed(2).replace(/\.?0+$/, '');
                 return (
-                  <span className="badge bg-light text-dark border d-inline-flex align-items-center gap-1 fw-semibold" style={{ fontSize: '11px' }}>
+                  <span className="badge bg-light text-dark border d-inline-flex align-items-center gap-1 fw-semibold text-nowrap" style={{ fontSize: '11px' }}>
                     <Clock size={11} className="text-primary" />
-                    <span>{formattedHrs} hrs</span>
+                    <span>{hrs} hrs</span>
                   </span>
                 );
               }
             },
             {
-              key: 'accountType',
-              title: 'Account & Mode',
+              key: 'firmCode',
+              title: 'Select Firm',
               render: (val, row) => {
-                const mode = row.paymentMode || (String(row.transactionRef || '').toUpperCase().startsWith('CASH') ? 'Cash' : 'NEFT');
+                const rowFirms = getFirmsForBranch(!isSuper ? userBranch : (row.branch || 'ALL'));
                 return (
-                  <div className="d-flex flex-column gap-1">
+                  <div style={{ minWidth: '215px' }}>
+                    <select
+                      className="form-select form-select-sm fw-semibold border shadow-2xs"
+                      value={val || ''}
+                      onChange={(e) => handleInlineFirmChange(row, e.target.value)}
+                      style={{
+                        fontSize: '11.5px',
+                        paddingTop: '4px',
+                        paddingBottom: '4px',
+                        borderColor: val ? '#CBD5E1' : '#F59E0B',
+                        backgroundColor: '#FFFFFF'
+                      }}
+                      title="Select Paying Firm for this salary entry"
+                    >
+                      <option value="">-- Select Paying Firm --</option>
+                      {rowFirms.map((f) => (
+                        <option key={f.firm_code} value={f.firm_code}>
+                          {f.display_name} ({f.timing})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                );
+              }
+            },
+            {
+              key: 'accountType',
+              title: 'Mode & Batch',
+              render: (val, row) => {
+                const mode = row.paymentMode || (String(row.transactionRef || '').toUpperCase().startsWith('CASH') ? 'Cash' : 'Online');
+                return (
+                  <div className="d-flex flex-column gap-0.5 text-nowrap">
                     <span className="badge bg-light text-dark border" style={{ fontSize: '10.5px', width: 'fit-content' }}>
-                      {val || 'Academy'}
+                      {mode}
                     </span>
-                    <span className="text-muted" style={{ fontSize: '11px' }}>
-                      <strong>{mode}</strong>
-                    </span>
+                    {(row.standard || row.batch) && (
+                      <span className="text-muted" style={{ fontSize: '10.5px' }}>
+                        {[row.standard, row.batch].filter(Boolean).join(' • ')}
+                      </span>
+                    )}
                   </div>
                 );
               }
@@ -1064,39 +1300,100 @@ export default function TeacherSalary() {
       {/* Disburse Payment Modal */}
       <Modal isOpen={disburseModalOpen} onClose={() => setDisburseModalOpen(false)} title={`Disburse Payment: ${disburseForm.name}`}>
         <form onSubmit={submitDisburse}>
-          <div className="mb-3">
-            <Input
-              label="Installment Amount (₹) *"
-              type="number"
-              placeholder="Enter amount to pay..."
-              value={disburseForm.amount}
-              onChange={(e) => setDisburseForm((prev) => ({ ...prev, amount: e.target.value }))}
-              min={1}
-              required
-            />
-          </div>
           <div className="row g-3 mb-3">
-            <div className="col-6">
-              <label className="form-label small fw-semibold text-sa-charcoal mb-1">Account Type</label>
+            <div className="col-12">
+              <label className="form-label small fw-bold text-sa-charcoal mb-1">
+                Paying Firm (Salary Paid From Which Firm) <span className="text-danger">*</span>
+              </label>
               <select
                 className="form-select"
-                value={disburseForm.accountType}
-                onChange={(e) => setDisburseForm((prev) => ({ ...prev, accountType: e.target.value }))}
+                value={disburseForm.firmCode}
+                onChange={(e) => setDisburseForm((prev) => ({ ...prev, firmCode: e.target.value }))}
+                required
               >
-                <option value="Academy">Academy</option>
-                <option value="Tutorial">Tutorial</option>
+                <option value="">-- Select Paying Firm (Required) --</option>
+                {availableFirms.map((f) => (
+                  <option key={f.firm_code} value={f.firm_code}>
+                    {f.display_name} ({f.timing})
+                  </option>
+                ))}
               </select>
             </div>
             <div className="col-6">
-              <label className="form-label small fw-semibold text-sa-charcoal mb-1">Payment Mode</label>
+              <label className="form-label small fw-semibold text-sa-charcoal mb-1">Standard</label>
+              <select
+                className="form-select"
+                value={disburseForm.standard}
+                onChange={(e) => setDisburseForm((prev) => ({ ...prev, standard: e.target.value }))}
+              >
+                <option value="11th">11th Standard</option>
+                <option value="12th">12th Standard</option>
+                <option value="11th & 12th">11th &amp; 12th</option>
+              </select>
+            </div>
+            <div className="col-6">
+              <label className="form-label small fw-semibold text-sa-charcoal mb-1">Batch / Stream</label>
+              <select
+                className="form-select"
+                value={disburseForm.batch}
+                onChange={(e) => setDisburseForm((prev) => ({ ...prev, batch: e.target.value }))}
+              >
+                <option value="PCM">PCM</option>
+                <option value="PCB">PCB</option>
+                <option value="PCMB">PCMB</option>
+              </select>
+            </div>
+            <div className="col-6">
+              <Input
+                label="Installment Amount (₹) *"
+                type="number"
+                placeholder="Enter amount to pay..."
+                value={disburseForm.amount}
+                onChange={(e) => setDisburseForm((prev) => ({ ...prev, amount: e.target.value }))}
+                min={1}
+                className="mb-0"
+                required
+              />
+            </div>
+            <div className="col-6">
+              <Input
+                label="Payment Date *"
+                type="date"
+                value={disburseForm.paymentDate}
+                onChange={(e) => setDisburseForm((prev) => ({ ...prev, paymentDate: e.target.value }))}
+                className="mb-0"
+                required
+              />
+            </div>
+            <div className="col-6">
+              <label className="form-label small fw-semibold text-sa-charcoal mb-1">Payment Mode *</label>
               <select
                 className="form-select"
                 value={disburseForm.paymentMode}
                 onChange={(e) => setDisburseForm((prev) => ({ ...prev, paymentMode: e.target.value }))}
               >
-                <option value="NEFT">NEFT</option>
+                <option value="Online">Online (UPI / Bank Transfer)</option>
                 <option value="Cash">Cash</option>
               </select>
+            </div>
+            <div className="col-6">
+              <Input
+                label={`Transaction Ref ${disburseForm.paymentMode === 'Cash' ? '(Optional)' : '*'}`}
+                placeholder={disburseForm.paymentMode === 'Cash' ? 'Optional cash ref' : 'e.g. UTR / TXN Ref'}
+                value={disburseForm.transactionRef}
+                onChange={(e) => setDisburseForm((prev) => ({ ...prev, transactionRef: e.target.value }))}
+                required={disburseForm.paymentMode !== 'Cash'}
+                className="mb-0"
+              />
+            </div>
+            <div className="col-12">
+              <Input
+                label="Remarks"
+                placeholder="Notes for audit..."
+                value={disburseForm.remarks}
+                onChange={(e) => setDisburseForm((prev) => ({ ...prev, remarks: e.target.value }))}
+                className="mb-0"
+              />
             </div>
           </div>
           <div className="d-flex justify-content-end gap-2 mt-4 pt-3 border-top">
@@ -1105,6 +1402,176 @@ export default function TeacherSalary() {
             </Button>
             <Button type="submit" variant="primary">
               Confirm Payment
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Record Firm-wise Teacher Salary Modal (Allows separate entries per firm) */}
+      <Modal
+        isOpen={firmSalaryModalOpen}
+        onClose={() => setFirmSalaryModalOpen(false)}
+        title="Record Firm-wise Teacher Salary Payment"
+        size="lg"
+      >
+        <form onSubmit={handleRecordFirmSalarySubmit}>
+          <div className="row g-3">
+            <div className="col-12 col-md-6">
+              <label className="form-label small fw-bold text-sa-charcoal mb-1">
+                Select Teacher <span className="text-danger">*</span>
+              </label>
+              <select
+                className="form-select"
+                value={firmSalaryForm.teacherId}
+                onChange={(e) => setFirmSalaryForm((prev) => ({ ...prev, teacherId: e.target.value }))}
+                required
+              >
+                <option value="">-- Choose Teacher --</option>
+                {teachersList.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.full_name || t.name} {t.employee_id ? `(${t.employee_id})` : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {isSuper && (
+              <div className="col-12">
+                <label className="form-label small fw-semibold text-sa-charcoal mb-1">
+                  Branch / Campus Filter
+                </label>
+                <select
+                  className="form-select"
+                  value={firmSalaryForm.branch}
+                  onChange={(e) => setFirmSalaryForm((prev) => ({ ...prev, branch: e.target.value, firmCode: '' }))}
+                >
+                  <option value="ALL">All Branches (Mangalvar Peth &amp; Tarabai Park)</option>
+                  <option value="Mangalvar Peth">Mangalvar Peth Branch</option>
+                  <option value="Tarabai Park">Tarabai Park Branch</option>
+                </select>
+              </div>
+            )}
+
+            <div className="col-12 col-md-6">
+              <label className="form-label small fw-bold text-sa-charcoal mb-1">
+                Paying Firm (Paid From Which Firm) <span className="text-danger">*</span>
+              </label>
+              <select
+                className="form-select"
+                value={firmSalaryForm.firmCode}
+                onChange={(e) => setFirmSalaryForm((prev) => ({ ...prev, firmCode: e.target.value }))}
+                required
+              >
+                <option value="">-- Select Paying Firm (Required) --</option>
+                {modalAvailableFirms.map((f) => (
+                  <option key={f.firm_code} value={f.firm_code}>
+                    {f.display_name} ({f.timing})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="col-12 col-md-4">
+              <label className="form-label small fw-semibold text-sa-charcoal mb-1">Standard</label>
+              <select
+                className="form-select"
+                value={firmSalaryForm.standard}
+                onChange={(e) => setFirmSalaryForm((prev) => ({ ...prev, standard: e.target.value }))}
+              >
+                <option value="11th">11th Standard</option>
+                <option value="12th">12th Standard</option>
+                <option value="11th & 12th">11th &amp; 12th</option>
+              </select>
+            </div>
+
+            <div className="col-12 col-md-4">
+              <label className="form-label small fw-semibold text-sa-charcoal mb-1">Batch</label>
+              <select
+                className="form-select"
+                value={firmSalaryForm.batch}
+                onChange={(e) => setFirmSalaryForm((prev) => ({ ...prev, batch: e.target.value }))}
+              >
+                <option value="PCM">PCM</option>
+                <option value="PCB">PCB</option>
+                <option value="PCMB">PCMB</option>
+              </select>
+            </div>
+
+            <div className="col-12 col-md-4">
+              <Input
+                label="Salary Month *"
+                value={firmSalaryForm.salaryMonth}
+                onChange={(e) => setFirmSalaryForm((prev) => ({ ...prev, salaryMonth: e.target.value }))}
+                placeholder="e.g. December 2026"
+                className="mb-0"
+                required
+              />
+            </div>
+
+            <div className="col-12 col-md-4">
+              <Input
+                label="Salary Amount (₹) *"
+                type="number"
+                min="1"
+                value={firmSalaryForm.salaryAmount}
+                onChange={(e) => setFirmSalaryForm((prev) => ({ ...prev, salaryAmount: e.target.value }))}
+                placeholder="e.g. 25000"
+                className="mb-0"
+                required
+              />
+            </div>
+
+            <div className="col-12 col-md-4">
+              <Input
+                label="Payment Date *"
+                type="date"
+                value={firmSalaryForm.paymentDate}
+                onChange={(e) => setFirmSalaryForm((prev) => ({ ...prev, paymentDate: e.target.value }))}
+                className="mb-0"
+                required
+              />
+            </div>
+
+            <div className="col-12 col-md-4">
+              <label className="form-label small fw-semibold text-sa-charcoal mb-1">Payment Mode *</label>
+              <select
+                className="form-select"
+                value={firmSalaryForm.paymentMode}
+                onChange={(e) => setFirmSalaryForm((prev) => ({ ...prev, paymentMode: e.target.value }))}
+              >
+                <option value="Online">Online (UPI / Bank Transfer)</option>
+                <option value="Cash">Cash</option>
+              </select>
+            </div>
+
+            <div className="col-12 col-md-6">
+              <Input
+                label={`Transaction ID / Reference No. ${firmSalaryForm.paymentMode === 'Cash' ? '(Optional)' : '*'}`}
+                value={firmSalaryForm.transactionRef}
+                onChange={(e) => setFirmSalaryForm((prev) => ({ ...prev, transactionRef: e.target.value }))}
+                placeholder={firmSalaryForm.paymentMode === 'Cash' ? 'Optional cash voucher ref' : 'e.g. NEFT-884210'}
+                required={firmSalaryForm.paymentMode !== 'Cash'}
+                className="mb-0"
+              />
+            </div>
+
+            <div className="col-12 col-md-6">
+              <Input
+                label="Remarks"
+                value={firmSalaryForm.remarks}
+                onChange={(e) => setFirmSalaryForm((prev) => ({ ...prev, remarks: e.target.value }))}
+                placeholder="e.g. Morning batch Physics lecture payout"
+                className="mb-0"
+              />
+            </div>
+          </div>
+
+          <div className="d-flex justify-content-end gap-2 mt-4 pt-3 border-top">
+            <Button variant="light" type="button" onClick={() => setFirmSalaryModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" loading={firmSalarySaving}>
+              Save Teacher Salary Transaction
             </Button>
           </div>
         </form>

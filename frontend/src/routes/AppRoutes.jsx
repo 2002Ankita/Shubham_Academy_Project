@@ -37,6 +37,7 @@ import PassoutStudents from '../pages/admin/PassoutStudents';
 import TeacherList from '../pages/admin/TeacherList';
 import AddTeacher from '../pages/admin/AddTeacher';
 import TeacherSalary from '../pages/admin/TeacherSalary';
+import StaffSalary from '../pages/admin/StaffSalary';
 import AttendanceManagement from '../pages/admin/RFIDAttendance';
 import TeacherAttendanceTracker from '../pages/admin/TeacherAttendanceTracker';
 import AttendanceReport from '../pages/admin/AttendanceReport';
@@ -169,6 +170,7 @@ export default function AppRoutes() {
         <Route path="/admin/teachers" element={<TeacherList />} />
         <Route path="/admin/teachers/add" element={<AddTeacher />} />
         <Route path="/admin/teachers/salary" element={<AccountsProtectedRoute><TeacherSalary /></AccountsProtectedRoute>} />
+        <Route path="/admin/staff/salary" element={<AccountsProtectedRoute><StaffSalary /></AccountsProtectedRoute>} />
         <Route path="/admin/teachers/attendance" element={<TeacherAttendanceTracker />} />
         <Route path="/admin/teachers/leave-approvals" element={<LeaveApprovals />} />
         <Route path="/admin/teachers/:id/working-time" element={<WorkingTime />} />

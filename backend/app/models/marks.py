@@ -1,5 +1,6 @@
 from beanie import Document, Link
 from datetime import datetime
+from typing import Optional
 from app.models.teacher import Teacher
 from app.models.student import Student
 
@@ -11,6 +12,8 @@ class Exam(Document):
     batch: str = "11th pcm tarabai park"
     branch: str = "Tarabai Park"
     subject: str
+    topic_id: Optional[str] = ""
+    topic_name: Optional[str] = ""
     exam_date: datetime
     start_time: datetime
     end_time: datetime
@@ -19,6 +22,9 @@ class Exam(Document):
     max_marks: float = 100.0
     passing_marks: float = 35.0
     teacher: Link[Teacher]
+    teacher_name: Optional[str] = ""
+    target_student_id: Optional[str] = ""
+    target_student_name: Optional[str] = ""
     status: str = "Scheduled"
     created_at: datetime = datetime.utcnow()
 

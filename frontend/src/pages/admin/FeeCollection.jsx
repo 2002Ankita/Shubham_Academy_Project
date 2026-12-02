@@ -504,6 +504,15 @@ export default function FeeCollection() {
                     </span>
                   )
                 },
+                {
+                  key: 'firmName',
+                  title: 'Receiving Firm',
+                  render: (val) => (
+                    <span className="badge bg-light text-dark border fw-semibold" style={{ fontSize: '11px' }}>
+                      {val || '--'}
+                    </span>
+                  )
+                },
                 { key: 'paymentMode', title: 'Payment Mode' },
                 {
                   key: 'transactionId',

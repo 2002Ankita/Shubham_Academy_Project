@@ -51,8 +51,11 @@ async def _format_fee_payment(payment: FeePayment) -> dict:
             student_name = getattr(student_obj, "full_name", "") or "Student"
 
     branch_val = getattr(payment, "branch", None) or (getattr(student_obj, "branch", "") if student_obj else "") or ""
-    batch_val = (getattr(student_obj, "batch", "") if student_obj else "") or ""
+    batch_val = getattr(payment, "batch", None) or (getattr(student_obj, "academic_batch", None) or getattr(student_obj, "batch", "") if student_obj else "") or ""
     standard_val = getattr(payment, "standard", None) or (getattr(student_obj, "standard", "") if student_obj else "") or ""
+    parent_val = getattr(payment, "parent_name", None) or (getattr(student_obj, "parent_name", "") if student_obj else "") or ""
+    firm_code_val = getattr(payment, "firm_code", None) or ""
+    firm_name_val = getattr(payment, "firm_name", None) or ""
     pending_val = getattr(student_obj, "remaining_fees", 0.0) if student_obj else 0.0
 
     return {
@@ -60,9 +63,12 @@ async def _format_fee_payment(payment: FeePayment) -> dict:
         "student_id": student_id_str,
         "student_name": student_name,
         "roll_number": roll_number,
+        "parent_name": parent_val,
         "branch": branch_val,
         "batch": batch_val,
         "standard": standard_val,
+        "firm_code": firm_code_val,
+        "firm_name": firm_name_val,
         "amount_paid": payment.amount_paid or 0.0,
         "payment_method": payment.payment_method or "Cash",
         "transaction_reference": payment.transaction_reference or "N/A",
@@ -515,7 +521,43 @@ async def add_fee_payment(payment_in: FeePaymentCreate) -> dict:
         target_std = student.admissions[0].standard
         target_year = student.admissions[0].academic_year
 
+    # Resolve actual firm receiving the payment (mandatory when enforce_firm=True)
+    from app.core.firms import resolve_firm, normalize_branch_canonical
+    enforce_firm = bool(getattr(payment_in, "enforce_firm", False))
+    req_firm_code = getattr(payment_in, "firm_code", None)
+    req_firm_name = getattr(payment_in, "firm_name", None)
+
+    resolved_firm = resolve_firm(
+        firm_code=req_firm_code,
+        firm_name=req_firm_name,
+        branch=getattr(payment_in, "branch", None) or getattr(student, "branch", None),
+        standard=getattr(payment_in, "standard", None) or getattr(student, "standard", None),
+        session=getattr(student, "session", None),
+        account_type=getattr(student, "center_type", None) or getattr(student, "institution_name", None),
+        allow_fallback=not enforce_firm,
+    )
+    if enforce_firm and not resolved_firm:
+        raise HTTPException(
+            status_code=400,
+            detail="Firm selection is mandatory. Please select the Receiving Firm for this fee payment."
+        )
+    if req_firm_code and not resolve_firm(firm_code=req_firm_code, allow_fallback=False):
+        raise HTTPException(status_code=400, detail=f"Invalid firm selected: {req_firm_code}")
+
     receipt_no = getattr(payment_in, "receipt_number", None) or f"REC-{datetime.utcnow().strftime('%Y%m%d%H%M%S')}"
+    actual_branch = (
+        normalize_branch_canonical(getattr(payment_in, "branch", None))
+        or (resolved_firm["branch"] if resolved_firm else None)
+        or getattr(student, "branch", "Tarabai Park")
+    )
+    actual_batch = (
+        getattr(payment_in, "batch", None)
+        or getattr(student, "academic_batch", None)
+        or getattr(student, "batch", None)
+        or ""
+    )
+    actual_parent = getattr(payment_in, "parent_name", None) or getattr(student, "parent_name", None) or ""
+    pay_dt = getattr(payment_in, "payment_date", None) or datetime.utcnow()
 
     payment = FeePayment(
         student=student,
@@ -527,9 +569,13 @@ async def add_fee_payment(payment_in: FeePaymentCreate) -> dict:
         standard=target_std or getattr(student, "standard", None),
         academic_year=target_year or getattr(student, "academic_year", "2025-2026"),
         receipt_number=receipt_no,
-        branch=getattr(student, "branch", "Tarabai Park"),
+        branch=actual_branch,
+        batch=actual_batch,
+        parent_name=actual_parent,
+        firm_code=resolved_firm["firm_code"] if resolved_firm else None,
+        firm_name=resolved_firm["display_name"] if resolved_firm else None,
         collected_by=getattr(payment_in, "collected_by", None) or "Academy Admin",
-        payment_date=datetime.utcnow()
+        payment_date=pay_dt
     )
     await payment.insert()
     
@@ -1214,7 +1260,10 @@ async def verify_offline_fee_request(
         transaction_reference=txn_ref,
         remarks=f"Offline {req.payment_mode} Verified at {req.branch}: {remarks or req.notes or 'Admin Approval'}{faculty_note}".strip(),
         branch=target_branch,
-        standard=target_standard
+        standard=target_standard,
+        firm_code=getattr(req, "firm_code", None),
+        firm_name=getattr(req, "firm_name", None),
+        batch=getattr(req, "batch", None) or (getattr(student_obj, "academic_batch", None) if student_obj else None)
     )
     
     receipt_no = f"REC-{str(req.id)[-6:].upper()}"

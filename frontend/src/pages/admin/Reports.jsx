@@ -5,13 +5,15 @@ import Button from '../../components/common/Button';
 import Modal from '../../components/common/Modal';
 import Input from '../../components/common/Input';
 import Select from '../../components/common/Select';
+import FirmFinancialReportsPanel from '../../components/reports/FirmFinancialReportsPanel';
 import reportService from '../../services/reportService';
 import studentService from '../../services/studentService';
 import feeService from '../../services/feeService';
 import salaryService from '../../services/salaryService';
+import teacherService from '../../services/teacherService';
 import passoutService from '../../services/passoutService';
 import { useAuth } from '../../hooks/useAuth';
-import { getUserBranch, isSuperAdminUser } from '../../utils/branchUtils';
+import { getUserBranch, isSuperAdminUser, normalizeBranch } from '../../utils/branchUtils';
 import {
   exportStudentsToExcel,
   exportFeesToExcel,
@@ -93,6 +95,15 @@ export default function AdminReports() {
     toast.info('Downloading official report document...');
   };
 
+  const matchesSelectedCampus = (itemBranch, fallbackText = '') => {
+    if (campusFilter === 'ALL') return true;
+    const targetNorm = normalizeBranch(campusFilter);
+    const itemNorm = normalizeBranch(itemBranch) || normalizeBranch(fallbackText);
+    if (targetNorm && itemNorm) return targetNorm === itemNorm;
+    if (targetNorm && !itemNorm) return true; // Keep campus-agnostic records when no branch metadata exists
+    return (itemBranch || '').toLowerCase().includes(campusFilter.toLowerCase());
+  };
+
   // Module Excel Exporters
   const handleExportStudents = async () => {
     setExportingModule('students');
@@ -101,7 +112,7 @@ export default function AdminReports() {
       const students = await studentService.getAll().catch(() => []);
       let filtered = students || [];
       if (campusFilter !== 'ALL') {
-        filtered = filtered.filter(s => (s.branch || '').toLowerCase().includes(campusFilter.toLowerCase()));
+        filtered = filtered.filter(s => matchesSelectedCampus(s.branch, s.batch || s.rollNumber));
       }
       exportStudentsToExcel(filtered, activeCampusName);
       toast.success(`Exported ${filtered.length} student records to Excel (.xlsx)!`);
@@ -117,10 +128,10 @@ export default function AdminReports() {
     setExportingModule('fees');
     try {
       toast.info('Compiling fee collection ledger for Excel export...');
-      const payments = await feeService.getPayments().catch(() => []);
+      const payments = await feeService.getAll({ branch: campusFilter !== 'ALL' ? campusFilter : undefined }).catch(() => []);
       let filtered = payments || [];
       if (campusFilter !== 'ALL') {
-        filtered = filtered.filter(p => (p.branch || '').toLowerCase().includes(campusFilter.toLowerCase()));
+        filtered = filtered.filter(p => matchesSelectedCampus(p.branch, p.batch || p.rollNumber));
       }
       exportFeesToExcel(filtered, activeCampusName);
       toast.success(`Exported ${filtered.length} fee collection receipts to Excel (.xlsx)!`);
@@ -136,11 +147,34 @@ export default function AdminReports() {
     setExportingModule('salary');
     try {
       toast.info('Compiling faculty payroll records for Excel export...');
-      const salaries = await salaryService.getAllDisbursements().catch(() => []);
-      let filtered = salaries || [];
+      const [salaries, teachers] = await Promise.all([
+        salaryService.getAll().catch(() => []),
+        teacherService.getAll().catch(() => [])
+      ]);
+
+      const teacherMap = new Map();
+      (teachers || []).forEach(t => {
+        if (t.id) teacherMap.set(String(t.id), t);
+        if (t._id) teacherMap.set(String(t._id), t);
+        const tName = (t.name || t.full_name || '').trim().toLowerCase();
+        if (tName) teacherMap.set(tName, t);
+      });
+
+      const enriched = (salaries || []).map(s => {
+        const matchedTeacher =
+          teacherMap.get(String(s.teacherId || '')) ||
+          teacherMap.get((s.teacherName || '').trim().toLowerCase());
+        return {
+          ...s,
+          branch: s.branch || matchedTeacher?.branch || ''
+        };
+      });
+
+      let filtered = enriched;
       if (campusFilter !== 'ALL') {
-        filtered = filtered.filter(s => (s.branch || '').toLowerCase().includes(campusFilter.toLowerCase()));
+        filtered = filtered.filter(s => matchesSelectedCampus(s.branch, s.teacherName));
       }
+
       exportSalariesToExcel(filtered, activeCampusName);
       toast.success(`Exported ${filtered.length} salary records to Excel (.xlsx)!`);
     } catch (err) {
@@ -158,7 +192,7 @@ export default function AdminReports() {
       const students = await studentService.getAll().catch(() => []);
       let withDisc = (students || []).filter(s => Number(s.discountAmount || s.discountRequestedAmount || 0) > 0 || s.discountStatus === 'APPROVED');
       if (campusFilter !== 'ALL') {
-        withDisc = withDisc.filter(s => (s.branch || '').toLowerCase().includes(campusFilter.toLowerCase()));
+        withDisc = withDisc.filter(s => matchesSelectedCampus(s.branch, s.batch || s.rollNumber));
       }
       exportDiscountsToExcel(withDisc, activeCampusName);
       toast.success(`Exported ${withDisc.length} concession audit records to Excel (.xlsx)!`);
@@ -177,7 +211,7 @@ export default function AdminReports() {
       const list = await passoutService.getAll().catch(() => []);
       let filtered = list || [];
       if (campusFilter !== 'ALL') {
-        filtered = filtered.filter(p => (p.branch || '').toLowerCase().includes(campusFilter.toLowerCase()));
+        filtered = filtered.filter(p => matchesSelectedCampus(p.branch, p.batch || p.roll_number));
       }
 
       const headers = ['Roll Number', 'Student Name', 'Standard', 'Passing Year', 'Final Grade / %', 'Stream', 'Campus Branch', 'Alumni Contact'];
@@ -245,7 +279,7 @@ export default function AdminReports() {
                   {isSuper ? '👑 SUPER ADMIN AUDIT' : '🏛️ CAMPUS ADMIN ACCESS'}
                 </span>
               </div>
-              <h2 className="m-0 fw-bold" style={{ fontSize: '1.45rem', letterSpacing: '-0.02em' }}>
+              <h2 className="m-0 fw-bold text-white" style={{ fontSize: '1.45rem', letterSpacing: '-0.02em' }}>
                 Official Academy Audit &amp; Reports Center
               </h2>
               <span className="text-white text-opacity-80 d-block mt-0.5" style={{ fontSize: '0.82rem' }}>
@@ -297,6 +331,9 @@ export default function AdminReports() {
           )}
         </div>
       </div>
+
+      {/* Firm-wise Financial Management & Reports Section */}
+      <FirmFinancialReportsPanel fixedBranch={!isSuper ? userBranch : null} isSuperAdmin={isSuper} />
 
       {/* Row 1: Excel Generation Suite (Requirement 36) */}
       <div>
@@ -383,7 +420,7 @@ export default function AdminReports() {
                 </div>
                 <h6 className="fw-bold text-sa-charcoal mb-1 fs-6">Faculty Salary &amp; Payroll Register</h6>
                 <p className="text-muted small mb-3" style={{ fontSize: '12px', lineHeight: 1.4 }}>
-                  Disbursement audit: base salary, working hours logged, advance recovery, net payable, and transaction status.
+                  Disbursement audit: working hours logged, hourly rate (₹500/hr), advance recovery, net payable, and transaction status.
                 </p>
               </div>
               <button

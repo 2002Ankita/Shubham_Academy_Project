@@ -10,14 +10,10 @@ def _month_sort_key(month_str: str) -> tuple:
     """Helper to convert month strings like 'November 2026' into a sortable (year, month) tuple."""
     try:
         dt = datetime.strptime(str(month_str).strip(), "%B %Y")
-        if dt.year > 2035:
-            return (0, 0)
         return (dt.year, dt.month)
     except Exception:
         try:
             dt = datetime.strptime(str(month_str).strip(), "%b %Y")
-            if dt.year > 2035:
-                return (0, 0)
             return (dt.year, dt.month)
         except Exception:
             return (0, 0)
@@ -89,11 +85,26 @@ async def _format_salary(s: SalaryPayment) -> dict:
     working_hours_val = float(getattr(s, 'working_hours', 0.0) or 0.0)
     calculated_sal_val = round(working_hours_val * rate_val, 2)
 
+    emp_id_val = getattr(s, 'employee_id', None) or (getattr(teacher_obj, 'employee_id', '') if teacher_obj else '') or ''
+    t_branch_val = getattr(s, 'branch', None) or (getattr(teacher_obj, 'branch', '') if teacher_obj else '') or ''
+    firm_code_val = getattr(s, 'firm_code', None) or ''
+    firm_name_val = getattr(s, 'firm_name', None) or ''
+    std_val = getattr(s, 'standard', None) or ''
+    batch_val = getattr(s, 'batch', None) or ''
+    remarks_val = getattr(s, 'remarks', None) or ''
+
     return {
         "id": str(s.id),
         "teacherId": str(teacher_obj.id) if teacher_obj else "",
+        "employeeId": emp_id_val,
         "teacherName": user_name,
         "subject": subjects,
+        "branch": t_branch_val,
+        "firmCode": firm_code_val,
+        "firmName": firm_name_val,
+        "standard": std_val,
+        "batch": batch_val,
+        "remarks": remarks_val,
         "month": s.month_name,
         "baseSalary": s.base_salary,
         "allowances": s.allowances,
@@ -114,8 +125,15 @@ async def _format_salary(s: SalaryPayment) -> dict:
         "installments": [
             {
                 "amount": inst.amount,
-                "date": inst.date.strftime("%Y-%m-%d %H:%M"),
-                "transactionRef": inst.transaction_ref
+                "date": inst.date.strftime("%Y-%m-%d %H:%M") if inst.date else "",
+                "transactionRef": inst.transaction_ref,
+                "paymentMode": getattr(inst, "payment_mode", None) or payment_mode_val,
+                "firmCode": getattr(inst, "firm_code", None) or firm_code_val,
+                "firmName": getattr(inst, "firm_name", None) or firm_name_val,
+                "branch": getattr(inst, "branch", None) or t_branch_val,
+                "standard": getattr(inst, "standard", None) or std_val,
+                "batch": getattr(inst, "batch", None) or batch_val,
+                "remarks": getattr(inst, "remarks", None) or "",
             }
             for inst in inst_list
         ]
@@ -220,9 +238,7 @@ async def get_all_salaries() -> list[dict]:
                 if f.get("teacher_id"):
                     fac_map[str(f["teacher_id"])] = f
                 if f.get("teacher_name"):
-                    fac_map[f["teacher_name"].lower().strip()] = f
-                if f.get("employee_id"):
-                    fac_map[f["employee_id"].lower().strip()] = f
+                    fac_map[f["teacher_name"].lower()] = f
             month_summaries[m] = fac_map
         except Exception as ex:
             print(f"Error fetching monthly hours for {m}:", ex)
@@ -231,7 +247,6 @@ async def get_all_salaries() -> list[dict]:
     for s in salaries:
         t_id_str = None
         t_name = ""
-        t_emp = ""
         teacher_obj = None
         if isinstance(s.teacher, Teacher):
             teacher_obj = s.teacher
@@ -242,32 +257,23 @@ async def get_all_salaries() -> list[dict]:
                 pass
         if teacher_obj:
             t_id_str = str(teacher_obj.id)
-            t_emp = (getattr(teacher_obj, 'employee_id', '') or '').lower().strip()
             if getattr(teacher_obj, "user", None):
                 try:
                     u = teacher_obj.user if isinstance(teacher_obj.user, User) else await User.get(teacher_obj.user.ref.id)
-                    if u and u.full_name:
-                        t_name = u.full_name.lower().strip()
+                    if u:
+                        t_name = u.full_name.lower()
                 except Exception:
                     pass
 
         fac_map = month_summaries.get(s.month_name, {})
-        att_data = (
-            (fac_map.get(t_id_str) if t_id_str else None)
-            or (fac_map.get(t_name) if t_name else None)
-            or (fac_map.get(t_emp) if t_emp else None)
-        )
-        rate = float(getattr(s, "hourly_rate", 0.0) or (getattr(teacher_obj, "hourly_rate", 0.0) if teacher_obj else 0.0) or (att_data.get("hourly_rate") if att_data else 500.0) or 500.0)
-        if rate <= 1.0:
-            rate = 500.0
-
+        att_data = fac_map.get(t_id_str) or (fac_map.get(t_name) if t_name else None)
         if att_data:
             hrs = float(att_data.get("total_hours", 0.0) or 0.0)
-            # Sync hours from attendance punches/lectures if logged,
-            # otherwise preserve any manually entered/counted working_hours (> 0)
-            effective_hrs = hrs if hrs > 0 else float(getattr(s, "working_hours", 0.0) or 0.0)
-            calc_sal = round(effective_hrs * rate, 2)
-            s.working_hours = effective_hrs
+            rate = float(getattr(s, "hourly_rate", 0.0) or (getattr(teacher_obj, "hourly_rate", 0.0) if teacher_obj else 0.0) or att_data.get("hourly_rate", 500.0) or 500.0)
+            if rate <= 1.0:
+                rate = 500.0
+            calc_sal = round(hrs * rate, 2)
+            s.working_hours = hrs
             s.hourly_rate = rate
 
             if s.status not in ["Disbursed", "Fully Paid"]:
@@ -276,17 +282,6 @@ async def get_all_salaries() -> list[dict]:
                 s.net_payable = max(0.0, calc_sal - float(s.recovery or s.deductions or 0.0))
                 s.amount_pending = max(0.0, s.net_payable - float(s.amount_paid or 0.0))
             await s.save()
-        else:
-            current_hrs = float(getattr(s, "working_hours", 0.0) or 0.0)
-            if current_hrs > 0:
-                calc_sal = round(current_hrs * rate, 2)
-                s.hourly_rate = rate
-                if s.status not in ["Disbursed", "Fully Paid"]:
-                    s.base_salary = calc_sal
-                    s.allowances = 0.0
-                    s.net_payable = max(0.0, calc_sal - float(s.recovery or s.deductions or 0.0))
-                    s.amount_pending = max(0.0, s.net_payable - float(s.amount_paid or 0.0))
-                await s.save()
 
     formatted = [await _format_salary(s) for s in salaries]
     # Sort chronologically descending so the new / current month is at the top
@@ -309,16 +304,13 @@ async def get_my_salaries(user_id: ObjectId) -> list[dict]:
         try:
             summary = await get_teachers_monthly_hours_summary(s.month_name)
             for f in summary.get("faculty_records", []):
-                f_name = (f.get("teacher_name") or "").lower().strip()
-                emp_name = (teacher.employee_id or "").lower().strip()
-                if str(f.get("teacher_id")) == str(teacher.id) or f_name == emp_name or (emp_name and emp_name in f_name):
+                if str(f.get("teacher_id")) == str(teacher.id) or f.get("teacher_name", "").lower() == (teacher.employee_id or "").lower():
                     hrs = float(f.get("total_hours", 0.0) or 0.0)
                     rate = float(getattr(s, "hourly_rate", 0.0) or getattr(teacher, "hourly_rate", 0.0) or f.get("hourly_rate", 500.0) or 500.0)
                     if rate <= 1.0:
                         rate = 500.0
-                    effective_hrs = hrs if hrs > 0 else float(getattr(s, "working_hours", 0.0) or 0.0)
-                    calc_sal = round(effective_hrs * rate, 2)
-                    s.working_hours = effective_hrs
+                    calc_sal = round(hrs * rate, 2)
+                    s.working_hours = hrs
                     s.hourly_rate = rate
                     if s.status not in ["Disbursed", "Fully Paid"]:
                         s.base_salary = calc_sal
@@ -345,12 +337,19 @@ async def update_salary(
     account_type: str = None,
     payment_mode: str = None,
     working_hours: float = None,
-    hourly_rate: float = None
+    hourly_rate: float = None,
+    firm_code: str = None,
+    firm_name: str = None,
+    branch: str = None,
+    standard: str = None,
+    batch: str = None,
+    remarks: str = None
 ) -> dict:
     try:
+        from app.core.firms import resolve_firm, normalize_branch_canonical
         s = await SalaryPayment.get(ObjectId(id))
         if not s:
-            raise Exception()
+            raise HTTPException(status_code=404, detail="Salary not found")
         s.base_salary = base_salary
         s.allowances = allowances
         s.deductions = deductions
@@ -363,7 +362,22 @@ async def update_salary(
             s.yearly_salary = float(yearly_salary)
         else:
             s.yearly_salary = round(float(net_payable or base_salary or 0.0) * 12.0, 2)
-        if account_type:
+        if firm_code or firm_name:
+            f_info = resolve_firm(firm_code=firm_code, firm_name=firm_name, branch=branch, standard=standard, account_type=account_type, allow_fallback=False)
+            if f_info:
+                s.firm_code = f_info["firm_code"]
+                s.firm_name = f_info["display_name"]
+                s.branch = normalize_branch_canonical(branch) or f_info["branch"]
+                s.account_type = f_info["firm_name"]
+        if branch and not (firm_code or firm_name):
+            s.branch = normalize_branch_canonical(branch) or branch
+        if standard is not None:
+            s.standard = standard
+        if batch is not None:
+            s.batch = batch
+        if remarks is not None:
+            s.remarks = remarks
+        if account_type and not (firm_code or firm_name):
             s.account_type = account_type
         if payment_mode:
             s.payment_mode = payment_mode
@@ -371,10 +385,6 @@ async def update_salary(
             s.working_hours = float(working_hours)
         if hourly_rate is not None:
             s.hourly_rate = float(hourly_rate)
-        if payment_mode:
-            s.payment_mode = payment_mode
-        if working_hours is not None:
-            s.working_hours = float(working_hours)
         current_paid = float(getattr(s, 'amount_paid', 0.0) or 0.0)
         if s.status in ["Disbursed", "Fully Paid"]:
             s.amount_paid = net_payable
@@ -385,26 +395,62 @@ async def update_salary(
                 s.status = "Disbursed"
         await s.save()
         return await _format_salary(s)
-    except:
+    except HTTPException:
+        raise
+    except Exception:
         raise HTTPException(status_code=404, detail="Salary not found")
 
-async def disburse_salary(id: str, amount: float = None, payment_mode: str = "NEFT", account_type: str = None) -> dict:
+async def disburse_salary(
+    id: str,
+    amount: float = None,
+    payment_mode: str = "Online",
+    account_type: str = None,
+    firm_code: str = None,
+    firm_name: str = None,
+    branch: str = None,
+    standard: str = None,
+    batch: str = None,
+    payment_date: datetime = None,
+    transaction_ref: str = None,
+    remarks: str = ""
+) -> dict:
     try:
+        from app.core.firms import resolve_firm, normalize_branch_canonical, normalize_payment_category
         s = await SalaryPayment.get(ObjectId(id))
         if not s:
-            raise Exception()
-            
-        current_paid = getattr(s, 'amount_paid', 0.0)
-        
+            raise HTTPException(status_code=404, detail="Salary not found")
+
+        # Validate paying firm (allow lookup from firm_code, firm_name+branch, or existing firm on record)
+        eff_firm_code = firm_code or getattr(s, "firm_code", None)
+        eff_firm_name = firm_name or getattr(s, "firm_name", None)
+        eff_branch = branch or getattr(s, "branch", None)
+        firm_info = resolve_firm(
+            firm_code=eff_firm_code,
+            firm_name=eff_firm_name,
+            branch=eff_branch,
+            standard=standard or getattr(s, "standard", None),
+            account_type=account_type or getattr(s, "account_type", None),
+            allow_fallback=not bool(firm_code),
+        )
+        if firm_code and not resolve_firm(firm_code=firm_code, allow_fallback=False):
+            raise HTTPException(status_code=400, detail=f"Invalid paying firm selected: {firm_code}")
+
+        current_paid = getattr(s, 'amount_paid', 0.0) or 0.0
+
         if amount is not None:
-            s.amount_paid = current_paid + amount
-            payment_amount = amount
+            if float(amount) <= 0:
+                raise HTTPException(status_code=400, detail="Disbursement amount must be greater than zero.")
+            s.amount_paid = current_paid + float(amount)
+            payment_amount = float(amount)
         else:
             s.amount_paid = s.net_payable
             payment_amount = s.net_payable - current_paid
-            
+
+        if payment_amount <= 0:
+            raise HTTPException(status_code=400, detail="No pending payable balance remains for this salary record.")
+
         s.amount_pending = s.net_payable - s.amount_paid
-        
+
         if s.amount_pending <= 0:
             if s.amount_paid > s.net_payable:
                 s.net_payable = s.amount_paid
@@ -413,25 +459,70 @@ async def disburse_salary(id: str, amount: float = None, payment_mode: str = "NE
             s.status = "Disbursed"
         else:
             s.status = "Partially Paid"
-            
-        mode_clean = "Cash" if str(payment_mode or "").strip().lower() == "cash" else "NEFT"
+
+        mode_cat = normalize_payment_category(payment_mode)
+        mode_clean = "Cash" if mode_cat == "Cash" else "Online"
         s.payment_mode = mode_clean
-        if account_type:
+
+        resolved_branch = (
+            (firm_info["branch"] if firm_info else None)
+            or normalize_branch_canonical(branch)
+            or getattr(s, "branch", None)
+            or "Tarabai Park"
+        )
+        resolved_std = standard or getattr(s, "standard", None) or ""
+        resolved_batch = batch or getattr(s, "batch", None) or ""
+
+        if firm_info:
+            s.firm_code = firm_info["firm_code"]
+            s.firm_name = firm_info["display_name"]
+            s.account_type = firm_info["firm_name"]
+        elif account_type:
             s.account_type = account_type
-        s.disbursed_date = datetime.utcnow()
-        prefix = "CASH" if mode_clean == "Cash" else "NEFT"
-        txn_ref = f"{prefix}-{random.randint(1000000, 9999999)}"
+        s.branch = resolved_branch
+        if resolved_std:
+            s.standard = resolved_std
+        if resolved_batch:
+            s.batch = resolved_batch
+        if remarks:
+            s.remarks = remarks
+
+        pay_dt = payment_date or datetime.utcnow()
+        s.disbursed_date = pay_dt
+
+        raw_ref = (transaction_ref or "").strip()
+        if raw_ref and raw_ref.upper() not in ["N/A", "--", "CASH", "ONLINE"]:
+            # Duplicate transaction reference prevention across all salary installments
+            all_sal = await SalaryPayment.find_all().to_list()
+            for other in all_sal:
+                for inst in (getattr(other, "installments", None) or []):
+                    if str(getattr(inst, "transaction_ref", "") or "").strip().lower() == raw_ref.lower():
+                        raise HTTPException(
+                            status_code=400,
+                            detail=f"Duplicate salary transaction reference detected: '{raw_ref}' was already recorded."
+                        )
+            txn_ref = raw_ref
+        else:
+            prefix = "CASH" if mode_clean == "Cash" else "ONL"
+            txn_ref = f"{prefix}-{random.randint(1000000, 9999999)}"
+
         if s.transaction_ref == "--" or not s.transaction_ref:
             s.transaction_ref = txn_ref
-            
+
         if not hasattr(s, 'installments') or s.installments is None:
             s.installments = []
-            
+
         s.installments.append(Installment(
             amount=payment_amount,
-            date=datetime.utcnow(),
+            date=pay_dt,
             transaction_ref=txn_ref,
-            payment_mode=mode_clean
+            payment_mode=mode_clean,
+            firm_code=firm_info["firm_code"] if firm_info else getattr(s, "firm_code", None),
+            firm_name=firm_info["display_name"] if firm_info else getattr(s, "firm_name", None),
+            branch=resolved_branch,
+            standard=resolved_std,
+            batch=resolved_batch,
+            remarks=remarks or "",
         ))
         await s.save()
 
@@ -498,8 +589,128 @@ async def disburse_salary(id: str, amount: float = None, payment_mode: str = "NE
             print("Salary disbursement notice dispatch warning:", notify_err)
 
         return await _format_salary(s)
-    except:
+    except HTTPException:
+        raise
+    except Exception:
         raise HTTPException(status_code=404, detail="Salary not found")
+
+
+async def create_firm_teacher_salary_payment(req) -> dict:
+    """
+    Create a dedicated firm-wise teacher salary disbursement record.
+    Supports paying the same teacher separately from multiple firms without overwriting
+    existing firm transactions, and enforces duplicate protection.
+    """
+    from app.core.firms import resolve_firm, normalize_branch_canonical, normalize_payment_category
+    firm_info = resolve_firm(firm_code=req.firmCode, branch=req.branch, standard=req.standard, allow_fallback=False)
+    if not firm_info:
+        raise HTTPException(
+            status_code=400,
+            detail="Firm selection is mandatory. Please select one of the four Academy firms."
+        )
+
+    if not ObjectId.is_valid(req.teacherId):
+        raise HTTPException(status_code=404, detail="Teacher not found")
+    teacher_obj = await Teacher.get(ObjectId(req.teacherId))
+    if not teacher_obj:
+        raise HTTPException(status_code=404, detail="Teacher not found")
+
+    amount = float(req.salaryAmount or 0.0)
+    if amount <= 0:
+        raise HTTPException(status_code=400, detail="Salary amount must be greater than zero.")
+
+    mode_cat = normalize_payment_category(req.paymentMode)
+    mode_clean = "Cash" if mode_cat == "Cash" else "Online"
+    raw_ref = (req.transactionRef or "").strip()
+
+    if mode_clean == "Online":
+        if not raw_ref or raw_ref.upper() in ["--", "N/A", "ONLINE", "CASH"]:
+            raise HTTPException(
+                status_code=400,
+                detail="Transaction ID / Reference Number is required for Online teacher salary disbursements."
+            )
+        # Prevent duplicate transaction reference across salary records
+        all_sal = await SalaryPayment.find_all().to_list()
+        for existing_s in all_sal:
+            if str(getattr(existing_s, "transaction_ref", "") or "").strip().lower() == raw_ref.lower():
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Duplicate transaction reference detected: '{raw_ref}' already exists."
+                )
+            for inst in (getattr(existing_s, "installments", None) or []):
+                if str(getattr(inst, "transaction_ref", "") or "").strip().lower() == raw_ref.lower():
+                    raise HTTPException(
+                        status_code=400,
+                        detail=f"Duplicate transaction reference detected: '{raw_ref}' already exists."
+                    )
+        txn_ref = raw_ref
+    else:
+        txn_ref = raw_ref if (raw_ref and raw_ref != "--") else f"CASH-{random.randint(1000000, 9999999)}"
+
+    pay_dt = req.paymentDate or datetime.utcnow()
+    month_label = (req.salaryMonth or pay_dt.strftime("%B %Y")).strip()
+    branch_val = normalize_branch_canonical(req.branch) or firm_info["branch"]
+    emp_id = getattr(teacher_obj, "employee_id", "") or ""
+    std_val = (req.standard or "").strip()
+    batch_val = (req.batch or "").strip()
+
+    # Check duplicate same teacher + firm + month + date + amount
+    same_firm_recs = await SalaryPayment.find(
+        SalaryPayment.teacher.id == teacher_obj.id,
+        SalaryPayment.month_name == month_label,
+        SalaryPayment.firm_code == firm_info["firm_code"],
+    ).to_list()
+    for ex in same_firm_recs:
+        for inst in (getattr(ex, "installments", None) or []):
+            inst_dt_str = inst.date.strftime("%Y-%m-%d") if inst.date else ""
+            if inst_dt_str == pay_dt.strftime("%Y-%m-%d") and abs(float(inst.amount or 0) - amount) < 0.01:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Duplicate teacher salary disbursement blocked: ₹{amount:,.0f} on {inst_dt_str} for {month_label} under {firm_info['display_name']} already exists."
+                )
+
+    new_sal = SalaryPayment(
+        teacher=teacher_obj,
+        employee_id=emp_id,
+        month_name=month_label,
+        base_salary=amount,
+        allowances=0.0,
+        deductions=0.0,
+        recovery=0.0,
+        yearly_salary=round(amount * 12.0, 2),
+        account_type=firm_info["firm_name"],
+        firm_code=firm_info["firm_code"],
+        firm_name=firm_info["display_name"],
+        branch=branch_val,
+        standard=std_val,
+        batch=batch_val,
+        payment_mode=mode_clean,
+        net_payable=amount,
+        amount_paid=amount,
+        amount_pending=0.0,
+        working_hours=0.0,
+        hourly_rate=float(getattr(teacher_obj, "hourly_rate", 500.0) or 500.0),
+        status="Disbursed",
+        transaction_ref=txn_ref,
+        remarks=(req.remarks or "").strip() or f"Firm-wise {mode_clean} salary paid via {firm_info['display_name']}",
+        disbursed_date=pay_dt,
+        installments=[
+            Installment(
+                amount=amount,
+                date=pay_dt,
+                transaction_ref=txn_ref,
+                payment_mode=mode_clean,
+                firm_code=firm_info["firm_code"],
+                firm_name=firm_info["display_name"],
+                branch=branch_val,
+                standard=std_val,
+                batch=batch_val,
+                remarks=(req.remarks or "").strip(),
+            )
+        ],
+    )
+    await new_sal.insert()
+    return await _format_salary(new_sal)
 
 from app.models.attendance import Attendance
 from datetime import timedelta

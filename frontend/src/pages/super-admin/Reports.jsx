@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import Table from '../../components/common/Table';
 import Button from '../../components/common/Button';
 import BackButton from '../../components/common/BackButton';
+import FirmFinancialReportsPanel from '../../components/reports/FirmFinancialReportsPanel';
 import { FileText, Download, Filter } from 'lucide-react';
 import reportService from '../../services/reportService';
 
@@ -28,6 +29,8 @@ export default function SuperAdminReports() {
           </div>
         </div>
       </div>
+
+      <FirmFinancialReportsPanel isSuperAdmin={true} />
 
       <div className="sa-card p-4">
         <Table

@@ -29,6 +29,11 @@ class TopicDuration(Document):
     branch_scope: Optional[str] = "mp/tp"
     is_imported: Optional[bool] = False
     source: Optional[str] = "manual"
+    has_test: Optional[bool] = False
+    test_status: Optional[str] = "Pending"
+    linked_exam_id: Optional[str] = ""
+    linked_exam_name: Optional[str] = ""
+    linked_exam_date: Optional[str] = ""
     created_at: datetime = datetime.utcnow()
     updated_at: datetime = datetime.utcnow()
 

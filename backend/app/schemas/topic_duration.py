@@ -28,6 +28,11 @@ class TopicDurationBase(BaseModel):
     branch_scope: Optional[str] = "mp/tp"
     is_imported: Optional[bool] = False
     source: Optional[str] = "manual"
+    has_test: Optional[bool] = False
+    test_status: Optional[str] = "Pending"
+    linked_exam_id: Optional[str] = ""
+    linked_exam_name: Optional[str] = ""
+    linked_exam_date: Optional[str] = ""
 
     @model_validator(mode="before")
     @classmethod
@@ -118,6 +123,11 @@ class TopicDurationUpdate(BaseModel):
     academic_year: Optional[str] = None
     month: Optional[str] = None
     remarks: Optional[str] = None
+    has_test: Optional[bool] = None
+    test_status: Optional[str] = None
+    linked_exam_id: Optional[str] = None
+    linked_exam_name: Optional[str] = None
+    linked_exam_date: Optional[str] = None
 
     @model_validator(mode="before")
     @classmethod
@@ -175,6 +185,11 @@ class SyllabusChapterPlanItem(BaseModel):
     standard: str = "12th"
     academic_year: str = "2026-2027"
     branch_scope: str = "mp/tp"
+    has_test: Optional[bool] = False
+    test_status: Optional[str] = "Pending"
+    linked_exam_id: Optional[str] = ""
+    linked_exam_name: Optional[str] = ""
+    linked_exam_date: Optional[str] = ""
 
 class SyllabusPlanBulkSaveRequest(BaseModel):
     academic_year: str = "2026-2027"

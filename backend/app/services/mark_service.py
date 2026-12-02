@@ -124,6 +124,8 @@ async def _format_exam(exam: Exam) -> dict:
         "batch": exam.batch,
         "branch": exam.branch,
         "subject": exam.subject,
+        "topic_id": getattr(exam, "topic_id", "") or "",
+        "topic_name": getattr(exam, "topic_name", "") or "",
         "exam_date": exam.exam_date,
         "start_time": exam.start_time,
         "end_time": exam.end_time,
@@ -132,7 +134,9 @@ async def _format_exam(exam: Exam) -> dict:
         "max_marks": exam.max_marks,
         "passing_marks": exam.passing_marks,
         "teacher_id": str(exam.teacher.id) if exam.teacher else "",
-        "teacher_name": teacher_name,
+        "teacher_name": getattr(exam, "teacher_name", "") or teacher_name,
+        "target_student_id": getattr(exam, "target_student_id", "") or "",
+        "target_student_name": getattr(exam, "target_student_name", "") or "",
         "status": computed_status
     }
 
@@ -249,11 +253,102 @@ async def _format_mark(mark: Mark) -> dict:
         "standard": getattr(exam_obj, "standard", None) or getattr(student_obj, "standard", None) or ""
     }
 
+async def _sync_topic_test_link(exam: Exam, clear: bool = False):
+    """Synchronize TopicDuration test completion status when an exam is linked to a syllabus topic."""
+    try:
+        from app.models.topic_duration import TopicDuration
+        from bson import ObjectId
+
+        exam_id_str = str(exam.id)
+        topic_id = (getattr(exam, "topic_id", "") or "").strip()
+        topic_name = (getattr(exam, "topic_name", "") or "").strip()
+        date_str = exam.exam_date.strftime("%Y-%m-%d") if hasattr(exam.exam_date, "strftime") else str(exam.exam_date or "").split("T")[0]
+
+        if clear:
+            linked_docs = await TopicDuration.find({"linked_exam_id": exam_id_str}).to_list()
+            for doc in linked_docs:
+                doc.has_test = False
+                doc.test_status = "Pending"
+                doc.linked_exam_id = ""
+                doc.linked_exam_name = ""
+                doc.linked_exam_date = ""
+                doc.updated_at = datetime.utcnow()
+                await doc.save()
+            return
+
+        if not topic_id and not topic_name:
+            return
+
+        # Clear stale links pointing to this exam if the topic changed
+        stale_docs = await TopicDuration.find({"linked_exam_id": exam_id_str}).to_list()
+        for doc in stale_docs:
+            doc_tid = getattr(doc, "topic_id", "") or str(doc.id)
+            doc_title = (getattr(doc, "title", None) or getattr(doc, "topic_name", None) or "").strip().lower()
+            if doc_tid != topic_id and str(doc.id) != topic_id and doc_title != topic_name.lower():
+                doc.has_test = False
+                doc.test_status = "Pending"
+                doc.linked_exam_id = ""
+                doc.linked_exam_name = ""
+                doc.linked_exam_date = ""
+                doc.updated_at = datetime.utcnow()
+                await doc.save()
+
+        # Find matching TopicDuration documents
+        matched_docs = []
+        if topic_id:
+            if ObjectId.is_valid(topic_id):
+                by_obj = await TopicDuration.get(ObjectId(topic_id))
+                if by_obj:
+                    matched_docs.append(by_obj)
+            by_tid = await TopicDuration.find({"topic_id": topic_id}).to_list()
+            for d in by_tid:
+                if str(d.id) not in {str(x.id) for x in matched_docs}:
+                    matched_docs.append(d)
+
+        if not matched_docs and topic_name:
+            all_syllabus = await TopicDuration.find({"branch_scope": "mp/tp"}).to_list()
+            e_std = (getattr(exam, "standard", "") or "").lower()
+            e_sub = (getattr(exam, "subject", "") or "").lower()
+            for d in all_syllabus:
+                d_title = (getattr(d, "title", None) or getattr(d, "topic_name", None) or "").strip().lower()
+                if d_title != topic_name.lower():
+                    continue
+                d_std = (getattr(d, "standard", "") or "").lower()
+                std_ok = (not e_std or not d_std or ("11" in e_std and "11" in d_std) or ("12" in e_std and "12" in d_std))
+                d_sub = (getattr(d, "subject", "") or "").lower()
+                sub_ok = (not e_sub or not d_sub or e_sub[:4] == d_sub[:4])
+                if std_ok and sub_ok:
+                    matched_docs.append(d)
+
+        is_cancelled = getattr(exam, "status", "") == "Cancelled"
+        for doc in matched_docs:
+            if is_cancelled:
+                doc.has_test = False
+                doc.test_status = "Pending"
+                doc.linked_exam_id = ""
+                doc.linked_exam_name = ""
+                doc.linked_exam_date = ""
+            else:
+                doc.has_test = True
+                doc.test_status = "Completed"
+                doc.linked_exam_id = exam_id_str
+                doc.linked_exam_name = exam.exam_name
+                doc.linked_exam_date = date_str
+            doc.updated_at = datetime.utcnow()
+            await doc.save()
+    except Exception as e:
+        print(f"Topic test sync warning: {e}")
+
 async def create_exam(exam_in: ExamCreate, user=None) -> dict:
     from app.services.teacher_service import resolve_teacher
     teacher = None
-    if exam_in.teacher_id:
-        teacher = await resolve_teacher(exam_in.teacher_id)
+    explicit_teacher_id = getattr(exam_in, "notify_teacher_id", None) or exam_in.teacher_id
+    explicit_teacher_name = getattr(exam_in, "notify_teacher_name", None) or getattr(exam_in, "teacher_name", None)
+    has_explicit_teacher = bool(explicit_teacher_id or explicit_teacher_name)
+    if explicit_teacher_id:
+        teacher = await resolve_teacher(explicit_teacher_id)
+    if not teacher and explicit_teacher_name:
+        teacher = await resolve_teacher(explicit_teacher_name)
     if not teacher and user:
         teacher = await resolve_teacher(str(user.id))
     if not teacher:
@@ -289,6 +384,8 @@ async def create_exam(exam_in: ExamCreate, user=None) -> dict:
         batch=exam_in.batch or exam_in.section or "General",
         branch=exam_in.branch or "Tarabai Park",
         subject=exam_in.subject,
+        topic_id=getattr(exam_in, "topic_id", "") or "",
+        topic_name=getattr(exam_in, "topic_name", "") or "",
         exam_date=exam_in.exam_date,
         start_time=exam_in.start_time,
         end_time=exam_in.end_time,
@@ -297,9 +394,13 @@ async def create_exam(exam_in: ExamCreate, user=None) -> dict:
         max_marks=exam_in.max_marks,
         passing_marks=exam_in.passing_marks or 35.0,
         teacher=teacher,
+        teacher_name=getattr(exam_in, "teacher_name", "") or "",
+        target_student_id=getattr(exam_in, "target_student_id", "") or "",
+        target_student_name=getattr(exam_in, "target_student_name", "") or "",
         status="Scheduled"
     )
     await exam.insert()
+    await _sync_topic_test_link(exam)
 
     # Automatically notify teachers and students about the newly scheduled examination
     try:
@@ -310,11 +411,33 @@ async def create_exam(exam_in: ExamCreate, user=None) -> dict:
             admin_user = await User.get(admin_user.ref.id)
 
         date_str = exam.exam_date.strftime("%d %b %Y") if hasattr(exam.exam_date, "strftime") else str(exam.exam_date).split("T")[0]
+        target_sid = getattr(exam, "target_student_id", "") or ""
+        target_sname = getattr(exam, "target_student_name", "") or ""
+        manual_tname = getattr(exam, "teacher_name", "") or ""
+        explicit_tname = (getattr(exam_in, "notify_teacher_name", None) or "").strip()
+        resolved_tname = ""
+        if has_explicit_teacher and teacher and getattr(teacher, "user", None):
+            try:
+                from app.models.user import User
+                t_u = teacher.user if isinstance(teacher.user, User) else await User.get(teacher.user.ref.id)
+                resolved_tname = (getattr(t_u, "full_name", "") or "").strip()
+            except Exception:
+                resolved_tname = ""
+        final_target_teacher = explicit_tname or resolved_tname or (manual_tname if has_explicit_teacher else "")
+        topic_suffix = f" (Topic: {exam.topic_name})" if getattr(exam, "topic_name", None) else ""
+        target_desc = f" for student {target_sname}" if target_sname else f" for batch {exam.batch}"
+
         notice = Notice(
             title=f"Scheduled Examination: {exam.exam_name}",
-            content=f"An examination '{exam.exam_name}' for {exam.subject} ({exam.standard}) has been scheduled on {date_str}. Teachers and students can track timetable and marks under Examinations.",
-            target_audiences=["TEACHER", "STUDENT", "ALL"],
+            content=f"An examination '{exam.exam_name}'{topic_suffix} for {exam.subject} ({exam.standard}) has been scheduled on {date_str}{target_desc} at {exam.branch}.",
+            target_audiences=["TEACHER", "STUDENT"],
             target_batches=[exam.batch] if exam.batch else [],
+            branch=exam.branch,
+            batch=exam.batch,
+            standard=exam.standard,
+            target_student_id=target_sid or None,
+            target_student_name=target_sname or None,
+            target_teacher_name=final_target_teacher or None,
             category="Examinations",
             priority="High",
             created_by=admin_user or teacher.user
@@ -483,6 +606,7 @@ async def delete_exam(id: str):
     try:
         exam = await Exam.get(ObjectId(id))
         if exam:
+            await _sync_topic_test_link(exam, clear=True)
             await exam.delete()
             return
     except InvalidId:
@@ -519,6 +643,16 @@ async def update_exam(id: str, exam_in: dict, user=None) -> dict:
     if "batch" in exam_in: exam.batch = exam_in["batch"]
     if "branch" in exam_in: exam.branch = exam_in["branch"]
     if "subject" in exam_in: exam.subject = exam_in["subject"]
+    if "topic_id" in exam_in: exam.topic_id = exam_in["topic_id"] or ""
+    if "topic_name" in exam_in: exam.topic_name = exam_in["topic_name"] or ""
+    if "teacher_name" in exam_in: exam.teacher_name = exam_in["teacher_name"] or ""
+    if exam_in.get("notify_teacher_id") or exam_in.get("teacher_id"):
+        from app.services.teacher_service import resolve_teacher
+        new_t = await resolve_teacher(exam_in.get("notify_teacher_id") or exam_in.get("teacher_id"))
+        if new_t:
+            exam.teacher = new_t
+    if "target_student_id" in exam_in: exam.target_student_id = exam_in["target_student_id"] or ""
+    if "target_student_name" in exam_in: exam.target_student_name = exam_in["target_student_name"] or ""
     if new_exam_date: exam.exam_date = new_exam_date
     if new_start_time: exam.start_time = new_start_time
     if new_end_time: exam.end_time = new_end_time
@@ -532,6 +666,7 @@ async def update_exam(id: str, exam_in: dict, user=None) -> dict:
     if "status" in exam_in: exam.status = exam_in["status"]
 
     await exam.save()
+    await _sync_topic_test_link(exam)
     return await _format_exam(exam)
 
 async def send_marks_notifications(user, req) -> dict:

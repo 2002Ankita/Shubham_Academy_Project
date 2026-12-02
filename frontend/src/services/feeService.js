@@ -14,9 +14,12 @@ export const feeService = {
         studentId: fee.student_id,
         studentName: fee.student_name || 'Student ID: ' + fee.student_id.substring(fee.student_id.length - 6),
         rollNumber: fee.roll_number || 'N/A',
+        parentName: fee.parent_name || '',
         batch: fee.batch || '',
         branch: fee.branch || '',
         standard: fee.standard || 'N/A',
+        firmCode: fee.firm_code || '',
+        firmName: fee.firm_name || '',
         totalFees: fee.total_fees || 0,
         originalFees: fee.original_fees || 0,
         discountAmount: fee.discount_amount || 0,
@@ -112,6 +115,10 @@ export const feeService = {
 
       return fallbackList;
     }
+  },
+
+  getPayments: async (params = {}) => {
+    return feeService.getAll(params);
   },
 
   getPending: async (params = {}) => {
@@ -321,12 +328,18 @@ export const feeService = {
       total_course_fees_override: totalFeesNum,
       branch: data.branch || undefined,
       standard: data.standard || undefined,
+      batch: data.batch || data.academic_batch || undefined,
+      parent_name: data.parentName || data.parent_name || undefined,
+      firm_code: data.firmCode || data.firm_code || undefined,
+      firm_name: data.firmName || data.firm_name || undefined,
+      payment_date: data.paymentDate ? `${data.paymentDate}T12:00:00` : undefined,
+      enforce_firm: data.enforceFirm !== undefined ? Boolean(data.enforceFirm) : Boolean(data.firmCode || data.firm_code),
       admission_id: data.admissionId || data.admission_id || undefined,
       academic_year: data.academicYear || data.academic_year || undefined,
       collected_by: data.collectedBy || data.collected_by || undefined
     };
     const res = await api.post('/fees', payload);
-    const receiptNo = `REC-${res.data.id.substring(res.data.id.length - 6).toUpperCase()}`;
+    const receiptNo = res.data.receipt_number || `REC-${res.data.id.substring(res.data.id.length - 6).toUpperCase()}`;
 
     const formattedReceipt = {
       id: res.data.id,
@@ -334,9 +347,12 @@ export const feeService = {
       studentId: res.data.student_id,
       studentName: res.data.student_name || data.studentName || 'Student',
       rollNumber: res.data.roll_number || data.rollNumber || 'N/A',
+      parentName: res.data.parent_name || data.parentName || '',
       standard: res.data.standard || data.standard || 'N/A',
       batch: res.data.batch || data.batch || '',
       branch: res.data.branch || data.branch || '',
+      firmCode: res.data.firm_code || data.firmCode || '',
+      firmName: res.data.firm_name || data.firmName || '',
       collectedBy: data.collectedBy || data.collected_by || res.data.collected_by || 'Academy Admin',
       amountPaid: Number(res.data.amount_paid) || amountPaidNum,
       totalFees: Number(res.data.total_fees) || (totalFeesNum || 0),

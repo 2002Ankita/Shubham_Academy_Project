@@ -34,6 +34,9 @@ async def get_notices(
     user_batch = None
     user_std = None
 
+    stu_id_str = None
+    stu_roll_str = None
+    stu_name_str = None
     if user_role == "student" and current_user:
         try:
             from app.models.student import Student
@@ -41,6 +44,9 @@ async def get_notices(
             if not stu and getattr(current_user, "email", None):
                 stu = await Student.find_one(Student.email == current_user.email)
             if stu:
+                stu_id_str = str(stu.id)
+                stu_roll_str = (getattr(stu, "student_id", None) or "").strip().lower()
+                stu_name_str = (getattr(stu, "full_name", None) or getattr(current_user, "full_name", "") or "").strip().lower()
                 user_branch = getattr(stu, "branch", None) or user_branch
                 user_batch = getattr(stu, "academic_batch", None) or getattr(stu, "batch", None)
                 user_std = getattr(stu, "standard", None)
@@ -54,15 +60,32 @@ async def get_notices(
         n_batch = getattr(n, "batch", None)
         n_std = getattr(n, "standard", None)
         n_target_batches = [str(b).lower() for b in (getattr(n, "target_batches", []) or [])]
+        n_stu_id = getattr(n, "target_student_id", None)
+        n_stu_name = getattr(n, "target_student_name", None)
+        n_tch_name = getattr(n, "target_teacher_name", None)
 
-        # For student role: exclude faculty-only notices
+        # For student role: exclude faculty-only notices and restrict student-specific notices
         if user_role == "student":
             if any("teacher" in a and "student" not in a and "all" not in a for a in n_aud_list):
                 continue
+            if n_stu_id or n_stu_name:
+                id_ok = bool(n_stu_id and (str(n_stu_id) == str(stu_id_str) or str(n_stu_id).lower() == str(stu_roll_str) or (current_user and str(n_stu_id) == str(current_user.id))))
+                name_ok = bool(n_stu_name and stu_name_str and n_stu_name.strip().lower() == stu_name_str)
+                if not id_ok and not name_ok:
+                    continue
 
-        # Branch filtering
+        # For teacher role: if targeted to a specific teacher, restrict to that teacher
+        is_explicit_teacher_match = False
+        if user_role == "teacher" and n_tch_name and current_user:
+            curr_t_name = (getattr(current_user, "full_name", "") or "").strip().lower()
+            t_target_low = n_tch_name.strip().lower()
+            if curr_t_name and t_target_low and curr_t_name != t_target_low and t_target_low not in curr_t_name and curr_t_name not in t_target_low:
+                continue
+            is_explicit_teacher_match = True
+
+        # Branch filtering (always allow notices explicitly addressed to this teacher)
         target_branch = branch or (user_branch if not is_super else None)
-        if target_branch and target_branch.upper() not in ["ALL", "ALL CAMPUSES", "BOTH"]:
+        if not is_explicit_teacher_match and target_branch and target_branch.upper() not in ["ALL", "ALL CAMPUSES", "BOTH"]:
             tb_low = target_branch.lower()
             if n_branch and n_branch.upper() not in ["ALL", "ALL CAMPUSES", "BOTH", "BOTH BRANCHES"]:
                 nb_low = n_branch.lower()
@@ -104,10 +127,22 @@ async def get_notices(
                     if "pcm" not in n_aud_str and "all batches" not in n_aud_str:
                         continue
 
-            # Direct match check if explicit target_batches provided
+            # Direct match check if explicit target_batches provided (word-boundary safe for pcm vs pcmb)
             if n_target_batches:
-                batch_matched = any(tb in tb_low or tb_low in tb for tb in n_target_batches)
-                if not batch_matched and "all" not in n_target_batches:
+                import re
+                s_stream = "pcmb" if "pcmb" in tb_low else ("pcb" if "pcb" in tb_low else ("pcm" if "pcm" in tb_low else ""))
+                batch_matched = False
+                for tb in n_target_batches:
+                    if "all" in tb:
+                        batch_matched = True
+                        break
+                    tb_stream = "pcmb" if "pcmb" in tb else ("pcb" if "pcb" in tb else ("pcm" if "pcm" in tb else ""))
+                    if s_stream and tb_stream and s_stream != tb_stream:
+                        continue
+                    if re.search(rf"(?<![a-z]){re.escape(tb_low)}(?![a-z])", tb) or re.search(rf"(?<![a-z]){re.escape(tb)}(?![a-z])", tb_low):
+                        batch_matched = True
+                        break
+                if not batch_matched:
                     continue
 
         # Target audience filtering
@@ -127,6 +162,9 @@ async def get_notices(
         d["branch"] = getattr(n, "branch", None)
         d["batch"] = getattr(n, "batch", None)
         d["standard"] = getattr(n, "standard", None)
+        d["target_student_id"] = getattr(n, "target_student_id", None)
+        d["target_student_name"] = getattr(n, "target_student_name", None)
+        d["target_teacher_name"] = getattr(n, "target_teacher_name", None)
         res.append(d)
     return res
 

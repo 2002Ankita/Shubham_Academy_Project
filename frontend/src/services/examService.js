@@ -145,6 +145,10 @@ export const examService = {
           branch: resolvedBranch,
           classBatch: exam.section ? `${exam.standard} (${exam.section})` : (exam.batch ? `${exam.standard} (${exam.batch})` : exam.standard),
           subject: exam.subject,
+          topic_id: exam.topic_id || '',
+          topicId: exam.topic_id || '',
+          topic_name: exam.topic_name || '',
+          topicName: exam.topic_name || '',
           date: examDateStr,
           examDate: examDateStr,
           startTime: startTimeStr,
@@ -160,7 +164,9 @@ export const examService = {
           room_no: exam.room_no || exam.roomNo || 'Room 101',
           status: exam.status || 'Scheduled',
           teacher_id: exam.teacher_id || '',
-          teacher_name: exam.teacher_name || ''
+          teacher_name: exam.teacher_name || '',
+          target_student_id: exam.target_student_id || '',
+          target_student_name: exam.target_student_name || ''
         };
       });
 
@@ -229,6 +235,8 @@ export const examService = {
       batch: data.batch || data.section || 'General',
       branch: branchVal,
       subject: data.subject || 'General',
+      topic_id: data.topic_id || data.topicId || '',
+      topic_name: data.topic_name || data.topicName || '',
       exam_date: startIso,
       start_time: startIso,
       end_time: endIso,
@@ -236,15 +244,26 @@ export const examService = {
       room_no: data.roomNo || data.room_no || 'Room 101',
       max_marks: Number(data.maxMarks ?? data.max_marks ?? 100),
       passing_marks: Number(data.passingMarks ?? data.passing_marks ?? 35),
-      teacher_id: data.teacher_id || ''
+      teacher_id: data.notifyTeacherId || data.teacher_id || '',
+      teacher_name: data.teacher_name || '',
+      notify_teacher_id: data.notifyTeacherId || data.notify_teacher_id || '',
+      notify_teacher_name: data.notifyTeacherName || data.notify_teacher_name || '',
+      target_student_id: data.target_student_id || data.targetStudentId || '',
+      target_student_name: data.target_student_name || data.targetStudentName || ''
     };
 
     const res = await api.post('/exams', payload);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('sa_exams_updated', { detail: res.data }));
+    }
     return res.data;
   },
 
   delete: async (id) => {
     const res = await api.delete(`/exams/${id}`);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('sa_exams_updated', { detail: { id, deleted: true } }));
+    }
     return res.data;
   },
 
@@ -258,6 +277,18 @@ export const examService = {
     if (data.batch !== undefined) payload.batch = data.batch;
     if (data.branch !== undefined) payload.branch = data.branch;
     if (data.subject !== undefined) payload.subject = data.subject;
+    if (data.topic_id !== undefined || data.topicId !== undefined) payload.topic_id = data.topic_id ?? data.topicId ?? '';
+    if (data.topic_name !== undefined || data.topicName !== undefined) payload.topic_name = data.topic_name ?? data.topicName ?? '';
+    if (data.teacher_id !== undefined) payload.teacher_id = data.teacher_id;
+    if (data.notifyTeacherId !== undefined || data.notify_teacher_id !== undefined) {
+      payload.notify_teacher_id = data.notifyTeacherId ?? data.notify_teacher_id ?? '';
+    }
+    if (data.notifyTeacherName !== undefined || data.notify_teacher_name !== undefined) {
+      payload.notify_teacher_name = data.notifyTeacherName ?? data.notify_teacher_name ?? '';
+    }
+    if (data.teacher_name !== undefined) payload.teacher_name = data.teacher_name;
+    if (data.target_student_id !== undefined || data.targetStudentId !== undefined) payload.target_student_id = data.target_student_id ?? data.targetStudentId ?? '';
+    if (data.target_student_name !== undefined || data.targetStudentName !== undefined) payload.target_student_name = data.target_student_name ?? data.targetStudentName ?? '';
     if (data.duration !== undefined) payload.duration = data.duration;
     if (data.roomNo || data.room_no) payload.room_no = data.roomNo || data.room_no;
     if (data.maxMarks !== undefined) payload.max_marks = Number(data.maxMarks);
@@ -284,6 +315,9 @@ export const examService = {
     }
 
     const res = await api.put(`/exams/${id}`, payload);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('sa_exams_updated', { detail: res.data }));
+    }
     return res.data;
   }
 };

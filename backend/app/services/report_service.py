@@ -44,8 +44,19 @@ async def generate_dashboard_report(current_user: User, branch_filter: Optional[
     total_fees_collected = sum(float(p.amount_paid or 0) for p in fee_payments)
     
     # Salary statistics
-    salary_payments = await SalaryPayment.find(salary_query).to_list()
-    total_salary_disbursed = sum(float(s.amount or s.net_salary or 0) for s in salary_payments)
+    all_salaries = await SalaryPayment.find_all().to_list()
+    if target_branch:
+        from app.services.salary_service import _format_salary
+        salary_payments = []
+        tb_low = target_branch.lower()
+        for sp in all_salaries:
+            fmt = await _format_salary(sp)
+            br = (fmt.get("branch") or "").lower()
+            if (tb_low.startswith("mangal") and "mangal" in br) or (tb_low.startswith("tarabai") and "tarabai" in br) or (tb_low in br):
+                salary_payments.append(sp)
+    else:
+        salary_payments = all_salaries
+    total_salary_disbursed = sum(float(getattr(s, "amount_paid", 0) or getattr(s, "net_payable", 0) or 0) for s in salary_payments)
 
     return {
         "status": "Active",
@@ -150,21 +161,31 @@ async def generate_excel_export(module: str, current_user: User, branch_filter: 
             ])
 
     elif module.lower() in ["salary", "payroll"]:
-        headers = ["Teacher Name", "Campus Branch", "Month", "Base Salary (₹)", "Working Hours", "Net Payable (₹)", "Payment Mode", "Status"]
-        query = {}
-        if target_branch:
-            query["branch"] = {"$regex": f"^{target_branch}", "$options": "i"}
-        salaries = await SalaryPayment.find(query).to_list()
+        from app.services.salary_service import _format_salary
+        headers = ["Teacher Name", "Subject", "Campus Branch", "Month", "Working Hours", "Hourly Rate (₹)", "Recovery (₹)", "Net Payable (₹)", "Amount Paid (₹)", "Pending (₹)", "Payment Mode", "Account Type", "Status"]
+        salaries = await SalaryPayment.find_all().to_list()
+        tb_low = target_branch.lower() if target_branch else ""
         for s in salaries:
+            fmt = await _format_salary(s)
+            br = fmt.get("branch") or "Kolhapur"
+            if tb_low:
+                br_low = br.lower()
+                if not ((tb_low.startswith("mangal") and "mangal" in br_low) or (tb_low.startswith("tarabai") and "tarabai" in br_low) or (tb_low in br_low)):
+                    continue
             rows.append([
-                s.teacher_name or "Faculty",
-                s.branch or "Kolhapur",
-                s.month or "Current",
-                float(s.base_salary or 0),
-                float(s.working_hours or 0),
-                float(s.amount or s.net_salary or 0),
-                s.payment_mode or "NEFT",
-                s.status or "Disbursed"
+                fmt.get("teacherName") or "Faculty",
+                fmt.get("subject") or "General",
+                br,
+                fmt.get("month") or "Current",
+                float(fmt.get("workingHours") or 0),
+                float(fmt.get("hourlyRate") or 500),
+                float(fmt.get("recovery") or 0),
+                float(fmt.get("netPayable") or 0),
+                float(fmt.get("amountPaid") or 0),
+                float(fmt.get("amountPending") or 0),
+                fmt.get("paymentMode") or "NEFT",
+                fmt.get("accountType") or "Academy",
+                fmt.get("status") or "Processing"
             ])
 
     else:

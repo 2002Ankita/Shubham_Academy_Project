@@ -11,10 +11,16 @@ class FeePaymentCreate(BaseModel):
     total_course_fees_override: Optional[float] = None
     branch: Optional[str] = None
     standard: Optional[str] = None
+    batch: Optional[str] = None
     academic_year: Optional[str] = None
     admission_id: Optional[str] = None
     receipt_number: Optional[str] = None
     collected_by: Optional[str] = None
+    firm_code: Optional[str] = None
+    firm_name: Optional[str] = None
+    parent_name: Optional[str] = None
+    payment_date: Optional[datetime] = None
+    enforce_firm: Optional[bool] = False
 
 class FeePaymentResponse(FeePaymentCreate):
     id: str
@@ -24,6 +30,9 @@ class FeePaymentResponse(FeePaymentCreate):
     total_fees: float
     pending_fees: float
     batch: Optional[str] = None
+    firm_code: Optional[str] = None
+    firm_name: Optional[str] = None
+    parent_name: Optional[str] = None
     original_fees: Optional[float] = 0.0
     discount_amount: Optional[float] = 0.0
     discount_status: Optional[str] = "NONE"
@@ -112,6 +121,8 @@ class OfflineFeeRequestCreate(BaseModel):
     student_name: str
     roll_number: str
     branch: str
+    firm_code: Optional[str] = None
+    firm_name: Optional[str] = None
     batch: Optional[str] = None
     standard: Optional[str] = None
     amount: float
@@ -137,6 +148,8 @@ class OfflineFeeRequestVerify(BaseModel):
     remarks: Optional[str] = None
     verified_amount: Optional[float] = None
     collected_by_faculty: Optional[str] = None
+    firm_code: Optional[str] = None
+    firm_name: Optional[str] = None
 
 class OfflineFeeRequestReject(BaseModel):
     rejection_reason: str

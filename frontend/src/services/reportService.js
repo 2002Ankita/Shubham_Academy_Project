@@ -56,6 +56,38 @@ export const reportService = {
     }
   },
 
+  getFirmFinancialReport: async (params = {}) => {
+    const cleanParams = {};
+    Object.entries(params || {}).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== '') cleanParams[k] = v;
+    });
+    const res = await api.get('/reports/financial', { params: cleanParams });
+    return res.data;
+  },
+
+  downloadFirmFinancialExcel: async (params = {}) => {
+    const cleanParams = {};
+    Object.entries(params || {}).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== '') cleanParams[k] = v;
+    });
+    const res = await api.get('/reports/financial/export', {
+      params: cleanParams,
+      responseType: 'blob'
+    });
+    const disposition = res.headers?.['content-disposition'] || '';
+    const match = disposition.match(/filename=([^;]+)/i);
+    const filename = match ? match[1].replace(/["']/g, '') : `Shubham_Firm_Financial_Report.xlsx`;
+    const url = window.URL.createObjectURL(new Blob([res.data]));
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', filename);
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(url);
+    return true;
+  },
+
   downloadReport: (reportId) => {
     const sampleText = `SHUBHAM CLASSES - KOLHAPUR\nOFFICIAL ACADEMY AUDIT REPORT\nReport ID: ${reportId}\nGenerated At: ${new Date().toISOString()}\n\n-- Official Confidential Academy Record --`;
     const blob = new Blob([sampleText], { type: 'text/plain;charset=utf-8' });
