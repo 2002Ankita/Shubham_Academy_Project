@@ -38,6 +38,11 @@ class Student(Document):
     total_fees: float = 0.0
     paid_fees: float = 0.0
     remaining_fees: float = 0.0
+    # Separate Books Fee (Abhishek Traders) - isolated from tuition/admission fee totals
+    books_fee_total: float = 0.0
+    books_fee_paid: float = 0.0
+    books_fee_remaining: float = 0.0
+    books_fee_vendor: Optional[str] = "Abhishek Traders"
     profile_completed: bool = False
     avatar: Optional[str] = None
     fee_due_date: Optional[datetime] = None

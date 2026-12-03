@@ -83,3 +83,26 @@ class OfflineFeeRequest(Document):
     class Settings:
         name = "offline_fee_requests"
 
+
+class BooksFeePayment(Document):
+    """Separate ledger for Books Fee – Abhishek Traders, isolated from tuition fees."""
+    student: Link[Student]
+    vendor_name: str = "Abhishek Traders"
+    fee_description: str = "Books Fee – Abhishek Traders"
+    books_fee_total: float = 0.0
+    amount_paid: float
+    payment_date: datetime = Field(default_factory=datetime.utcnow)
+    payment_method: str = "Cash"
+    transaction_reference: str = "N/A"
+    remarks: Optional[str] = "Books Fee – Abhishek Traders"
+    standard: Optional[str] = None
+    batch: Optional[str] = None
+    academic_year: Optional[str] = "2025-2026"
+    branch: Optional[str] = None
+    receipt_number: str
+    collected_by: Optional[str] = "Academy Admin"
+    receipt_generated_at: datetime = Field(default_factory=datetime.utcnow)
+
+    class Settings:
+        name = "books_fee_payments"
+

@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from typing import List, Optional
 from app.schemas.fees import (
     FeePaymentCreate,
@@ -13,7 +13,10 @@ from app.schemas.fees import (
     OfflineFeeRequestCreate,
     OfflineFeeRequestResponse,
     OfflineFeeRequestVerify,
-    OfflineFeeRequestReject
+    OfflineFeeRequestReject,
+    BooksFeePaymentCreate,
+    BooksFeePaymentResponse,
+    BooksFeeDetailsResponse
 )
 from app.services.fee_service import (
     add_fee_payment,
@@ -30,7 +33,11 @@ from app.services.fee_service import (
     create_offline_fee_request,
     get_offline_fee_requests,
     verify_offline_fee_request,
-    reject_offline_fee_request
+    reject_offline_fee_request,
+    add_books_fee_payment,
+    get_all_books_fee_payments,
+    get_books_fee_receipt,
+    get_student_books_fee_details
 )
 from app.services.auth_service import get_current_user
 from app.routers.auth import oauth2_scheme
@@ -160,6 +167,80 @@ async def list_pending_fees(
     if user_role == "ADMIN" and user_branch and (not branch or branch == "ALL"):
         branch = user_branch
     return await get_pending_fees(branch=branch, standard=standard, academic_year=academic_year, month=month)
+
+@router.post("/books", response_model=BooksFeePaymentResponse)
+async def collect_books_fee(payment_in: BooksFeePaymentCreate, token: str = Depends(oauth2_scheme)):
+    current_user = await get_current_user(token)
+    user_role = getattr(current_user, "role", "").upper().replace("-", "_")
+    if user_role not in ["ADMIN", "SUPER_ADMIN"]:
+        raise HTTPException(status_code=403, detail="Only Admins can record Books Fee payments.")
+    user_branch = getattr(current_user, "branch", None)
+    if user_role == "ADMIN" and user_branch and not payment_in.branch:
+        payment_in.branch = user_branch
+    collector = getattr(current_user, "full_name", None) or "Academy Admin"
+    return await add_books_fee_payment(payment_in, collected_by_name=collector)
+
+@router.get("/books", response_model=List[BooksFeePaymentResponse])
+async def list_books_fees(
+    student_id: Optional[str] = None,
+    branch: Optional[str] = None,
+    standard: Optional[str] = None,
+    batch: Optional[str] = None,
+    academic_year: Optional[str] = None,
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+    token: str = Depends(oauth2_scheme)
+):
+    current_user = await get_current_user(token)
+    user_role = getattr(current_user, "role", "").upper().replace("-", "_")
+    if user_role not in ["ADMIN", "SUPER_ADMIN", "STUDENT"]:
+        raise HTTPException(status_code=403, detail="Unauthorized to access Books Fee records.")
+    user_branch = getattr(current_user, "branch", None)
+    if user_role == "ADMIN" and user_branch and (not branch or branch == "ALL"):
+        branch = user_branch
+    if user_role == "STUDENT":
+        from app.models.student import Student
+        stu = await Student.find_one(Student.user.id == current_user.id)
+        if not stu:
+            return []
+        student_id = str(stu.id)
+    return await get_all_books_fee_payments(
+        student_id=student_id,
+        branch=branch,
+        standard=standard,
+        batch=batch,
+        academic_year=academic_year,
+        start_date=start_date,
+        end_date=end_date
+    )
+
+@router.get("/books/receipt/{receipt_number}", response_model=BooksFeePaymentResponse)
+async def fetch_books_fee_receipt(receipt_number: str, token: str = Depends(oauth2_scheme)):
+    current_user = await get_current_user(token)
+    user_role = getattr(current_user, "role", "").upper().replace("-", "_")
+    if user_role not in ["ADMIN", "SUPER_ADMIN", "STUDENT"]:
+        raise HTTPException(status_code=403, detail="Unauthorized to access Books Fee receipts.")
+    rec = await get_books_fee_receipt(receipt_number)
+    if user_role == "STUDENT":
+        from app.models.student import Student
+        stu = await Student.find_one(Student.user.id == current_user.id)
+        if not stu or str(stu.id) != str(rec.get("student_id")):
+            raise HTTPException(status_code=403, detail="Access denied to another student's receipt.")
+    return rec
+
+@router.get("/books/student/{student_id}", response_model=BooksFeeDetailsResponse)
+async def fetch_student_books_fee(student_id: str, token: str = Depends(oauth2_scheme)):
+    current_user = await get_current_user(token)
+    user_role = getattr(current_user, "role", "").upper().replace("-", "_")
+    if user_role not in ["ADMIN", "SUPER_ADMIN", "STUDENT"]:
+        raise HTTPException(status_code=403, detail="Unauthorized to access Books Fee details.")
+    details = await get_student_books_fee_details(student_id)
+    if user_role == "STUDENT":
+        from app.models.student import Student
+        stu = await Student.find_one(Student.user.id == current_user.id)
+        if not stu or str(stu.id) != str(details.student_id):
+            raise HTTPException(status_code=403, detail="Access denied to another student's Books Fee details.")
+    return details
 
 @router.get("/{student_id}", response_model=FeeDetailsResponse)
 async def fee_details(

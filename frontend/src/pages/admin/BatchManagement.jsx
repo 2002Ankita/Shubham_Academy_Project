@@ -47,7 +47,6 @@ export default function BatchManagement() {
     time: '10:30 AM – 01:00 PM',
     days: ALL_STANDARD_WEEKDAYS,
     date: '',
-    student_count: 24,
     teacher_name: ''
   });
 
@@ -150,7 +149,6 @@ export default function BatchManagement() {
         days: activeDays,
         batch_name: code,
         class_code: code,
-        student_count: Number(formData.student_count) || 0,
         branch: formData.branch
       };
 
@@ -221,7 +219,6 @@ export default function BatchManagement() {
       time: formatStandardTimeRange(batch.time || '10:30 AM – 01:00 PM'),
       days: expandDaysList(batch.days || ALL_STANDARD_WEEKDAYS),
       date: cleanDate,
-      student_count: batch.student_count || 0,
       teacher_name: batch.teacher_name || ''
     });
     setEditingBatch(batch);
@@ -263,7 +260,6 @@ export default function BatchManagement() {
       time: '10:30 AM – 01:00 PM',
       days: ALL_STANDARD_WEEKDAYS,
       date: '',
-      student_count: 24,
       teacher_name: teachers[0]?.full_name || teachers[0]?.name || ''
     });
     setEditingBatch(null);
@@ -609,34 +605,20 @@ export default function BatchManagement() {
             </div>
           </div>
 
-          {/* Time & Students */}
-          <div className="row g-2 mb-3">
-            <div className="col-6">
-              <Input
-                label="Time Schedule"
-                name="time"
-                value={formData.time || ''}
-                onChange={handleChange}
-                onBlur={() => {
-                  if (formData.time) {
-                    setFormData(prev => ({ ...prev, time: formatStandardTimeRange(prev.time) }));
-                  }
-                }}
-                required
-                placeholder="e.g. 10:30 AM – 01:00 PM"
-              />
-            </div>
-            <div className="col-6">
-              <Input
-                label="Student Capacity"
-                name="student_count"
-                type="number"
-                value={formData.student_count}
-                onChange={handleChange}
-                required
-              />
-            </div>
-          </div>
+          {/* Time Schedule */}
+          <Input
+            label="Time Schedule"
+            name="time"
+            value={formData.time || ''}
+            onChange={handleChange}
+            onBlur={() => {
+              if (formData.time) {
+                setFormData(prev => ({ ...prev, time: formatStandardTimeRange(prev.time) }));
+              }
+            }}
+            required
+            placeholder="e.g. 10:30 AM – 01:00 PM"
+          />
 
           {/* Schedule Days */}
           <div className="mb-3">

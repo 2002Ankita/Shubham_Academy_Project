@@ -154,3 +154,61 @@ class OfflineFeeRequestVerify(BaseModel):
 class OfflineFeeRequestReject(BaseModel):
     rejection_reason: str
 
+
+class BooksFeePaymentCreate(BaseModel):
+    student_id: str
+    books_fee_total: Optional[float] = None
+    amount_paid: float
+    payment_method: str = "Cash"
+    transaction_reference: Optional[str] = "N/A"
+    payment_date: Optional[Any] = None
+    remarks: Optional[str] = "Books Fee – Abhishek Traders"
+    branch: Optional[str] = None
+    standard: Optional[str] = None
+    batch: Optional[str] = None
+    academic_year: Optional[str] = None
+    receipt_number: Optional[str] = None
+    collected_by: Optional[str] = None
+
+
+class BooksFeePaymentResponse(BaseModel):
+    id: str
+    student_id: str
+    student_name: str
+    roll_number: str
+    branch: str
+    standard: str
+    batch: str
+    academic_year: str
+    vendor_name: str = "Abhishek Traders"
+    fee_description: str = "Books Fee – Abhishek Traders"
+    fee_type: str = "BOOKS_FEE"
+    books_fee_total: float
+    amount_paid: float
+    pending_amount: float
+    cumulative_paid: float
+    payment_date: datetime
+    payment_method: str
+    transaction_reference: str
+    remarks: str
+    receipt_number: str
+    collected_by: str
+    receipt_generated_at: datetime
+    payment_status: str
+
+
+class BooksFeeDetailsResponse(BaseModel):
+    student_id: str
+    student_name: str
+    roll_number: str
+    branch: str
+    standard: str
+    batch: str
+    academic_year: str
+    vendor_name: str = "Abhishek Traders"
+    books_fee_total: float
+    books_fee_paid: float
+    books_fee_remaining: float
+    payment_status: str
+    payments: List[BooksFeePaymentResponse] = []
+

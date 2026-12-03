@@ -303,6 +303,12 @@ export const feeService = {
         }
         return found;
       }
+
+      // Check Books Fee receipts as fallback
+      try {
+        const booksRec = await feeService.getBooksReceipt(receiptNo);
+        if (booksRec) return booksRec;
+      } catch (_) {}
     } catch (e) {
       console.warn('API error in getReceipt:', e);
     }
@@ -747,6 +753,86 @@ export const feeService = {
       }
       throw e;
     }
+  },
+
+  // --- Books Fee (Abhishek Traders) APIs ---
+  _mapBooksPayment: (b) => ({
+    id: b.id,
+    receiptNo: b.receipt_number,
+    studentId: b.student_id,
+    studentName: b.student_name || 'Student',
+    rollNumber: b.roll_number || 'N/A',
+    branch: b.branch || '',
+    standard: b.standard || 'N/A',
+    batch: b.batch || '',
+    academicYear: b.academic_year || '2025-2026',
+    vendorName: b.vendor_name || 'Abhishek Traders',
+    feeDescription: b.fee_description || 'Books Fee – Abhishek Traders',
+    feeHead: b.fee_description || 'Books Fee – Abhishek Traders',
+    feeType: 'BOOKS_FEE',
+    booksFeeTotal: Number(b.books_fee_total) || 0,
+    totalFees: Number(b.books_fee_total) || 0,
+    amountPaid: Number(b.amount_paid) || 0,
+    pendingAmount: Number(b.pending_amount) || 0,
+    cumulativePaid: Number(b.cumulative_paid) || Number(b.amount_paid) || 0,
+    paymentDate: b.payment_date ? String(b.payment_date).split('T')[0] : new Date().toISOString().split('T')[0],
+    paymentMode: b.payment_method || 'Cash',
+    transactionId: b.transaction_reference || 'N/A',
+    remarks: b.remarks || 'Books Fee – Abhishek Traders',
+    collectedBy: b.collected_by || 'Academy Admin',
+    receiptGeneratedAt: b.receipt_generated_at ? String(b.receipt_generated_at).split('T')[0] : new Date().toISOString().split('T')[0],
+    status: b.payment_status || 'Paid'
+  }),
+
+  collectBooksFee: async (data) => {
+    const payload = {
+      student_id: data.studentId,
+      books_fee_total: data.booksFeeTotal !== undefined && data.booksFeeTotal !== '' ? Number(data.booksFeeTotal) : undefined,
+      amount_paid: Number(data.amountPaid) || 0,
+      payment_method: data.paymentMode || 'Cash',
+      transaction_reference: data.transactionRef || 'N/A',
+      payment_date: data.paymentDate ? new Date(data.paymentDate).toISOString() : undefined,
+      remarks: data.remarks || 'Books Fee – Abhishek Traders',
+      branch: data.branch || undefined,
+      standard: data.standard || undefined,
+      batch: data.batch || undefined,
+      academic_year: data.academicYear || undefined,
+      collected_by: data.collectedBy || undefined
+    };
+    const res = await api.post('/fees/books', payload);
+    return feeService._mapBooksPayment(res.data);
+  },
+
+  getBooksFees: async (params = {}) => {
+    try {
+      const cleanParams = {};
+      if (params.student_id) cleanParams.student_id = params.student_id;
+      if (params.branch && params.branch !== 'ALL' && params.branch !== 'All') cleanParams.branch = params.branch;
+      if (params.standard && params.standard !== 'ALL') cleanParams.standard = params.standard;
+      if (params.batch && params.batch !== 'ALL') cleanParams.batch = params.batch;
+      if (params.academic_year && params.academic_year !== 'ALL') cleanParams.academic_year = params.academic_year;
+      if (params.start_date) cleanParams.start_date = params.start_date;
+      if (params.end_date) cleanParams.end_date = params.end_date;
+
+      const res = await api.get('/fees/books', { params: cleanParams });
+      return (res.data || []).map(feeService._mapBooksPayment);
+    } catch (e) {
+      console.warn('Failed to fetch books fee payments:', e.message);
+      return [];
+    }
+  },
+
+  getBooksReceipt: async (receiptNo) => {
+    const res = await api.get(`/fees/books/receipt/${encodeURIComponent(receiptNo)}`);
+    return feeService._mapBooksPayment(res.data);
+  },
+
+  getStudentBooksFeeDetails: async (studentId) => {
+    const res = await api.get(`/fees/books/student/${encodeURIComponent(studentId)}`);
+    return {
+      ...res.data,
+      payments: (res.data?.payments || []).map(feeService._mapBooksPayment)
+    };
   }
 };
 

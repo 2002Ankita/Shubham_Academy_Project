@@ -1,5 +1,7 @@
-from pydantic import BaseModel
-from typing import Optional
+from pydantic import BaseModel, Field
+from typing import Optional, List
+from datetime import datetime
+
 
 class DailyActivityBase(BaseModel):
     activity: Optional[str] = "Classroom Lecture & Theory"
@@ -21,8 +23,10 @@ class DailyActivityBase(BaseModel):
     teacher_id: Optional[str] = None
     activity_date: Optional[str] = None
 
+
 class DailyActivityCreate(DailyActivityBase):
     pass
+
 
 class DailyActivityUpdate(BaseModel):
     activity: Optional[str] = None
@@ -44,5 +48,60 @@ class DailyActivityUpdate(BaseModel):
     teacher_id: Optional[str] = None
     activity_date: Optional[str] = None
 
+
 class DailyActivityResponse(DailyActivityBase):
     id: str
+
+
+class LectureSlotSchema(BaseModel):
+    lecture_number: int = Field(..., ge=1)
+    start_time: str
+    end_time: str
+    lecturer_name: str
+    lecturer_id: Optional[str] = None
+    subject: Optional[str] = None
+    topic: Optional[str] = None
+
+
+class LectureScheduleCreate(BaseModel):
+    title: Optional[str] = None
+    branch: str
+    shift: Optional[str] = None
+    standard: Optional[str] = None
+    batch: Optional[str] = None
+    from_date: str
+    to_date: str
+    lectures: List[LectureSlotSchema] = Field(..., min_length=1)
+    status: Optional[str] = "Active"
+    remarks: Optional[str] = None
+
+
+class LectureScheduleUpdate(BaseModel):
+    title: Optional[str] = None
+    branch: Optional[str] = None
+    shift: Optional[str] = None
+    standard: Optional[str] = None
+    batch: Optional[str] = None
+    from_date: Optional[str] = None
+    to_date: Optional[str] = None
+    lectures: Optional[List[LectureSlotSchema]] = None
+    status: Optional[str] = None
+    remarks: Optional[str] = None
+
+
+class LectureScheduleResponse(BaseModel):
+    id: str
+    title: Optional[str] = None
+    branch: str
+    shift: Optional[str] = None
+    standard: Optional[str] = None
+    batch: Optional[str] = None
+    from_date: str
+    to_date: str
+    lectures: List[LectureSlotSchema] = []
+    status: Optional[str] = "Active"
+    remarks: Optional[str] = None
+    created_by: Optional[str] = None
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+

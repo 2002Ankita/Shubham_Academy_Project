@@ -10,9 +10,9 @@ import { getUserBranch, filterMarksByBranch, CAMPUS } from '../../utils/branchUt
 import {
   exportResultToExcel,
   exportResultToWord,
-  exportAllResultsToExcel,
   exportAllResultsToWord
 } from '../../utils/resultExport';
+import { exportStudentTestsToExcel } from '../../utils/excelExporter';
 
 export default function Results() {
   const { user } = useAuth();
@@ -77,9 +77,9 @@ export default function Results() {
       toast.warning('No results to export');
       return;
     }
-    const branchLabel = effectiveBranch === 'All' ? 'Academy Wide' : effectiveBranch;
-    exportAllResultsToExcel(filteredResults, { full_name: `${branchLabel} Results`, rollNumber: effectiveBranch });
-    toast.success(`All ${branchLabel} records exported to Excel!`);
+    const branchLabel = effectiveBranch === 'All' ? 'All Branches' : effectiveBranch;
+    exportStudentTestsToExcel(filteredResults, branchLabel);
+    toast.success(`Exported ${filteredResults.length} ${branchLabel} test records to Excel (.xlsx)!`);
   };
 
   const handleExportAllWord = () => {

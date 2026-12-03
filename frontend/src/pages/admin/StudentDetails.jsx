@@ -31,7 +31,9 @@ import {
   Layers,
   Sparkles,
   ArrowRight,
-  Crown
+  Crown,
+  BookOpen,
+  Printer
 } from 'lucide-react';
 
 export default function StudentDetails() {
@@ -41,6 +43,16 @@ export default function StudentDetails() {
   const [student, setStudent] = useState(null);
   const [results, setResults] = useState([]);
   const [feeDetails, setFeeDetails] = useState(null);
+  const [booksFeeDetails, setBooksFeeDetails] = useState(null);
+  const [booksModalOpen, setBooksModalOpen] = useState(false);
+  const [booksForm, setBooksForm] = useState({
+    booksFeeTotal: '',
+    amountPaid: '',
+    paymentMode: 'Cash',
+    paymentDate: new Date().toISOString().split('T')[0],
+    transactionRef: ''
+  });
+  const [submittingBooks, setSubmittingBooks] = useState(false);
   const [loading, setLoading] = useState(true);
 
   // Discount modal state
@@ -177,8 +189,12 @@ export default function StudentDetails() {
       setResults(res);
 
       try {
-        const fees = await feeService.getFeeDetails(id);
+        const [fees, booksFees] = await Promise.all([
+          feeService.getFeeDetails(id),
+          feeService.getStudentBooksFeeDetails(id).catch(() => null)
+        ]);
         setFeeDetails(fees);
+        setBooksFeeDetails(booksFees);
       } catch (e) {
         console.warn('Fee details fetch failed:', e);
       }
@@ -948,6 +964,110 @@ export default function StudentDetails() {
               </div>
             </div>
 
+            {/* Books Fee – Abhishek Traders (Separate Ledger) */}
+            <div className="col-12">
+              <div className="sa-card p-4 border" style={{ backgroundColor: '#FFFBEB', borderColor: '#FDE68A' }}>
+                <div className="d-flex flex-column flex-sm-row align-items-start align-items-sm-center justify-content-between gap-2 mb-3 pb-2 border-bottom border-warning border-opacity-25">
+                  <div className="d-flex align-items-center gap-2">
+                    <BookOpen size={20} className="text-warning-emphasis" />
+                    <div>
+                      <h6 className="brand-font fw-bold text-sa-charcoal m-0 fs-6">
+                        Books Fee – Abhishek Traders
+                      </h6>
+                      <small className="text-muted">
+                        Vendor: <strong>Abhishek Traders</strong> • Isolated from tuition &amp; admission fee totals
+                      </small>
+                    </div>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    icon={Plus}
+                    onClick={() => {
+                      const existingTotal = booksFeeDetails?.books_fee_total ?? student?.booksFeeTotal ?? 0;
+                      const existingRemaining = booksFeeDetails?.books_fee_remaining ?? student?.booksFeeRemaining ?? 0;
+                      setBooksForm({
+                        booksFeeTotal: existingTotal > 0 ? String(existingTotal) : '',
+                        amountPaid: existingRemaining > 0 ? String(existingRemaining) : '',
+                        paymentMode: 'Cash',
+                        paymentDate: new Date().toISOString().split('T')[0],
+                        transactionRef: ''
+                      });
+                      setBooksModalOpen(true);
+                    }}
+                  >
+                    Collect Books Fee
+                  </Button>
+                </div>
+
+                <div className="row g-3 mb-3">
+                  <div className="col-6 col-md-3">
+                    <span className="text-muted small d-block">Books Fee Total</span>
+                    <strong className="text-sa-charcoal fs-6">
+                      ₹ {Number(booksFeeDetails?.books_fee_total ?? student?.booksFeeTotal ?? 0).toLocaleString('en-IN')}
+                    </strong>
+                  </div>
+                  <div className="col-6 col-md-3">
+                    <span className="text-muted small d-block">Amount Paid</span>
+                    <strong className="text-success fs-6">
+                      ₹ {Number(booksFeeDetails?.books_fee_paid ?? student?.booksFeePaid ?? 0).toLocaleString('en-IN')}
+                    </strong>
+                  </div>
+                  <div className="col-6 col-md-3">
+                    <span className="text-muted small d-block">Pending Balance</span>
+                    <strong className={(booksFeeDetails?.books_fee_remaining ?? student?.booksFeeRemaining ?? 0) > 0 ? 'text-danger fs-6' : 'text-success fs-6'}>
+                      ₹ {Number(booksFeeDetails?.books_fee_remaining ?? student?.booksFeeRemaining ?? 0).toLocaleString('en-IN')}
+                    </strong>
+                  </div>
+                  <div className="col-6 col-md-3">
+                    <span className="text-muted small d-block">Status</span>
+                    <span className="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle fw-semibold">
+                      {booksFeeDetails?.payment_status || (Number(student?.booksFeeTotal || 0) > 0 ? (Number(student?.booksFeeRemaining || 0) <= 0 ? 'Paid' : 'Partial') : 'Not Recorded')}
+                    </span>
+                  </div>
+                </div>
+
+                {(booksFeeDetails?.payments || []).length > 0 ? (
+                  <div className="table-responsive bg-white rounded-3 border">
+                    <table className="table table-sm sa-table mb-0">
+                      <thead>
+                        <tr>
+                          <th>Receipt No.</th>
+                          <th>Payment Date</th>
+                          <th>Amount Paid</th>
+                          <th>Mode</th>
+                          <th>Ref / Txn ID</th>
+                          <th className="text-end">Receipt</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {booksFeeDetails.payments.map((bp) => (
+                          <tr key={bp.id}>
+                            <td className="fw-bold text-sa-primary font-monospace">{bp.receiptNo}</td>
+                            <td>{bp.paymentDate}</td>
+                            <td className="fw-bold text-success">₹ {Number(bp.amountPaid || 0).toLocaleString('en-IN')}</td>
+                            <td>{bp.paymentMode}</td>
+                            <td className="small text-muted">{bp.transactionId}</td>
+                            <td className="text-end">
+                              <button
+                                type="button"
+                                className="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1 py-0.5 px-2"
+                                onClick={() => navigate(`/admin/fees/receipt?receiptNo=${bp.receiptNo}&type=books`, { state: { receipt: bp } })}
+                              >
+                                <Printer size={13} /> Print
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <div className="small text-muted">No Books Fee payments recorded for this student yet.</div>
+                )}
+              </div>
+            </div>
+
             {/* Exam Results Table */}
             <div className="col-12">
               <div className="sa-card p-4">
@@ -1378,6 +1498,117 @@ export default function StudentDetails() {
             </form>
           );
         })()}
+      </Modal>
+
+      {/* Collect Books Fee – Abhishek Traders Modal */}
+      <Modal
+        isOpen={booksModalOpen}
+        onClose={() => setBooksModalOpen(false)}
+        title="Collect Books Fee – Abhishek Traders"
+        size="md"
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const amt = Number(booksForm.amountPaid);
+            const tot = booksForm.booksFeeTotal !== '' ? Number(booksForm.booksFeeTotal) : undefined;
+            if (!amt || amt <= 0) {
+              toast.error('Please enter a valid Books Fee payment amount.');
+              return;
+            }
+            try {
+              setSubmittingBooks(true);
+              const receipt = await feeService.collectBooksFee({
+                studentId: student.id,
+                booksFeeTotal: tot,
+                amountPaid: amt,
+                paymentMode: booksForm.paymentMode,
+                paymentDate: booksForm.paymentDate,
+                transactionRef: booksForm.transactionRef || 'N/A',
+                branch: student.branch,
+                standard: student.standard,
+                batch: student.academicBatch || student.batch,
+                academicYear: student.academic_year || '2025-2026',
+                collectedBy: user?.full_name || user?.name || 'Academy Admin'
+              });
+              toast.success(`Books Fee recorded! Receipt #${receipt.receiptNo}`);
+              setBooksModalOpen(false);
+              await loadDetails();
+              navigate(`/admin/fees/receipt?receiptNo=${receipt.receiptNo}&type=books`, {
+                state: { receipt }
+              });
+            } catch (err) {
+              toast.error(err.response?.data?.detail || 'Failed to record Books Fee payment.');
+            } finally {
+              setSubmittingBooks(false);
+            }
+          }}
+          className="d-flex flex-column gap-3"
+        >
+          <div className="p-2.5 rounded-2 border small" style={{ backgroundColor: '#FFFBEB', borderColor: '#FDE68A' }}>
+            Vendor: <strong>Abhishek Traders</strong> • Student: <strong>{student?.name}</strong> ({student?.rollNumber})
+          </div>
+
+          <Input
+            label="Total Books Fee (₹)"
+            type="number"
+            min="0"
+            value={booksForm.booksFeeTotal}
+            onChange={(e) => setBooksForm(prev => ({ ...prev, booksFeeTotal: e.target.value }))}
+            placeholder="e.g. 4500"
+          />
+
+          <Input
+            label="Amount Paid Now (₹) *"
+            type="number"
+            min="1"
+            required
+            value={booksForm.amountPaid}
+            onChange={(e) => setBooksForm(prev => ({ ...prev, amountPaid: e.target.value }))}
+            placeholder="Enter amount paid"
+          />
+
+          <div className="row g-2">
+            <div className="col-6">
+              <label className="form-label small fw-semibold">Payment Mode</label>
+              <select
+                className="form-select"
+                value={booksForm.paymentMode}
+                onChange={(e) => setBooksForm(prev => ({ ...prev, paymentMode: e.target.value }))}
+              >
+                <option value="Cash">Cash</option>
+                <option value="UPI / Online Transfer">UPI / Online Transfer</option>
+                <option value="Cheque">Cheque</option>
+                <option value="Card">Card</option>
+              </select>
+            </div>
+            <div className="col-6">
+              <Input
+                label="Payment Date"
+                type="date"
+                value={booksForm.paymentDate}
+                onChange={(e) => setBooksForm(prev => ({ ...prev, paymentDate: e.target.value }))}
+              />
+            </div>
+          </div>
+
+          <Input
+            label="Transaction / Reference No."
+            type="text"
+            value={booksForm.transactionRef}
+            onChange={(e) => setBooksForm(prev => ({ ...prev, transactionRef: e.target.value }))}
+            placeholder="UTR / Cheque / Reference (optional)"
+          />
+
+          <div className="d-flex justify-content-end gap-2 pt-2 border-top">
+            <Button variant="light" type="button" onClick={() => setBooksModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button variant="primary" type="submit" loading={submittingBooks}>
+              Record &amp; Generate Receipt
+            </Button>
+          </div>
+        </form>
       </Modal>
     </div>
   );

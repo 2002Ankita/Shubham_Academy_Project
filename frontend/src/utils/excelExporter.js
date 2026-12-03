@@ -275,3 +275,172 @@ export function exportDiscountsToExcel(discounts = [], campus = 'All Campuses') 
     summaryRows: summary
   });
 }
+
+export function exportBooksFeesToExcel(payments = [], campus = 'All Campuses') {
+  const headers = [
+    'Student Name',
+    'Admission / Roll No.',
+    'Branch',
+    'Standard',
+    'Batch',
+    'Academic Year',
+    'Vendor Name',
+    'Books Fee Amount (₹)',
+    'Amount Paid (₹)',
+    'Pending Amount (₹)',
+    'Payment Date',
+    'Payment Mode',
+    'Receipt Number',
+    'Payment Status'
+  ];
+
+  const rows = payments.map(p => [
+    p.studentName || p.student_name || 'Student',
+    p.rollNumber || p.roll_number || 'N/A',
+    p.branch || campus,
+    p.standard || 'N/A',
+    p.batch || 'Regular',
+    p.academicYear || p.academic_year || '2025-2026',
+    p.vendorName || p.vendor_name || 'Abhishek Traders',
+    Number(p.booksFeeTotal ?? p.books_fee_total ?? p.totalFees ?? 0),
+    Number(p.amountPaid ?? p.amount_paid ?? 0),
+    Number(p.pendingAmount ?? p.pending_amount ?? 0),
+    p.paymentDate || (p.payment_date ? String(p.payment_date).split('T')[0] : 'N/A'),
+    p.paymentMode || p.payment_method || 'Cash',
+    p.receiptNo || p.receipt_number || 'N/A',
+    p.status || p.payment_status || 'Paid'
+  ]);
+
+  const totalPaid = rows.reduce((acc, r) => acc + (Number(r[8]) || 0), 0);
+
+  // Deduplicate student-level Books Fee total and latest pending balance so partial payments don't double count
+  const studentTotalsMap = new Map();
+  payments.forEach(p => {
+    const key = p.studentId || p.student_id || p.rollNumber || p.roll_number;
+    if (!key) return;
+    const feeTotal = Number(p.booksFeeTotal ?? p.books_fee_total ?? p.totalFees ?? 0);
+    const pending = Number(p.pendingAmount ?? p.pending_amount ?? 0);
+    if (!studentTotalsMap.has(key)) {
+      studentTotalsMap.set(key, { feeTotal, pending });
+    } else {
+      const existing = studentTotalsMap.get(key);
+      studentTotalsMap.set(key, {
+        feeTotal: Math.max(existing.feeTotal, feeTotal),
+        pending: Math.min(existing.pending, pending)
+      });
+    }
+  });
+  let totalBooksFee = 0;
+  let totalPending = 0;
+  studentTotalsMap.forEach(v => {
+    totalBooksFee += v.feeTotal;
+    totalPending += v.pending;
+  });
+
+  const summary = [
+    [
+      'TOTAL BOOKS FEE RECEIPTS:',
+      rows.length,
+      '',
+      '',
+      '',
+      '',
+      'ABHISHEK TRADERS TOTALS:',
+      totalBooksFee,
+      totalPaid,
+      totalPending,
+      '',
+      '',
+      '',
+      ''
+    ]
+  ];
+
+  return exportToExcel({
+    filename: `Shubham_Academy_Books_Fee_Abhishek_Traders_${new Date().toISOString().slice(0, 10)}`,
+    sheetName: 'Books Fee Collection',
+    title: 'SHUBHAM ACADEMY - KOLHAPUR',
+    subtitle: 'BOOKS FEE COLLECTION REPORT (VENDOR: ABHISHEK TRADERS)',
+    campus,
+    headers,
+    rows,
+    summaryRows: summary
+  });
+}
+
+export function exportStudentTestsToExcel(records = [], campus = 'All Campuses') {
+  const headers = [
+    'Student Name',
+    'Admission / Roll No.',
+    'Branch',
+    'Standard',
+    'Batch',
+    'Test Name',
+    'Subject',
+    'Test Date',
+    'Maximum Marks',
+    'Obtained Marks',
+    'Percentage (%)',
+    'Result / Status'
+  ];
+
+  const rows = records.map(r => {
+    const maxM = r.maxMarks ?? r.max_marks ?? 100;
+    const hasMarks = r.obtainedMarks !== undefined && r.obtainedMarks !== null && r.obtainedMarks !== '';
+    const obtM = hasMarks ? Number(r.obtainedMarks) : 'N/A';
+    const pctVal = hasMarks && Number(maxM) > 0
+      ? Number(r.percentage ?? ((Number(obtM) / Number(maxM)) * 100).toFixed(1))
+      : 'N/A';
+    const resultStatus = hasMarks
+      ? (r.resultStatus || r.grade || (Number(pctVal) >= 35 ? 'Pass' : 'Fail'))
+      : (r.status || 'Absent / Pending');
+
+    return [
+      r.studentName || r.student_name || 'Student',
+      r.rollNumber || r.roll_number || 'N/A',
+      r.branch || campus,
+      r.standard || 'N/A',
+      r.batch || 'N/A',
+      r.examName || r.examTitle || r.exam_name || 'Test',
+      r.subject || 'N/A',
+      r.date || r.exam_date || 'N/A',
+      Number(maxM) || 0,
+      obtM,
+      pctVal !== 'N/A' ? `${pctVal}%` : 'N/A',
+      resultStatus
+    ];
+  });
+
+  const validScores = records.filter(r => r.obtainedMarks !== undefined && r.obtainedMarks !== null && r.obtainedMarks !== '');
+  const totalMax = validScores.reduce((acc, r) => acc + (Number(r.maxMarks ?? r.max_marks ?? 0)), 0);
+  const totalObtained = validScores.reduce((acc, r) => acc + (Number(r.obtainedMarks ?? 0)), 0);
+  const overallPct = totalMax > 0 ? ((totalObtained / totalMax) * 100).toFixed(1) + '%' : 'N/A';
+
+  const summary = [
+    [
+      'TOTAL TEST RECORDS:',
+      rows.length,
+      '',
+      '',
+      '',
+      '',
+      '',
+      'TOTAL MARKS:',
+      totalMax,
+      totalObtained,
+      overallPct,
+      ''
+    ]
+  ];
+
+  return exportToExcel({
+    filename: `Shubham_Academy_Student_Test_Report_${new Date().toISOString().slice(0, 10)}`,
+    sheetName: 'Student Test Results',
+    title: 'SHUBHAM ACADEMY - KOLHAPUR',
+    subtitle: 'STUDENT TEST RECORDS & EXAMINATION RESULTS REPORT',
+    campus,
+    headers,
+    rows,
+    summaryRows: summary
+  });
+}
