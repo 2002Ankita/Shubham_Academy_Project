@@ -36,6 +36,8 @@ class FeePayment(Document):
     firm_code: Optional[str] = None
     firm_name: Optional[str] = None
     collected_by: Optional[str] = None
+    cash_paid_by: Optional[str] = None
+    cash_received_by: Optional[str] = None
 
     class Settings:
         name = "fee_payments"

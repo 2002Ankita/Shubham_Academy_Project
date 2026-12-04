@@ -64,7 +64,7 @@ export function exportToExcel({
  * Standardized Export Helpers for Academy Modules
  */
 
-export function exportStudentsToExcel(students = [], campus = 'All Campuses') {
+export function exportStudentsToExcel(students = [], campus = 'All Campuses', periodLabel = '') {
   const headers = [
     'Roll Number',
     'Student Name',
@@ -101,19 +101,20 @@ export function exportStudentsToExcel(students = [], campus = 'All Campuses') {
     ['TOTAL STUDENTS:', rows.length, '', '', '', '', 'SUMMARY TOTALS:', totalFee, totalPaid, totalDues, '']
   ];
 
+  const safePeriod = periodLabel ? `_${periodLabel.replace(/[^a-zA-Z0-9]+/g, '_')}` : '';
   return exportToExcel({
-    filename: `Shubham_Classes_Kolhapur_Students_${new Date().toISOString().slice(0, 10)}`,
+    filename: `Shubham_Classes_Kolhapur_Students${safePeriod}_${new Date().toISOString().slice(0, 10)}`,
     sheetName: 'Students Directory',
     title: 'SHUBHAM CLASSES - KOLHAPUR',
-    subtitle: 'STUDENT ROSTER & FEE LEDGER AUDIT',
-    campus,
+    subtitle: periodLabel ? `STUDENT ROSTER & FEE LEDGER AUDIT (${periodLabel.toUpperCase()})` : 'STUDENT ROSTER & FEE LEDGER AUDIT',
+    campus: periodLabel ? `${campus} | Period: ${periodLabel}` : campus,
     headers,
     rows,
     summaryRows: summary
   });
 }
 
-export function exportFeesToExcel(payments = [], campus = 'All Campuses') {
+export function exportFeesToExcel(payments = [], campus = 'All Campuses', periodLabel = '') {
   const headers = [
     'Receipt / Txn ID',
     'Student Name',
@@ -145,19 +146,20 @@ export function exportFeesToExcel(payments = [], campus = 'All Campuses') {
     ['TOTAL RECEIPTS:', rows.length, '', 'TOTAL COLLECTED:', totalCollected, '', '', '', '', '']
   ];
 
+  const safePeriod = periodLabel ? `_${periodLabel.replace(/[^a-zA-Z0-9]+/g, '_')}` : '';
   return exportToExcel({
-    filename: `Shubham_Classes_Kolhapur_Fees_Collection_${new Date().toISOString().slice(0, 10)}`,
+    filename: `Shubham_Classes_Kolhapur_Fees_Collection${safePeriod}_${new Date().toISOString().slice(0, 10)}`,
     sheetName: 'Fee Collections',
     title: 'SHUBHAM CLASSES - KOLHAPUR',
-    subtitle: 'FEE COLLECTIONS & AUDIT REGISTER',
-    campus,
+    subtitle: periodLabel ? `FEE COLLECTIONS & AUDIT REGISTER (${periodLabel.toUpperCase()})` : 'FEE COLLECTIONS & AUDIT REGISTER',
+    campus: periodLabel ? `${campus} | Period: ${periodLabel}` : campus,
     headers,
     rows,
     summaryRows: summary
   });
 }
 
-export function exportSalariesToExcel(salaries = [], campus = 'All Campuses') {
+export function exportSalariesToExcel(salaries = [], campus = 'All Campuses', periodLabel = '') {
   const headers = [
     'Faculty / Staff Name',
     'Subject',
@@ -211,19 +213,20 @@ export function exportSalariesToExcel(salaries = [], campus = 'All Campuses') {
     ['TOTAL RECORDS:', rows.length, '', '', '', '', 'TOTALS:', '', totalNet, totalPaid, totalPending, '', '', '']
   ];
 
+  const safePeriod = periodLabel ? `_${periodLabel.replace(/[^a-zA-Z0-9]+/g, '_')}` : '';
   return exportToExcel({
-    filename: `Shubham_Classes_Kolhapur_Faculty_Payroll_${new Date().toISOString().slice(0, 10)}`,
+    filename: `Shubham_Classes_Kolhapur_Faculty_Payroll${safePeriod}_${new Date().toISOString().slice(0, 10)}`,
     sheetName: 'Faculty Payroll',
     title: 'SHUBHAM CLASSES - KOLHAPUR',
-    subtitle: 'FACULTY SALARY & DISBURSEMENT AUDIT',
-    campus,
+    subtitle: periodLabel ? `FACULTY SALARY & DISBURSEMENT AUDIT (${periodLabel.toUpperCase()})` : 'FACULTY SALARY & DISBURSEMENT AUDIT',
+    campus: periodLabel ? `${campus} | Period: ${periodLabel}` : campus,
     headers,
     rows,
     summaryRows: summary
   });
 }
 
-export function exportDiscountsToExcel(discounts = [], campus = 'All Campuses') {
+export function exportDiscountsToExcel(discounts = [], campus = 'All Campuses', periodLabel = '') {
   const headers = [
     'Roll Number',
     'Student Name',
@@ -264,19 +267,20 @@ export function exportDiscountsToExcel(discounts = [], campus = 'All Campuses') 
     ['TOTAL CONCESSIONS LISTED:', rows.length, '', '', 'TOTAL CONCESSION VALUE:', totalConcession, '', '', '', '', '', '']
   ];
 
+  const safePeriod = periodLabel ? `_${periodLabel.replace(/[^a-zA-Z0-9]+/g, '_')}` : '';
   return exportToExcel({
-    filename: `Shubham_Classes_Kolhapur_Fee_Concessions_${new Date().toISOString().slice(0, 10)}`,
+    filename: `Shubham_Classes_Kolhapur_Fee_Concessions${safePeriod}_${new Date().toISOString().slice(0, 10)}`,
     sheetName: 'Fee Concessions',
     title: 'SHUBHAM CLASSES - KOLHAPUR',
-    subtitle: 'STUDENT FEE CONCESSIONS & APPROVALS AUDIT',
-    campus,
+    subtitle: periodLabel ? `STUDENT FEE CONCESSIONS & APPROVALS AUDIT (${periodLabel.toUpperCase()})` : 'STUDENT FEE CONCESSIONS & APPROVALS AUDIT',
+    campus: periodLabel ? `${campus} | Period: ${periodLabel}` : campus,
     headers,
     rows,
     summaryRows: summary
   });
 }
 
-export function exportBooksFeesToExcel(payments = [], campus = 'All Campuses') {
+export function exportBooksFeesToExcel(payments = [], campus = 'All Campuses', periodLabel = '') {
   const headers = [
     'Student Name',
     'Admission / Roll No.',
@@ -356,19 +360,20 @@ export function exportBooksFeesToExcel(payments = [], campus = 'All Campuses') {
     ]
   ];
 
+  const safePeriod = periodLabel ? `_${periodLabel.replace(/[^a-zA-Z0-9]+/g, '_')}` : '';
   return exportToExcel({
-    filename: `Shubham_Academy_Books_Fee_Abhishek_Traders_${new Date().toISOString().slice(0, 10)}`,
+    filename: `Shubham_Academy_Books_Fee_Abhishek_Traders${safePeriod}_${new Date().toISOString().slice(0, 10)}`,
     sheetName: 'Books Fee Collection',
     title: 'SHUBHAM ACADEMY - KOLHAPUR',
-    subtitle: 'BOOKS FEE COLLECTION REPORT (VENDOR: ABHISHEK TRADERS)',
-    campus,
+    subtitle: periodLabel ? `BOOKS FEE COLLECTION REPORT — VENDOR: ABHISHEK TRADERS (${periodLabel.toUpperCase()})` : 'BOOKS FEE COLLECTION REPORT (VENDOR: ABHISHEK TRADERS)',
+    campus: periodLabel ? `${campus} | Period: ${periodLabel}` : campus,
     headers,
     rows,
     summaryRows: summary
   });
 }
 
-export function exportStudentTestsToExcel(records = [], campus = 'All Campuses') {
+export function exportStudentTestsToExcel(records = [], campus = 'All Campuses', periodLabel = '') {
   const headers = [
     'Student Name',
     'Admission / Roll No.',
@@ -433,12 +438,13 @@ export function exportStudentTestsToExcel(records = [], campus = 'All Campuses')
     ]
   ];
 
+  const safePeriod = periodLabel ? `_${periodLabel.replace(/[^a-zA-Z0-9]+/g, '_')}` : '';
   return exportToExcel({
-    filename: `Shubham_Academy_Student_Test_Report_${new Date().toISOString().slice(0, 10)}`,
+    filename: `Shubham_Academy_Student_Test_Report${safePeriod}_${new Date().toISOString().slice(0, 10)}`,
     sheetName: 'Student Test Results',
     title: 'SHUBHAM ACADEMY - KOLHAPUR',
-    subtitle: 'STUDENT TEST RECORDS & EXAMINATION RESULTS REPORT',
-    campus,
+    subtitle: periodLabel ? `STUDENT TEST RECORDS & EXAMINATION RESULTS (${periodLabel.toUpperCase()})` : 'STUDENT TEST RECORDS & EXAMINATION RESULTS REPORT',
+    campus: periodLabel ? `${campus} | Period: ${periodLabel}` : campus,
     headers,
     rows,
     summaryRows: summary

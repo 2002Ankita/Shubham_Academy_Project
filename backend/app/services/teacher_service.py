@@ -29,6 +29,13 @@ async def _format_teacher(teacher: Teacher) -> dict:
         except Exception:
             pass
     
+    from app.core.firms import normalize_branch_canonical
+    branch_val = (
+        normalize_branch_canonical(getattr(teacher, "branch", None))
+        or normalize_branch_canonical(getattr(user_obj, "branch", None) if user_obj else None)
+        or "Tarabai Park"
+    )
+
     return {
         "id": str(teacher.id),
         "employee_id": teacher.employee_id or f"EMP-{str(teacher.id)[:6].upper()}",
@@ -38,11 +45,12 @@ async def _format_teacher(teacher: Teacher) -> dict:
         "subjects": subjects,
         "assigned_batches": assigned_batches,
         "hourly_rate": teacher.hourly_rate or 0.0,
+        "branch": branch_val,
         "joining_date": teacher.joining_date,
         "status": teacher.status or "Active"
     }
 
-async def create_teacher(teacher_in: TeacherCreate) -> dict:
+async def create_teacher(teacher_in: TeacherCreate, current_user: User = None) -> dict:
     employee_id = f"EMP-{uuid.uuid4().hex[:6].upper()}"
     
     from fastapi import HTTPException
@@ -65,12 +73,20 @@ async def create_teacher(teacher_in: TeacherCreate) -> dict:
         raise HTTPException(status_code=400, detail="Mobile number already registered")
 
     from pymongo.errors import DuplicateKeyError
+    from app.core.firms import normalize_branch_canonical
+
+    role_norm = (getattr(current_user, "role", "") or "").lower().replace("-", "_") if current_user else ""
+    if role_norm == "admin" and getattr(current_user, "branch", None):
+        resolved_branch = normalize_branch_canonical(current_user.branch) or "Tarabai Park"
+    else:
+        resolved_branch = normalize_branch_canonical(getattr(teacher_in, "branch", None)) or "Tarabai Park"
 
     user = User(
         email=teacher_in.email,
         hashed_password=get_password_hash(teacher_in.password),
         full_name=teacher_in.full_name,
-        role="TEACHER"
+        role="TEACHER",
+        branch=resolved_branch,
     )
     try:
         await user.insert()
@@ -83,7 +99,8 @@ async def create_teacher(teacher_in: TeacherCreate) -> dict:
         mobile_number=teacher_in.mobile_number,
         subjects=teacher_in.subjects,
         assigned_batches=teacher_in.assigned_batches,
-        hourly_rate=teacher_in.hourly_rate
+        hourly_rate=teacher_in.hourly_rate,
+        branch=resolved_branch,
     )
     try:
         await teacher.insert()
@@ -114,9 +131,23 @@ async def create_teacher(teacher_in: TeacherCreate) -> dict:
     
     return await _format_teacher(teacher)
 
-async def get_teachers() -> list[dict]:
+async def get_teachers(branch: str = None, current_user: User = None) -> list[dict]:
+    from app.core.firms import normalize_branch_canonical
     teachers = await Teacher.find_all().to_list()
-    return [await _format_teacher(t) for t in teachers]
+    formatted = [await _format_teacher(t) for t in teachers]
+
+    role_norm = (getattr(current_user, "role", "") or "").lower().replace("-", "_") if current_user else ""
+    target_branch = branch
+    if role_norm == "admin" and getattr(current_user, "branch", None):
+        target_branch = current_user.branch
+
+    if target_branch and str(target_branch).upper() not in ["ALL", "BOTH"]:
+        tb_canon = normalize_branch_canonical(target_branch)
+        formatted = [
+            t for t in formatted
+            if normalize_branch_canonical(t.get("branch")) == tb_canon
+        ]
+    return formatted
 
 async def get_teacher_for_user(user: User) -> dict | None:
     if not user:

@@ -15,9 +15,9 @@ from app.routers.auth import oauth2_scheme
 router = APIRouter(prefix="/salary", tags=["Salary"])
 
 @router.get("", response_model=List[SalaryPaymentResponse])
-async def list_salaries(token: str = Depends(oauth2_scheme)):
-    await get_current_user(token)
-    return await get_all_salaries()
+async def list_salaries(branch: str = None, token: str = Depends(oauth2_scheme)):
+    current_user = await get_current_user(token)
+    return await get_all_salaries(branch=branch, current_user=current_user)
 
 @router.get("/me", response_model=List[SalaryPaymentResponse])
 async def list_my_salaries(token: str = Depends(oauth2_scheme)):

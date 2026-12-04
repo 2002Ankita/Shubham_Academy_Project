@@ -136,8 +136,8 @@ async def seed_fee_structures(token: str = Depends(oauth2_scheme)):
 
 @router.post("", response_model=FeePaymentResponse)
 async def collect_fee(payment_in: FeePaymentCreate, token: str = Depends(oauth2_scheme)):
-    await get_current_user(token)
-    return await add_fee_payment(payment_in)
+    current_user = await get_current_user(token)
+    return await add_fee_payment(payment_in, current_user=current_user)
 
 @router.get("", response_model=List[FeePaymentResponse])
 async def list_all_fees(

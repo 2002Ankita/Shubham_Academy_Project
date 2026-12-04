@@ -177,6 +177,7 @@ export default function AppRoutes() {
         <Route path="/admin/attendance" element={<AttendanceManagement />} />
         <Route path="/admin/attendance/report" element={<AttendanceReport />} />
         <Route path="/admin/fees" element={<AccountsProtectedRoute><FeeCollection /></AccountsProtectedRoute>} />
+        <Route path="/admin/fees/collect" element={<FeeCollection />} />
         <Route path="/admin/fees/offline-requests" element={<OfflineFeeRequests />} />
         <Route path="/admin/fees/upi-scanner" element={<BranchUpiScannerSettings />} />
         <Route path="/admin/fees/structure" element={<AccountsProtectedRoute><FeeStructure /></AccountsProtectedRoute>} />

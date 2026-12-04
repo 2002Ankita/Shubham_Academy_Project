@@ -144,6 +144,8 @@ export default function FeeReceipt() {
   const receiptGeneratedAt = rData.receiptGeneratedAt || paymentDate;
   const vendorName = rData.vendorName || 'Abhishek Traders';
   const collectedBy = rData.collectedBy || rData.collected_by || 'Academy Admin';
+  const cashPaidBy = rData.cashPaidBy || rData.cash_paid_by || '';
+  const cashReceivedBy = rData.cashReceivedBy || rData.cash_received_by || '';
   const feeHead = isBooksFee
     ? (rData.feeDescription || 'Books Fee – Abhishek Traders')
     : (rData.feeHead || rData.remarks || 'Tuition & Academic Facilities Fee');
@@ -167,9 +169,9 @@ export default function FeeReceipt() {
         <button
           type="button"
           className="btn btn-link p-0 d-inline-flex align-items-center gap-1 small text-sa-muted text-decoration-none"
-          onClick={() => navigate('/admin/fees')}
+          onClick={() => navigate('/admin/fees/collect')}
         >
-          <ArrowLeft size={16} /> Back to Fees
+          <ArrowLeft size={16} /> Back to Fee Collection
         </button>
 
         <div className="d-flex align-items-center gap-2">
@@ -236,8 +238,11 @@ export default function FeeReceipt() {
             <strong className="fs-6 text-sa-primary">{rollNumber}</strong>
           </div>
           <div className="col-6">
-            <span className="text-muted d-block">Branch:</span>
+            <span className="text-muted d-block">Branch{!isBooksFee && rData.firmName ? ' & Receiving Firm' : ''}:</span>
             <strong>{branchName}</strong>
+            {!isBooksFee && rData.firmName && (
+              <span className="d-block small text-sa-primary fw-semibold">{rData.firmName}</span>
+            )}
           </div>
           <div className="col-6 text-end">
             <span className="text-muted d-block">Standard &amp; Batch:</span>
@@ -251,6 +256,20 @@ export default function FeeReceipt() {
             <span className="text-muted d-block">Transaction / Reference No.:</span>
             <span className="font-monospace">{transactionId}</span>
           </div>
+          {String(paymentMode).toLowerCase().includes('cash') && (cashPaidBy || cashReceivedBy) && (
+            <div className="col-12">
+              <div className="p-2.5 rounded-2 border d-flex flex-wrap justify-content-between gap-2" style={{ backgroundColor: '#FFFBEB', borderColor: '#FDE68A' }}>
+                <div>
+                  <span className="text-muted small d-block">Cash Paid By (Who Paid):</span>
+                  <strong className="text-dark">{cashPaidBy || '--'}</strong>
+                </div>
+                <div className="text-end">
+                  <span className="text-muted small d-block">Cash Received By (To Whom):</span>
+                  <strong className="text-dark">{cashReceivedBy || collectedBy}</strong>
+                </div>
+              </div>
+            </div>
+          )}
           {isBooksFee && (
             <div className="col-12">
               <div className="p-2.5 rounded-2 border d-flex justify-content-between align-items-center" style={{ backgroundColor: '#FFFBEB', borderColor: '#FDE68A' }}>

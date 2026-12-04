@@ -358,6 +358,7 @@ export default function Sidebar({ isOpen, onClose, width, isStudent: propIsStude
       path: '/admin/fees/pending',
       badge: pendingOfflineCount > 0 ? pendingOfflineCount : undefined,
       matchPrefixes: [
+        '/admin/fees/collect',
         '/admin/fees/pending',
         '/admin/fees/offline-requests',
         '/admin/fees/upi-scanner',
@@ -367,6 +368,7 @@ export default function Sidebar({ isOpen, onClose, width, isStudent: propIsStude
         '/admin/fees/reminders'
       ],
       children: [
+        { label: 'Fee Collection (Firm-wise)', path: '/admin/fees/collect', isNew: true },
         { label: 'Fee Defaulters & Recovery', path: '/admin/fees/pending' },
         { label: 'Cash & Cheque Requests', path: '/admin/fees/offline-requests', badge: pendingOfflineCount, isNew: true },
         { label: 'Branch UPI Scanner & QR', path: '/admin/fees/upi-scanner', isNew: true },

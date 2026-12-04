@@ -85,7 +85,12 @@ def normalize_branch_canonical(raw_branch: Optional[str]) -> Optional[str]:
 
 
 def normalize_standard_short(raw_std: Optional[str], fallback_batch: str = "") -> str:
-    combined = f"{raw_std or ''} {fallback_batch or ''}".lower()
+    rs = str(raw_std or "").lower()
+    if "11" in rs and "12" not in rs:
+        return "11th"
+    if "12" in rs and "11" not in rs:
+        return "12th"
+    combined = f"{rs} {str(fallback_batch or '').lower()}"
     if "12" in combined:
         return "12th"
     if "11" in combined:

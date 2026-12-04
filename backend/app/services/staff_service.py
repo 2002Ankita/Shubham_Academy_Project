@@ -250,6 +250,42 @@ async def create_staff_salary_payment(req: StaffSalaryPaymentCreate, current_use
         created_by=(getattr(current_user, "full_name", None) or "Academy Admin") if current_user else "Academy Admin",
     )
     await record.insert()
+
+    # Notify Super Admin when a non-teaching staff salary payment is recorded
+    try:
+        from app.models.notices import Notice
+        super_user = (
+            await User.find_one(User.role == "super_admin")
+            or await User.find_one(User.role == "SUPER_ADMIN")
+            or await User.find_one(User.role == "superadmin")
+            or await User.find_one(User.role == "admin")
+            or await User.find_one(User.role == "ADMIN")
+        )
+        if super_user:
+            notice = Notice(
+                title=f"💸 Staff Salary Paid: {staff_name} (₹{amount:,.2f}) • {month_label}",
+                content=(
+                    f"Non-teaching staff salary disbursement summary:\n"
+                    f"• Salary Month: {month_label}\n"
+                    f"• Staff Member: {staff_name} ({emp_id})\n"
+                    f"• Designation: {designation}\n"
+                    f"• Paying Firm: {firm_info['display_name']}\n"
+                    f"• Payment Mode: {'Online' if mode_cat == 'Online' else 'Cash'}\n"
+                    f"• Salary Paid: ₹{amount:,.2f}\n"
+                    f"• Transaction Ref: {txn_ref}\n"
+                    f"• Branch: {branch_val}"
+                ),
+                target_audiences=["SUPER_ADMIN", "ADMIN"],
+                category="Salary & Accounts",
+                priority="High",
+                branch=branch_val,
+                batch="Non-Teaching Staff",
+                created_by=super_user,
+            )
+            await notice.insert()
+    except Exception as notify_err:
+        print("Staff salary notice dispatch warning:", notify_err)
+
     return _format_staff_salary(record)
 
 

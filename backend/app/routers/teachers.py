@@ -23,15 +23,15 @@ async def add_teacher(
     user_role = (getattr(current_user, "role", "") or "").upper().replace("-", "_")
     if user_role not in ["ADMIN", "SUPER_ADMIN"]:
         raise HTTPException(status_code=403, detail="Only Admins can register new teachers")
-    return await create_teacher(teacher_in)
+    return await create_teacher(teacher_in, current_user=current_user)
 
 @router.get("", response_model=List[TeacherResponse])
-async def list_teachers(token: str = Depends(oauth2_scheme)):
+async def list_teachers(branch: str = None, token: str = Depends(oauth2_scheme)):
     current_user = await get_current_user(token)
     user_role = (getattr(current_user, "role", "") or "").upper().replace("-", "_")
     
     if user_role in ["ADMIN", "SUPER_ADMIN"]:
-        return await get_teachers()
+        return await get_teachers(branch=branch, current_user=current_user)
     elif user_role == "TEACHER":
         teacher = await get_teacher_for_user(current_user)
         if teacher:

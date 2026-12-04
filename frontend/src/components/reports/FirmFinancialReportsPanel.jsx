@@ -42,33 +42,122 @@ const REPORT_CATEGORIES = [
 
 const fmtINR = (val) => `₹ ${Number(val || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 
-export default function FirmFinancialReportsPanel({ fixedBranch = null, isSuperAdmin = false }) {
+export default function FirmFinancialReportsPanel({
+  fixedBranch = null,
+  isSuperAdmin = false,
+  sharedBranch = null,
+  onBranchChange = null,
+  sharedPeriod = null,
+  onPeriodChange = null,
+  sharedFilters = null,
+  onFiltersChange = null
+}) {
   const now = new Date();
-  const [reportPeriod, setReportPeriod] = useState('monthly'); // 'monthly' | 'yearly'
-  const [month, setMonth] = useState(String(now.getMonth() + 1));
-  const [year, setYear] = useState(String(now.getFullYear()));
-  const [yearMode, setYearMode] = useState('calendar'); // 'calendar' | 'financial'
-  const [financialYear, setFinancialYear] = useState(`${now.getFullYear()}-${String(now.getFullYear() + 1).slice(-2)}`);
+  const [reportPeriod, setReportPeriod] = useState(sharedPeriod?.reportPeriod || 'monthly'); // 'monthly' | 'yearly'
+  const [month, setMonth] = useState(sharedPeriod?.month || String(now.getMonth() + 1));
+  const [year, setYear] = useState(sharedPeriod?.year || String(now.getFullYear()));
+  const [yearMode, setYearMode] = useState(sharedPeriod?.yearMode || 'calendar'); // 'calendar' | 'financial'
+  const [financialYear, setFinancialYear] = useState(
+    sharedPeriod?.financialYear || `${now.getFullYear()}-${String(now.getFullYear() + 1).slice(-2)}`
+  );
 
-  const [branchFilter, setBranchFilter] = useState(!isSuperAdmin && fixedBranch ? fixedBranch : 'ALL');
-  const [firmCode, setFirmCode] = useState('ALL');
-  const [standardFilter, setStandardFilter] = useState('ALL');
-  const [batchFilter, setBatchFilter] = useState('ALL');
-  const [paymentMode, setPaymentMode] = useState('ALL');
+  const [branchFilter, setBranchFilter] = useState(
+    !isSuperAdmin && fixedBranch ? fixedBranch : (sharedBranch || 'ALL')
+  );
+  const [firmCode, setFirmCode] = useState(sharedFilters?.firmCode || 'ALL');
+  const [standardFilter, setStandardFilter] = useState(sharedFilters?.standard || 'ALL');
+  const [batchFilter, setBatchFilter] = useState(sharedFilters?.batch || 'ALL');
+  const [paymentMode, setPaymentMode] = useState(sharedFilters?.paymentMode || 'ALL');
   const [reportType, setReportType] = useState('consolidated');
+
+  // Sync upward whenever period filter changes
+  useEffect(() => {
+    if (onPeriodChange) {
+      onPeriodChange({ reportPeriod, month, year, yearMode, financialYear });
+    }
+  }, [reportPeriod, month, year, yearMode, financialYear]);
+
+  // Sync upward whenever dimension filters change
+  useEffect(() => {
+    if (onFiltersChange) {
+      onFiltersChange({
+        firmCode,
+        standard: standardFilter,
+        batch: batchFilter,
+        paymentMode
+      });
+    }
+  }, [firmCode, standardFilter, batchFilter, paymentMode]);
+
+  useEffect(() => {
+    if (onBranchChange && isSuperAdmin) {
+      onBranchChange(branchFilter);
+    }
+  }, [branchFilter]);
+
+  useEffect(() => {
+    if (isSuperAdmin && sharedBranch && sharedBranch !== branchFilter) {
+      setBranchFilter(sharedBranch);
+      setFirmCode('ALL');
+    }
+  }, [sharedBranch]);
+
+  // Sync downward if parent sharedPeriod or sharedFilters is updated externally
+  useEffect(() => {
+    if (!sharedPeriod) return;
+    if (sharedPeriod.reportPeriod && sharedPeriod.reportPeriod !== reportPeriod && sharedPeriod.reportPeriod !== 'all') {
+      setReportPeriod(sharedPeriod.reportPeriod);
+    }
+    if (sharedPeriod.month && sharedPeriod.month !== month) setMonth(sharedPeriod.month);
+    if (sharedPeriod.year && sharedPeriod.year !== year) setYear(sharedPeriod.year);
+    if (sharedPeriod.yearMode && sharedPeriod.yearMode !== yearMode) setYearMode(sharedPeriod.yearMode);
+    if (sharedPeriod.financialYear && sharedPeriod.financialYear !== financialYear) {
+      setFinancialYear(sharedPeriod.financialYear);
+    }
+  }, [
+    sharedPeriod?.reportPeriod,
+    sharedPeriod?.month,
+    sharedPeriod?.year,
+    sharedPeriod?.yearMode,
+    sharedPeriod?.financialYear
+  ]);
+
+  useEffect(() => {
+    if (!sharedFilters) return;
+    if (sharedFilters.firmCode !== undefined && sharedFilters.firmCode !== firmCode) setFirmCode(sharedFilters.firmCode);
+    if (sharedFilters.standard !== undefined && sharedFilters.standard !== standardFilter) setStandardFilter(sharedFilters.standard);
+    if (sharedFilters.batch !== undefined && sharedFilters.batch !== batchFilter) setBatchFilter(sharedFilters.batch);
+    if (sharedFilters.paymentMode !== undefined && sharedFilters.paymentMode !== paymentMode) setPaymentMode(sharedFilters.paymentMode);
+  }, [
+    sharedFilters?.firmCode,
+    sharedFilters?.standard,
+    sharedFilters?.batch,
+    sharedFilters?.paymentMode
+  ]);
 
   const [reportData, setReportData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [downloadingExcel, setDownloadingExcel] = useState(false);
+  const [downloadingKey, setDownloadingKey] = useState(null);
 
   const yearOptions = useMemo(() => {
-    const cy = now.getFullYear();
-    return [cy - 2, cy - 1, cy, cy + 1].map(String);
+    const startYear = Math.min(2024, now.getFullYear() - 2);
+    const endYear = now.getFullYear() + 15;
+    const years = [];
+    for (let y = startYear; y <= endYear; y++) {
+      years.push(String(y));
+    }
+    return years;
   }, []);
 
   const financialYearOptions = useMemo(() => {
-    const cy = now.getFullYear();
-    return [cy - 2, cy - 1, cy, cy + 1].map((y) => `${y}-${String(y + 1).slice(-2)}`);
+    const startYear = Math.min(2024, now.getFullYear() - 2);
+    const endYear = now.getFullYear() + 15;
+    const fys = [];
+    for (let y = startYear; y <= endYear; y++) {
+      fys.push(`${y}-${String(y + 1).slice(-2)}`);
+    }
+    return fys;
   }, []);
 
   const availableFirms = useMemo(() => {
@@ -78,6 +167,14 @@ export default function FirmFinancialReportsPanel({ fixedBranch = null, isSuperA
       low.includes('mangal') ? f.branch === 'Mangalvar Peth' : f.branch === 'Tarabai Park'
     );
   }, [branchFilter]);
+
+  const displayedFirms = useMemo(() => {
+    if (firmCode !== 'ALL') {
+      const matched = availableFirms.filter((f) => f.firm_code === firmCode);
+      if (matched.length > 0) return matched;
+    }
+    return availableFirms;
+  }, [availableFirms, firmCode]);
 
   const buildQueryParams = () => ({
     report_period: reportPeriod,
@@ -124,9 +221,49 @@ export default function FirmFinancialReportsPanel({ fixedBranch = null, isSuperA
     }
   };
 
+  const handleDownloadSpecificExcel = async (targetType, targetPeriod) => {
+    const key = `${targetType}_${targetPeriod}`;
+    setDownloadingKey(key);
+    try {
+      const params = {
+        ...buildQueryParams(),
+        report_period: targetPeriod,
+        report_type: targetType,
+        month: targetPeriod === 'monthly' ? month : undefined,
+        year_mode: targetPeriod === 'yearly' ? yearMode : 'calendar',
+        financial_year: targetPeriod === 'yearly' && yearMode === 'financial' ? financialYear : undefined
+      };
+      await reportService.downloadFirmFinancialExcel(params);
+      const labelMap = {
+        teacher_salary: 'Teacher Salary',
+        staff_salary: 'Staff Salary',
+        student_fees: 'Student Fee Collection',
+        consolidated: 'Consolidated Financial'
+      };
+      toast.success(`Downloaded ${targetPeriod === 'monthly' ? 'Monthly' : 'Yearly'} ${labelMap[targetType] || ''} Excel (.xlsx)!`);
+    } catch (err) {
+      console.error('Specific Excel export failed:', err);
+      toast.error(err.response?.data?.detail || 'Failed to download Excel report.');
+    } finally {
+      setDownloadingKey(null);
+    }
+  };
+
   useEffect(() => {
     handleGenerateReport(true);
-  }, []);
+  }, [
+    reportPeriod,
+    month,
+    year,
+    yearMode,
+    financialYear,
+    branchFilter,
+    firmCode,
+    standardFilter,
+    batchFilter,
+    paymentMode,
+    reportType
+  ]);
 
   const summary = reportData?.summary || {
     total_fees_collected: 0,
@@ -156,7 +293,9 @@ export default function FirmFinancialReportsPanel({ fixedBranch = null, isSuperA
               )}
             </div>
             <span className="text-muted small d-block mt-1">
-              Four independent accounting firms across Mangalwar Peth &amp; Tarabai Park — live database ledgers &amp; 5-sheet Excel exports
+              {branchFilter !== 'ALL'
+                ? `${branchFilter} branch firms (${displayedFirms.map((f) => f.firm_name).join(' & ')}) — live database ledgers & Excel exports`
+                : 'Four independent accounting firms across Mangalwar Peth & Tarabai Park — live database ledgers & 5-sheet Excel exports'}
             </span>
           </div>
 
@@ -257,14 +396,44 @@ export default function FirmFinancialReportsPanel({ fixedBranch = null, isSuperA
 
         {/* Comprehensive Filters Grid */}
         <div className="p-3 rounded-3 border bg-light-subtle">
-          <div className="d-flex align-items-center gap-1.5 mb-2 small fw-bold text-sa-charcoal">
-            <Filter size={14} className="text-sa-primary" />
-            <span>Report Filters</span>
+          <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+            <div className="d-flex align-items-center gap-1.5 small fw-bold text-sa-charcoal">
+              <Filter size={14} className="text-sa-primary" />
+              <span>Report Filters</span>
+            </div>
+            {(firmCode !== 'ALL' || standardFilter !== 'ALL' || batchFilter !== 'ALL' || paymentMode !== 'ALL') && (
+              <div className="d-flex align-items-center gap-1.5 flex-wrap">
+                <span className="badge bg-danger-subtle text-danger border border-danger-subtle" style={{ fontSize: '11px' }}>
+                  Active:{' '}
+                  {[
+                    firmCode !== 'ALL' ? availableFirms.find((f) => f.firm_code === firmCode)?.firm_name || firmCode : null,
+                    standardFilter !== 'ALL' ? standardFilter : null,
+                    batchFilter !== 'ALL' ? batchFilter : null,
+                    paymentMode !== 'ALL' ? paymentMode : null
+                  ]
+                    .filter(Boolean)
+                    .join(' • ')}
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-link btn-sm p-0 text-decoration-none text-muted fw-semibold"
+                  style={{ fontSize: '11px' }}
+                  onClick={() => {
+                    setFirmCode('ALL');
+                    setStandardFilter('ALL');
+                    setBatchFilter('ALL');
+                    setPaymentMode('ALL');
+                  }}
+                >
+                  Reset
+                </button>
+              </div>
+            )}
           </div>
-          <div className="row g-2.5">
+          <div className="d-flex flex-wrap gap-2.5 align-items-end">
             {reportPeriod === 'monthly' ? (
               <>
-                <div className="col-6 col-md-2">
+                <div style={{ flex: '1 1 130px', minWidth: '120px' }}>
                   <label className="form-label small fw-semibold mb-1">Month</label>
                   <select className="form-select form-select-sm" value={month} onChange={(e) => setMonth(e.target.value)}>
                     {MONTHS.map((m) => (
@@ -272,7 +441,7 @@ export default function FirmFinancialReportsPanel({ fixedBranch = null, isSuperA
                     ))}
                   </select>
                 </div>
-                <div className="col-6 col-md-2">
+                <div style={{ flex: '1 1 105px', minWidth: '100px' }}>
                   <label className="form-label small fw-semibold mb-1">Year</label>
                   <select className="form-select form-select-sm" value={year} onChange={(e) => setYear(e.target.value)}>
                     {yearOptions.map((y) => (
@@ -283,14 +452,14 @@ export default function FirmFinancialReportsPanel({ fixedBranch = null, isSuperA
               </>
             ) : (
               <>
-                <div className="col-6 col-md-2">
+                <div style={{ flex: '1.2 1 150px', minWidth: '140px' }}>
                   <label className="form-label small fw-semibold mb-1">Year Type</label>
                   <select className="form-select form-select-sm" value={yearMode} onChange={(e) => setYearMode(e.target.value)}>
                     <option value="calendar">Calendar Year</option>
                     <option value="financial">Financial Year (Apr–Mar)</option>
                   </select>
                 </div>
-                <div className="col-6 col-md-2">
+                <div style={{ flex: '1 1 125px', minWidth: '115px' }}>
                   <label className="form-label small fw-semibold mb-1">
                     {yearMode === 'financial' ? 'Financial Year' : 'Calendar Year'}
                   </label>
@@ -311,7 +480,7 @@ export default function FirmFinancialReportsPanel({ fixedBranch = null, isSuperA
               </>
             )}
 
-            <div className="col-12 col-md-2">
+            <div style={{ flex: '1.2 1 150px', minWidth: '140px' }}>
               <label className="form-label small fw-semibold mb-1">Branch</label>
               <select
                 className="form-select form-select-sm"
@@ -322,23 +491,31 @@ export default function FirmFinancialReportsPanel({ fixedBranch = null, isSuperA
                   setFirmCode('ALL');
                 }}
               >
-                <option value="ALL">All Branches</option>
-                <option value="Mangalvar Peth">Mangalvar Peth</option>
-                <option value="Tarabai Park">Tarabai Park</option>
+                {!isSuperAdmin && fixedBranch ? (
+                  <option value={fixedBranch}>{fixedBranch}</option>
+                ) : (
+                  <>
+                    <option value="ALL">All Branches</option>
+                    <option value="Mangalvar Peth">Mangalvar Peth</option>
+                    <option value="Tarabai Park">Tarabai Park</option>
+                  </>
+                )}
               </select>
             </div>
 
-            <div className="col-12 col-md-3">
+            <div style={{ flex: '1.8 1 210px', minWidth: '190px' }}>
               <label className="form-label small fw-semibold mb-1">Firm Selection</label>
               <select className="form-select form-select-sm" value={firmCode} onChange={(e) => setFirmCode(e.target.value)}>
-                <option value="ALL">All Firms</option>
+                <option value="ALL">
+                  {branchFilter !== 'ALL' ? `All ${branchFilter} Firms` : 'All Firms'}
+                </option>
                 {availableFirms.map((f) => (
                   <option key={f.firm_code} value={f.firm_code}>{f.display_name}</option>
                 ))}
               </select>
             </div>
 
-            <div className="col-4 col-md-1">
+            <div style={{ flex: '0.8 1 95px', minWidth: '92px' }}>
               <label className="form-label small fw-semibold mb-1">Std</label>
               <select className="form-select form-select-sm" value={standardFilter} onChange={(e) => setStandardFilter(e.target.value)}>
                 <option value="ALL">All</option>
@@ -347,7 +524,7 @@ export default function FirmFinancialReportsPanel({ fixedBranch = null, isSuperA
               </select>
             </div>
 
-            <div className="col-4 col-md-1">
+            <div style={{ flex: '0.9 1 105px', minWidth: '100px' }}>
               <label className="form-label small fw-semibold mb-1">Batch</label>
               <select className="form-select form-select-sm" value={batchFilter} onChange={(e) => setBatchFilter(e.target.value)}>
                 <option value="ALL">All</option>
@@ -357,7 +534,7 @@ export default function FirmFinancialReportsPanel({ fixedBranch = null, isSuperA
               </select>
             </div>
 
-            <div className="col-4 col-md-1">
+            <div style={{ flex: '0.9 1 105px', minWidth: '100px' }}>
               <label className="form-label small fw-semibold mb-1">Mode</label>
               <select className="form-select form-select-sm" value={paymentMode} onChange={(e) => setPaymentMode(e.target.value)}>
                 <option value="ALL">All</option>
@@ -366,6 +543,59 @@ export default function FirmFinancialReportsPanel({ fixedBranch = null, isSuperA
               </select>
             </div>
           </div>
+        </div>
+      </div>
+
+      {/* Dedicated Separate Excel Exports Bar (Monthly & Yearly across All Categories) */}
+      <div className="sa-card p-3.5 bg-white border rounded-4 shadow-xs">
+        <div className="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-2 mb-2.5">
+          <div className="d-flex align-items-center gap-2">
+            <FileSpreadsheet size={17} className="text-success" />
+            <span className="fw-bold text-sa-charcoal" style={{ fontSize: '13.5px' }}>
+              Separate Excel Workbooks — Monthly &amp; Yearly
+            </span>
+          </div>
+          <span className="text-muted small">
+            Each workbook includes Consolidated Summary, Monthly Breakdown, dedicated category sheets &amp; {branchFilter !== 'ALL' ? branchFilter : 'all scoped'} firm sheets
+          </span>
+        </div>
+        <div className="row g-2">
+          {[
+            { id: 'teacher_salary', title: 'Teacher Salary Report' },
+            { id: 'staff_salary', title: 'Staff Salary Report' },
+            { id: 'student_fees', title: 'Student Fee Collection Report' },
+            { id: 'consolidated', title: 'Consolidated Financial Report' }
+          ].map((item) => (
+            <div key={item.id} className="col-12 col-sm-6 col-xl-3">
+              <div className="p-2.5 border rounded-3 bg-light-subtle d-flex flex-column gap-2 h-100">
+                <div className="fw-semibold text-sa-charcoal" style={{ fontSize: '12.5px' }}>{item.title}</div>
+                <div className="d-flex gap-1.5">
+                  <button
+                    type="button"
+                    className={`btn btn-xs flex-fill fw-semibold d-inline-flex align-items-center justify-content-center gap-1 ${reportPeriod === 'monthly' ? 'btn-outline-danger' : 'btn-outline-secondary'
+                      }`}
+                    style={{ fontSize: '11.5px', padding: '4px 8px' }}
+                    disabled={Boolean(downloadingKey)}
+                    onClick={() => handleDownloadSpecificExcel(item.id, 'monthly')}
+                  >
+                    <FileSpreadsheet size={12} />
+                    <span>{downloadingKey === `${item.id}_monthly` ? 'Exporting...' : 'Monthly .xlsx'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`btn btn-xs flex-fill fw-semibold d-inline-flex align-items-center justify-content-center gap-1 ${reportPeriod === 'yearly' ? 'btn-outline-success' : 'btn-outline-secondary'
+                      }`}
+                    style={{ fontSize: '11.5px', padding: '4px 8px' }}
+                    disabled={Boolean(downloadingKey)}
+                    onClick={() => handleDownloadSpecificExcel(item.id, 'yearly')}
+                  >
+                    <FileSpreadsheet size={12} />
+                    <span>{downloadingKey === `${item.id}_yearly` ? 'Exporting...' : 'Yearly .xlsx'}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          ))}
         </div>
       </div>
 
@@ -431,31 +661,43 @@ export default function FirmFinancialReportsPanel({ fixedBranch = null, isSuperA
       {reportData && (reportType === 'consolidated' || reportType === 'firm_wise') && (
         <div className="sa-card p-4 bg-white border rounded-4 shadow-xs">
           <h5 className="fw-bold text-sa-charcoal mb-3 fs-6">
-            Consolidated Four-Firm Financial Matrix ({reportData.period_label})
+            {displayedFirms.length === 4
+              ? 'Consolidated Four-Firm Financial Matrix'
+              : branchFilter !== 'ALL'
+                ? `Consolidated ${branchFilter} Financial Matrix`
+                : 'Consolidated Financial Matrix'}{' '}
+            ({reportData.period_label})
           </h5>
           <div className="table-responsive">
             <table className="table table-bordered table-hover align-middle mb-0" style={{ fontSize: '13px' }}>
               <thead className="table-light">
                 <tr>
                   <th className="fw-bold">Financial Category</th>
-                  <th className="text-end fw-bold">Shubham Tutorial<br /><span className="text-muted fw-normal small">(Mangalwar • Morning)</span></th>
-                  <th className="text-end fw-bold">Shubham Academy<br /><span className="text-muted fw-normal small">(Mangalwar • Afternoon)</span></th>
-                  <th className="text-end fw-bold">Shubham Coaching Classes<br /><span className="text-muted fw-normal small">(Tarabai • 11th)</span></th>
-                  <th className="text-end fw-bold">Shubham Academy<br /><span className="text-muted fw-normal small">(Tarabai • 12th)</span></th>
+                  {displayedFirms.map((f) => (
+                    <th key={f.firm_code} className="text-end fw-bold">
+                      {f.firm_name}
+                      <br />
+                      <span className="text-muted fw-normal small">
+                        {f.branch === 'Mangalvar Peth'
+                          ? `(Mangalwar • ${f.timing.replace(' Batch', '')})`
+                          : `(Tarabai • ${f.standards.join(', ')})`}
+                      </span>
+                    </th>
+                  ))}
                   <th className="text-end fw-bold bg-warning-subtle">Combined Total</th>
                 </tr>
               </thead>
               <tbody>
                 {(reportData.consolidated_rows || []).map((row) => {
                   const isHighlight = row.category === 'Total Salary Expense' || row.category === 'Student Fee Collection';
+                  const rowTotal = displayedFirms.reduce((acc, f) => acc + Number(row[f.firm_code] || 0), 0);
                   return (
                     <tr key={row.category} className={isHighlight ? 'table-warning fw-bold' : ''}>
                       <td className="fw-semibold">{row.category}</td>
-                      <td className="text-end">{fmtINR(row.SHUBHAM_TUTORIAL_MP)}</td>
-                      <td className="text-end">{fmtINR(row.SHUBHAM_ACADEMY_MP)}</td>
-                      <td className="text-end">{fmtINR(row.SHUBHAM_COACHING_TP)}</td>
-                      <td className="text-end">{fmtINR(row.SHUBHAM_ACADEMY_TP)}</td>
-                      <td className="text-end fw-bold bg-warning-subtle">{fmtINR(row.combined_total)}</td>
+                      {displayedFirms.map((f) => (
+                        <td key={f.firm_code} className="text-end">{fmtINR(row[f.firm_code])}</td>
+                      ))}
+                      <td className="text-end fw-bold bg-warning-subtle">{fmtINR(rowTotal)}</td>
                     </tr>
                   );
                 })}
@@ -465,7 +707,7 @@ export default function FirmFinancialReportsPanel({ fixedBranch = null, isSuperA
 
           {reportType === 'firm_wise' && (
             <div className="row g-3 mt-3">
-              {FIRMS.map((f) => {
+              {displayedFirms.map((f) => {
                 const b = reportData.by_firm?.[f.firm_code] || {};
                 const netBal = Number(b.fee_total || 0) - Number(b.total_salary_expense || 0);
                 return (
@@ -498,7 +740,9 @@ export default function FirmFinancialReportsPanel({ fixedBranch = null, isSuperA
       {reportData && reportType === 'teacher_salary' && (
         <div className="sa-card p-4 bg-white border rounded-4 shadow-xs">
           <h5 className="fw-bold text-sa-charcoal mb-3 fs-6">
-            Teacher Salary Disbursement Report ({reportData.period_label} • Yearly: {reportData.year_label})
+            {reportPeriod === 'yearly'
+              ? `Teacher Salary Disbursement Report (${reportData.period_label} • Annual Summary)`
+              : `Teacher Salary Disbursement Report (${reportData.period_label} • Yearly Context: ${reportData.year_label})`}
           </h5>
           {reportData.teacher_salary?.teacher_wise?.length > 0 && (
             <div className="table-responsive mb-4">
@@ -575,7 +819,9 @@ export default function FirmFinancialReportsPanel({ fixedBranch = null, isSuperA
       {reportData && reportType === 'staff_salary' && (
         <div className="sa-card p-4 bg-white border rounded-4 shadow-xs">
           <h5 className="fw-bold text-sa-charcoal mb-3 fs-6">
-            Non-Teaching Staff Salary Report ({reportData.period_label} • Yearly: {reportData.year_label})
+            {reportPeriod === 'yearly'
+              ? `Non-Teaching Staff Salary Report (${reportData.period_label} • Annual Summary)`
+              : `Non-Teaching Staff Salary Report (${reportData.period_label} • Yearly Context: ${reportData.year_label})`}
           </h5>
           {reportData.staff_salary?.staff_wise?.length > 0 && (
             <div className="table-responsive mb-4">
@@ -652,7 +898,9 @@ export default function FirmFinancialReportsPanel({ fixedBranch = null, isSuperA
       {reportData && reportType === 'student_fees' && (
         <div className="sa-card p-4 bg-white border rounded-4 shadow-xs">
           <h5 className="fw-bold text-sa-charcoal mb-3 fs-6">
-            Firm-wise Student Fee Collection Report ({reportData.period_label})
+            {reportPeriod === 'yearly'
+              ? `Firm-wise Student Fee Collection Report (${reportData.period_label} • Annual Summary)`
+              : `Firm-wise Student Fee Collection Report (${reportData.period_label} • Yearly Context: ${reportData.year_label})`}
           </h5>
           {reportData.student_fees?.standard_batch_summary?.length > 0 && (
             <div className="table-responsive mb-4">
@@ -678,6 +926,42 @@ export default function FirmFinancialReportsPanel({ fixedBranch = null, isSuperA
                       <td className="text-end">{fmtINR(sb.cash_total)}</td>
                       <td className="text-end">{fmtINR(sb.online_total)}</td>
                       <td className="text-end fw-bold text-success">{fmtINR(sb.total_collected)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {reportData.student_fees?.student_wise?.length > 0 && (
+            <div className="table-responsive mb-4">
+              <h6 className="fw-bold text-sa-charcoal mb-2" style={{ fontSize: '13px' }}>
+                Student-wise Fee Collection Summary ({reportPeriod === 'yearly' ? 'Annual Breakdown' : 'Period vs Yearly'})
+              </h6>
+              <table className="table table-sm table-bordered align-middle" style={{ fontSize: '12.5px' }}>
+                <thead className="table-light">
+                  <tr>
+                    <th>Student Name</th>
+                    <th>Student ID</th>
+                    <th>Firm Name</th>
+                    <th>Std / Batch</th>
+                    <th className="text-end">Cash Paid</th>
+                    <th className="text-end">Online Paid</th>
+                    <th className="text-end">Period Paid</th>
+                    <th className="text-end">Yearly Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {reportData.student_fees.student_wise.map((sw, i) => (
+                    <tr key={i}>
+                      <td className="fw-semibold">{sw.student_name}</td>
+                      <td>{sw.student_id}</td>
+                      <td>{sw.firm_name}</td>
+                      <td>{sw.standard} • {sw.batch}</td>
+                      <td className="text-end">{fmtINR(sw.cash_paid)}</td>
+                      <td className="text-end">{fmtINR(sw.online_paid)}</td>
+                      <td className="text-end fw-bold">{fmtINR(sw.period_total ?? sw.total_paid)}</td>
+                      <td className="text-end fw-bold text-primary">{fmtINR(sw.yearly_total ?? sw.total_paid)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -721,6 +1005,151 @@ export default function FirmFinancialReportsPanel({ fixedBranch = null, isSuperA
                   ))
                 )}
               </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* Month-by-Month Summary Across Selected Year (Monthly highlights selected month; Yearly shows full 12-month audit) */}
+      {reportData?.monthly_breakdown?.length > 0 && (
+        <div className="sa-card p-4 bg-white border rounded-4 shadow-xs">
+          <div className="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2 mb-3">
+            <div>
+              <h5 className="fw-bold text-sa-charcoal m-0 fs-6">
+                Month-by-Month{' '}
+                {reportType === 'teacher_salary'
+                  ? 'Teacher Salary Breakdown'
+                  : reportType === 'staff_salary'
+                    ? 'Staff Salary Breakdown'
+                    : reportType === 'student_fees'
+                      ? 'Student Fee Collection Breakdown'
+                      : 'Financial Summary'}{' '}
+                ({reportData.year_label})
+              </h5>
+              <span className="text-muted small">
+                {reportPeriod === 'monthly'
+                  ? `Showing monthly comparison for ${reportData.year_label} (selected month highlighted)`
+                  : `Complete 12-month distribution for ${reportData.year_label}`}
+              </span>
+            </div>
+            <span className={`badge rounded-pill px-3 py-1.5 ${reportPeriod === 'yearly' ? 'bg-success-subtle text-success' : 'bg-primary-subtle text-primary'}`}>
+              Mode: {reportPeriod === 'yearly' ? 'Yearly View' : 'Monthly View'}
+            </span>
+          </div>
+
+          <div className="table-responsive">
+            <table className="table table-sm table-bordered table-hover align-middle mb-0" style={{ fontSize: '12.5px' }}>
+              <thead className="table-light">
+                <tr>
+                  <th>Month</th>
+                  {reportType === 'teacher_salary' ? (
+                    <>
+                      <th className="text-end">Cash Paid</th>
+                      <th className="text-end">Online Paid</th>
+                      <th className="text-end bg-warning-subtle">Total Teacher Salary</th>
+                    </>
+                  ) : reportType === 'staff_salary' ? (
+                    <>
+                      <th className="text-end">Cash Paid</th>
+                      <th className="text-end">Online Paid</th>
+                      <th className="text-end bg-warning-subtle">Total Staff Salary</th>
+                    </>
+                  ) : reportType === 'student_fees' ? (
+                    <>
+                      <th className="text-end">Cash Collection</th>
+                      <th className="text-end">Online Collection</th>
+                      <th className="text-end bg-warning-subtle">Total Fee Collection</th>
+                    </>
+                  ) : (
+                    <>
+                      <th className="text-end">Fee Cash</th>
+                      <th className="text-end">Fee Online</th>
+                      <th className="text-end">Total Fees</th>
+                      <th className="text-end">Teacher Salary</th>
+                      <th className="text-end">Staff Salary</th>
+                      <th className="text-end">Total Salary</th>
+                      <th className="text-end bg-warning-subtle">Net Balance</th>
+                    </>
+                  )}
+                </tr>
+              </thead>
+              <tbody>
+                {reportData.monthly_breakdown.map((m) => (
+                  <tr key={m.month_key} className={m.is_selected ? 'table-warning fw-bold' : ''}>
+                    <td>
+                      <span className="fw-semibold">{m.month_label}</span>
+                      {m.is_selected && (
+                        <span className="badge bg-danger ms-2" style={{ fontSize: '10px' }}>Selected</span>
+                      )}
+                    </td>
+                    {reportType === 'teacher_salary' ? (
+                      <>
+                        <td className="text-end">{fmtINR(m.teacher_salary_cash)}</td>
+                        <td className="text-end">{fmtINR(m.teacher_salary_online)}</td>
+                        <td className="text-end fw-bold bg-warning-subtle">{fmtINR(m.teacher_salary_total)}</td>
+                      </>
+                    ) : reportType === 'staff_salary' ? (
+                      <>
+                        <td className="text-end">{fmtINR(m.staff_salary_cash)}</td>
+                        <td className="text-end">{fmtINR(m.staff_salary_online)}</td>
+                        <td className="text-end fw-bold bg-warning-subtle">{fmtINR(m.staff_salary_total)}</td>
+                      </>
+                    ) : reportType === 'student_fees' ? (
+                      <>
+                        <td className="text-end">{fmtINR(m.fee_cash)}</td>
+                        <td className="text-end">{fmtINR(m.fee_online)}</td>
+                        <td className="text-end fw-bold text-success bg-warning-subtle">{fmtINR(m.fee_total)}</td>
+                      </>
+                    ) : (
+                      <>
+                        <td className="text-end">{fmtINR(m.fee_cash)}</td>
+                        <td className="text-end">{fmtINR(m.fee_online)}</td>
+                        <td className="text-end text-success fw-semibold">{fmtINR(m.fee_total)}</td>
+                        <td className="text-end text-danger">{fmtINR(m.teacher_salary_total)}</td>
+                        <td className="text-end text-danger">{fmtINR(m.staff_salary_total)}</td>
+                        <td className="text-end fw-semibold text-danger">{fmtINR(m.total_salary_expense)}</td>
+                        <td className={`text-end fw-bold bg-warning-subtle ${m.net_surplus >= 0 ? 'text-success' : 'text-danger'}`}>
+                          {fmtINR(m.net_surplus)}
+                        </td>
+                      </>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot className="table-light fw-bold">
+                <tr>
+                  <td>Yearly Total ({reportData.year_label})</td>
+                  {reportType === 'teacher_salary' ? (
+                    <>
+                      <td className="text-end">{fmtINR(reportData.monthly_breakdown.reduce((a, b) => a + b.teacher_salary_cash, 0))}</td>
+                      <td className="text-end">{fmtINR(reportData.monthly_breakdown.reduce((a, b) => a + b.teacher_salary_online, 0))}</td>
+                      <td className="text-end bg-warning-subtle">{fmtINR(reportData.monthly_breakdown.reduce((a, b) => a + b.teacher_salary_total, 0))}</td>
+                    </>
+                  ) : reportType === 'staff_salary' ? (
+                    <>
+                      <td className="text-end">{fmtINR(reportData.monthly_breakdown.reduce((a, b) => a + b.staff_salary_cash, 0))}</td>
+                      <td className="text-end">{fmtINR(reportData.monthly_breakdown.reduce((a, b) => a + b.staff_salary_online, 0))}</td>
+                      <td className="text-end bg-warning-subtle">{fmtINR(reportData.monthly_breakdown.reduce((a, b) => a + b.staff_salary_total, 0))}</td>
+                    </>
+                  ) : reportType === 'student_fees' ? (
+                    <>
+                      <td className="text-end">{fmtINR(reportData.monthly_breakdown.reduce((a, b) => a + b.fee_cash, 0))}</td>
+                      <td className="text-end">{fmtINR(reportData.monthly_breakdown.reduce((a, b) => a + b.fee_online, 0))}</td>
+                      <td className="text-end bg-warning-subtle text-success">{fmtINR(reportData.monthly_breakdown.reduce((a, b) => a + b.fee_total, 0))}</td>
+                    </>
+                  ) : (
+                    <>
+                      <td className="text-end">{fmtINR(reportData.monthly_breakdown.reduce((a, b) => a + b.fee_cash, 0))}</td>
+                      <td className="text-end">{fmtINR(reportData.monthly_breakdown.reduce((a, b) => a + b.fee_online, 0))}</td>
+                      <td className="text-end text-success">{fmtINR(reportData.monthly_breakdown.reduce((a, b) => a + b.fee_total, 0))}</td>
+                      <td className="text-end text-danger">{fmtINR(reportData.monthly_breakdown.reduce((a, b) => a + b.teacher_salary_total, 0))}</td>
+                      <td className="text-end text-danger">{fmtINR(reportData.monthly_breakdown.reduce((a, b) => a + b.staff_salary_total, 0))}</td>
+                      <td className="text-end text-danger">{fmtINR(reportData.monthly_breakdown.reduce((a, b) => a + b.total_salary_expense, 0))}</td>
+                      <td className="text-end bg-warning-subtle">{fmtINR(reportData.monthly_breakdown.reduce((a, b) => a + b.net_surplus, 0))}</td>
+                    </>
+                  )}
+                </tr>
+              </tfoot>
             </table>
           </div>
         </div>

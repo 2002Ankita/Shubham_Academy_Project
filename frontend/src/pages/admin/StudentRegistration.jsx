@@ -20,7 +20,9 @@ import {
   Layers,
   Sparkles,
   BookOpen,
-  Printer
+  Printer,
+  Building2,
+  CheckCircle2
 } from 'lucide-react';
 import studentService from '../../services/studentService';
 import batchService from '../../services/batchService';
@@ -38,6 +40,7 @@ import {
   getCenterTypesForBranch,
   getDefaultCenterType
 } from '../../config/branchBatchConfig';
+import { getFirmsForBranch, getFirmByCode } from '../../config/firmConfig';
 import { getUserBranch } from '../../utils/branchUtils';
 
 export const STANDARD_BATCHES = [
@@ -146,6 +149,12 @@ export default function StudentRegistration() {
     totalFees: 55000,
     paidFees: 15000,
     remainingFees: 40000,
+    initialFeeFirmCode: isMangal ? 'SHUBHAM_TUTORIAL_MP' : 'SHUBHAM_COACHING_TP',
+    initialFeePaymentMode: 'Cash',
+    initialFeeOnlineChannel: 'Online - UPI',
+    initialFeeTransactionRef: '',
+    initialFeeCashPaidBy: '',
+    initialFeeCashReceivedBy: user?.full_name || user?.name || '',
     booksFeeTotal: '',
     booksFeePaid: '',
     booksFeePaymentMode: 'Cash',
@@ -418,6 +427,14 @@ export default function StudentRegistration() {
     const fullBatch = `${currentAcademic} ${newBranch}${newSession ? ` (${newSession})` : ''}`;
 
     const validCenterTypes = getCenterTypesForBranch(newBranch);
+    const branchFirms = getFirmsForBranch(newBranch);
+    const currentFirmValid = branchFirms.some((f) => f.firm_code === formData.initialFeeFirmCode);
+    if (!currentFirmValid) {
+      setFormData((prev) => ({
+        ...prev,
+        initialFeeFirmCode: branchFirms[0]?.firm_code || ''
+      }));
+    }
     const newCenterType = validCenterTypes.includes(formData.centerType)
       ? formData.centerType
       : (validCenterTypes[0] || getDefaultCenterType(newBranch));
@@ -586,6 +603,22 @@ export default function StudentRegistration() {
       errs.paidFees = 'Paid amount cannot exceed total course fee';
     }
 
+    if (paid > 0) {
+      if (!formData.initialFeeFirmCode) {
+        errs.initialFeeFirmCode = 'Please select the Receiving Firm for initial fee payment';
+      }
+      if (formData.initialFeePaymentMode === 'Cash') {
+        if (!formData.initialFeeCashPaidBy || !formData.initialFeeCashPaidBy.trim()) {
+          errs.initialFeeCashPaidBy = 'Please enter who paid the cash';
+        }
+        if (!formData.initialFeeCashReceivedBy || !formData.initialFeeCashReceivedBy.trim()) {
+          errs.initialFeeCashReceivedBy = 'Please enter to whom cash was paid';
+        }
+      } else if (!formData.initialFeeTransactionRef || !formData.initialFeeTransactionRef.trim()) {
+        errs.initialFeeTransactionRef = 'Transaction ID / Reference is required for Online payment';
+      }
+    }
+
     const bkTotal = formData.booksFeeTotal === '' ? 0 : Number(formData.booksFeeTotal);
     const bkPaid = formData.booksFeePaid === '' ? 0 : Number(formData.booksFeePaid);
     if (isNaN(bkTotal) || bkTotal < 0) {
@@ -671,6 +704,17 @@ export default function StudentRegistration() {
         paid_fees: paidFees,
         remainingFees: remainingFees,
         remaining_fees: remainingFees,
+        initial_fee_firm_code: formData.initialFeeFirmCode || undefined,
+        initial_fee_firm_name: getFirmByCode(formData.initialFeeFirmCode)?.display_name || undefined,
+        initial_fee_payment_mode:
+          formData.initialFeePaymentMode === 'Cash'
+            ? 'Cash'
+            : (formData.initialFeeOnlineChannel || 'Online - UPI'),
+        initial_fee_transaction_ref: formData.initialFeeTransactionRef?.trim() || undefined,
+        initial_fee_cash_paid_by:
+          formData.initialFeePaymentMode === 'Cash' ? formData.initialFeeCashPaidBy?.trim() : undefined,
+        initial_fee_cash_received_by:
+          formData.initialFeePaymentMode === 'Cash' ? formData.initialFeeCashReceivedBy?.trim() : undefined,
         booksFeeTotal: effectiveBooksTotal,
         books_fee_total: effectiveBooksTotal,
         booksFeePaid: booksPaid,
@@ -1400,6 +1444,174 @@ export default function StudentRegistration() {
                 </div>
               </div>
 
+              {/* Strict Firm & Payment Mode (Cash / Online + Who Paid & To Whom) for Initial Downpayment */}
+              {Number(formData.paidFees) > 0 && (
+                <div className="p-3 p-md-3.5 rounded-3 border bg-light-subtle mb-4">
+                  <div className="d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-2 mb-3 pb-2 border-bottom">
+                    <div className="d-flex align-items-center gap-2">
+                      <Building2 size={16} className="text-sa-primary" />
+                      <span className="fw-bold small text-sa-charcoal">
+                        Initial Fee Collection — Firm &amp; Payment Details ({formData.branch})
+                      </span>
+                    </div>
+                    <span className="badge bg-danger-subtle text-danger border border-danger-subtle" style={{ fontSize: '11px' }}>
+                      Strict Firm Assignment
+                    </span>
+                  </div>
+
+                  {/* Receiving Firm Selection (Strictly scoped to active branch) */}
+                  <div className="mb-3">
+                    <label className="form-label small fw-semibold text-sa-charcoal mb-1.5 d-block">
+                      Receiving Firm ({formData.branch} Branch Only) <span className="text-danger">*</span>
+                    </label>
+                    <div className="d-flex flex-wrap gap-2">
+                      {getFirmsForBranch(formData.branch).map((f) => {
+                        const active = formData.initialFeeFirmCode === f.firm_code;
+                        return (
+                          <button
+                            key={f.firm_code}
+                            type="button"
+                            disabled={loading}
+                            onClick={() => {
+                              setFormData((prev) => ({ ...prev, initialFeeFirmCode: f.firm_code }));
+                              if (errors.initialFeeFirmCode) {
+                                setErrors((prev) => ({ ...prev, initialFeeFirmCode: '' }));
+                              }
+                            }}
+                            className={`btn btn-sm px-3 py-2 fw-semibold d-inline-flex align-items-center gap-2 ${
+                              active ? 'btn-danger shadow-xs' : 'btn-outline-secondary bg-white'
+                            }`}
+                            style={active ? { backgroundColor: '#8B1216', borderColor: '#8B1216' } : {}}
+                          >
+                            <CheckCircle2 size={14} />
+                            <span>{f.display_name}</span>
+                            <span
+                              className={`badge ${active ? 'bg-white text-danger' : 'bg-light text-muted border'}`}
+                              style={{ fontSize: '10px' }}
+                            >
+                              {f.timing}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {errors.initialFeeFirmCode && (
+                      <div className="text-danger small mt-1">{errors.initialFeeFirmCode}</div>
+                    )}
+                  </div>
+
+                  {/* Payment Mode: Cash or Online */}
+                  <div className="row g-3">
+                    <div className="col-12 col-md-4">
+                      <label className="form-label small fw-semibold text-sa-charcoal mb-1">
+                        Payment Mode <span className="text-danger">*</span>
+                      </label>
+                      <div className="btn-group w-100" role="group" aria-label="Initial Payment Mode">
+                        {['Cash', 'Online'].map((modeOpt) => {
+                          const active = formData.initialFeePaymentMode === modeOpt;
+                          return (
+                            <button
+                              key={modeOpt}
+                              type="button"
+                              disabled={loading}
+                              onClick={() =>
+                                setFormData((prev) => ({ ...prev, initialFeePaymentMode: modeOpt }))
+                              }
+                              className={`btn btn-sm py-2 fw-semibold ${
+                                active ? 'btn-danger' : 'btn-outline-secondary bg-white'
+                              }`}
+                              style={active ? { backgroundColor: '#8B1216', borderColor: '#8B1216' } : {}}
+                            >
+                              {modeOpt}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {formData.initialFeePaymentMode === 'Cash' ? (
+                      <>
+                        <div className="col-12 col-md-4">
+                          <label className="form-label small fw-semibold text-sa-charcoal mb-1">
+                            Cash Paid By (Who Paid Cash) <span className="text-danger">*</span>
+                          </label>
+                          <input
+                            type="text"
+                            name="initialFeeCashPaidBy"
+                            value={formData.initialFeeCashPaidBy}
+                            onChange={handleInputChange}
+                            placeholder="e.g. Parent / Student Name"
+                            className={`form-control form-control-sm ${errors.initialFeeCashPaidBy ? 'is-invalid' : ''}`}
+                            style={{ height: '38px' }}
+                            disabled={loading}
+                          />
+                          {errors.initialFeeCashPaidBy && (
+                            <div className="invalid-feedback">{errors.initialFeeCashPaidBy}</div>
+                          )}
+                        </div>
+                        <div className="col-12 col-md-4">
+                          <label className="form-label small fw-semibold text-sa-charcoal mb-1">
+                            Cash Received By (To Whom Paid) <span className="text-danger">*</span>
+                          </label>
+                          <input
+                            type="text"
+                            name="initialFeeCashReceivedBy"
+                            value={formData.initialFeeCashReceivedBy}
+                            onChange={handleInputChange}
+                            placeholder="e.g. Staff / Admin Name"
+                            className={`form-control form-control-sm ${errors.initialFeeCashReceivedBy ? 'is-invalid' : ''}`}
+                            style={{ height: '38px' }}
+                            disabled={loading}
+                          />
+                          {errors.initialFeeCashReceivedBy && (
+                            <div className="invalid-feedback">{errors.initialFeeCashReceivedBy}</div>
+                          )}
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div className="col-12 col-md-4">
+                          <label className="form-label small fw-semibold text-sa-charcoal mb-1">
+                            Online Channel
+                          </label>
+                          <select
+                            name="initialFeeOnlineChannel"
+                            value={formData.initialFeeOnlineChannel}
+                            onChange={handleInputChange}
+                            className="form-select form-select-sm"
+                            style={{ height: '38px' }}
+                            disabled={loading}
+                          >
+                            <option value="Online - UPI">Online - UPI</option>
+                            <option value="Online - Bank Transfer / NEFT">Online - Bank Transfer / NEFT</option>
+                            <option value="Online - Debit / Credit Card">Online - Debit / Credit Card</option>
+                            <option value="Online - Other">Online - Other</option>
+                          </select>
+                        </div>
+                        <div className="col-12 col-md-4">
+                          <label className="form-label small fw-semibold text-sa-charcoal mb-1">
+                            Transaction ID / Reference No. <span className="text-danger">*</span>
+                          </label>
+                          <input
+                            type="text"
+                            name="initialFeeTransactionRef"
+                            value={formData.initialFeeTransactionRef}
+                            onChange={handleInputChange}
+                            placeholder="e.g. UPI-984210029 / UTR Ref"
+                            className={`form-control form-control-sm ${errors.initialFeeTransactionRef ? 'is-invalid' : ''}`}
+                            style={{ height: '38px' }}
+                            disabled={loading}
+                          />
+                          {errors.initialFeeTransactionRef && (
+                            <div className="invalid-feedback">{errors.initialFeeTransactionRef}</div>
+                          )}
+                        </div>
+                      </>
+                    )}
+                  </div>
+                </div>
+              )}
+
               {/* Books Fee – Abhishek Traders (Separate from Tuition Fees) */}
               <div
                 className="p-3 p-md-4 rounded-3 border mb-4"
@@ -1896,98 +2108,124 @@ export default function StudentRegistration() {
                 )}
               </div>
 
-              {/* Fee Breakdown Visual Indicator */}
-              <div
-                className="mt-4 p-3 rounded-3"
-                style={{ backgroundColor: '#F8F9FA', border: '1px solid #E9ECEF' }}
-              >
-                <div className="d-flex justify-content-between align-items-center mb-1 small">
-                  <span className="text-muted fw-semibold">Fee Collection Progress:</span>
-                  <span className="fw-bold text-sa-charcoal">
-                    ₹{Number(formData.paidFees || 0).toLocaleString('en-IN')} of ₹
-                    {Number(formData.totalFees || 0).toLocaleString('en-IN')} (
-                    {formData.totalFees > 0
-                      ? Math.round(((formData.paidFees || 0) / formData.totalFees) * 100)
-                      : 0}
-                    %)
-                  </span>
-                </div>
-                <div className="progress" style={{ height: '8px', borderRadius: '4px' }}>
+              {/* Fee Breakdown Visual Indicator (Gross Tuition + Abhishek Traders Books Fees) */}
+              {(() => {
+                const tuitionOrig = Number(formData.originalFees || 0);
+                const concessionAmt = Number(formData.discountAmount || 0);
+                const tuitionNet = Math.max(0, tuitionOrig - concessionAmt);
+                const tuitionPaid = Number(formData.paidFees || 0);
+                const booksTotalVal = Math.max(0, Number(formData.booksFeeTotal) || Number(formData.booksFeePaid) || 0);
+                const booksPaidVal = Math.max(0, Number(formData.booksFeePaid) || 0);
+                const grossCombined = tuitionOrig + booksTotalVal;
+                const netCombined = tuitionNet + booksTotalVal;
+                const paidCombined = tuitionPaid + booksPaidVal;
+                const pendingCombined = Math.max(0, netCombined - paidCombined);
+                const pctCombined = netCombined > 0 ? Math.min(100, Math.round((paidCombined / netCombined) * 100)) : 0;
+
+                return (
                   <div
-                    className="progress-bar transition-all"
-                    role="progressbar"
-                    style={{
-                      width: `${formData.totalFees > 0
-                          ? Math.min(100, ((formData.paidFees || 0) / formData.totalFees) * 100)
-                          : 0
-                        }%`,
-                      backgroundColor: '#8B1216',
-                      borderRadius: '4px'
-                    }}
-                  />
-                </div>
-
-                {/* 5-Card Financial Breakdown Banner */}
-                <div className="row g-2 mt-2 pt-2 border-top">
-                  <div className="col-6 col-md">
-                    <div className="p-2 rounded-2 bg-white border text-center h-100 shadow-2xs">
-                      <span className="small text-muted d-block" style={{ fontSize: '10.5px' }}>1. Gross Tuition</span>
-                      <strong className="text-sa-charcoal d-block mt-0.5" style={{ fontSize: '14.5px' }}>
-                        ₹{Number(formData.originalFees || 0).toLocaleString('en-IN')}
-                      </strong>
-                      <span className="text-muted text-xs" style={{ fontSize: '10px' }}>Standard Fee</span>
-                    </div>
-                  </div>
-
-                  <div className="col-6 col-md">
-                    <div
-                      className="p-2 rounded-2 bg-white border text-center h-100 shadow-2xs"
-                      style={{ borderColor: Number(formData.discountAmount) > 0 ? '#FCD34D' : '#E2E8F0' }}
-                    >
-                      <span className="small text-muted d-block" style={{ fontSize: '10.5px' }}>2. Concession</span>
-                      <strong className="d-block mt-0.5 text-warning-emphasis" style={{ fontSize: '14.5px' }}>
-                        {Number(formData.discountAmount) > 0 ? `- ₹${Number(formData.discountAmount).toLocaleString('en-IN')}` : '₹0'}
-                      </strong>
-                      <span className="text-muted text-xs" style={{ fontSize: '10px' }}>
-                        {Number(formData.discountAmount) > 0 ? 'Concession Applied' : 'No Concession'}
+                    className="mt-4 p-3 rounded-3"
+                    style={{ backgroundColor: '#F8F9FA', border: '1px solid #E9ECEF' }}
+                  >
+                    <div className="d-flex justify-content-between align-items-center mb-1 small">
+                      <span className="text-muted fw-semibold">Fee Collection Progress:</span>
+                      <span className="fw-bold text-sa-charcoal">
+                        ₹{paidCombined.toLocaleString('en-IN')} of ₹{netCombined.toLocaleString('en-IN')} ({pctCombined}%)
                       </span>
                     </div>
-                  </div>
+                    <div className="progress" style={{ height: '8px', borderRadius: '4px' }}>
+                      <div
+                        className="progress-bar transition-all"
+                        role="progressbar"
+                        style={{
+                          width: `${pctCombined}%`,
+                          backgroundColor: '#8B1216',
+                          borderRadius: '4px'
+                        }}
+                      />
+                    </div>
 
-                  <div className="col-6 col-md">
-                    <div className="p-2 rounded-2 bg-white border text-center h-100 shadow-2xs" style={{ borderColor: '#93C5FD', backgroundColor: '#F0F9FF' }}>
-                      <span className="small text-muted d-block" style={{ fontSize: '10.5px' }}>3. Net Course Fee</span>
-                      <strong className="d-block mt-0.5 text-primary fw-bold" style={{ fontSize: '14.5px' }}>
-                        ₹{Math.max(0, Number(formData.originalFees || 0) - Number(formData.discountAmount || 0)).toLocaleString('en-IN')}
-                      </strong>
-                      <span className="text-primary text-opacity-75 text-xs fw-semibold" style={{ fontSize: '10px' }}>Net Payable</span>
+                    {/* 5-Card Financial Breakdown Banner */}
+                    <div className="row g-2 mt-2 pt-2 border-top">
+                      <div className="col-6 col-md">
+                        <div className="p-2 rounded-2 bg-white border text-center h-100 shadow-2xs">
+                          <span className="small text-muted d-block" style={{ fontSize: '10.5px' }}>
+                            1. Gross Tuition{booksTotalVal > 0 ? ' + Books' : ''}
+                          </span>
+                          <strong className="text-sa-charcoal d-block mt-0.5" style={{ fontSize: '14.5px' }}>
+                            ₹{grossCombined.toLocaleString('en-IN')}
+                          </strong>
+                          <span className="text-muted text-xs" style={{ fontSize: '10px' }}>
+                            {booksTotalVal > 0
+                              ? `Tuition ₹${tuitionOrig.toLocaleString('en-IN')} + Books ₹${booksTotalVal.toLocaleString('en-IN')}`
+                              : 'Standard Fee'}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="col-6 col-md">
+                        <div
+                          className="p-2 rounded-2 bg-white border text-center h-100 shadow-2xs"
+                          style={{ borderColor: concessionAmt > 0 ? '#FCD34D' : '#E2E8F0' }}
+                        >
+                          <span className="small text-muted d-block" style={{ fontSize: '10.5px' }}>2. Concession</span>
+                          <strong className="d-block mt-0.5 text-warning-emphasis" style={{ fontSize: '14.5px' }}>
+                            {concessionAmt > 0 ? `- ₹${concessionAmt.toLocaleString('en-IN')}` : '₹0'}
+                          </strong>
+                          <span className="text-muted text-xs" style={{ fontSize: '10px' }}>
+                            {concessionAmt > 0 ? 'Concession Applied' : 'No Concession'}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="col-6 col-md">
+                        <div className="p-2 rounded-2 bg-white border text-center h-100 shadow-2xs" style={{ borderColor: '#93C5FD', backgroundColor: '#F0F9FF' }}>
+                          <span className="small text-muted d-block" style={{ fontSize: '10.5px' }}>
+                            3. Net Course{booksTotalVal > 0 ? ' + Books' : ' Fee'}
+                          </span>
+                          <strong className="d-block mt-0.5 text-primary fw-bold" style={{ fontSize: '14.5px' }}>
+                            ₹{netCombined.toLocaleString('en-IN')}
+                          </strong>
+                          <span className="text-primary text-opacity-75 text-xs fw-semibold" style={{ fontSize: '10px' }}>
+                            {booksTotalVal > 0
+                              ? `Tuition ₹${tuitionNet.toLocaleString('en-IN')} + Books ₹${booksTotalVal.toLocaleString('en-IN')}`
+                              : 'Net Payable'}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="col-6 col-md">
+                        <div className="p-2 rounded-2 bg-white border text-center h-100 shadow-2xs">
+                          <span className="small text-muted d-block" style={{ fontSize: '10.5px' }}>4. Downpayment</span>
+                          <strong className="d-block mt-0.5 text-success" style={{ fontSize: '14.5px' }}>
+                            ₹{paidCombined.toLocaleString('en-IN')}
+                          </strong>
+                          <span className="text-success text-opacity-75 text-xs" style={{ fontSize: '10px' }}>
+                            {booksPaidVal > 0
+                              ? `Tuition ₹${tuitionPaid.toLocaleString('en-IN')} + Books ₹${booksPaidVal.toLocaleString('en-IN')}`
+                              : 'Paid to Date'}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="col-12 col-md">
+                        <div
+                          className="p-2 rounded-2 border text-center h-100 shadow-2xs"
+                          style={{ backgroundColor: '#FFF5F5', borderColor: '#FCA5A5' }}
+                        >
+                          <span className="small text-danger d-block fw-semibold" style={{ fontSize: '10.5px' }}>5. Pending Dues</span>
+                          <strong className="d-block mt-0.5 text-danger fw-extrabold" style={{ fontSize: '15px' }}>
+                            ₹{pendingCombined.toLocaleString('en-IN')}
+                          </strong>
+                          <span className="text-danger text-opacity-75 text-xs" style={{ fontSize: '10px' }}>
+                            Net − Paid
+                          </span>
+                        </div>
+                      </div>
                     </div>
                   </div>
-
-                  <div className="col-6 col-md">
-                    <div className="p-2 rounded-2 bg-white border text-center h-100 shadow-2xs">
-                      <span className="small text-muted d-block" style={{ fontSize: '10.5px' }}>4. Downpayment</span>
-                      <strong className="d-block mt-0.5 text-success" style={{ fontSize: '14.5px' }}>
-                        ₹{Number(formData.paidFees || 0).toLocaleString('en-IN')}
-                      </strong>
-                      <span className="text-success text-opacity-75 text-xs" style={{ fontSize: '10px' }}>Paid to Date</span>
-                    </div>
-                  </div>
-
-                  <div className="col-12 col-md">
-                    <div
-                      className="p-2 rounded-2 border text-center h-100 shadow-2xs"
-                      style={{ backgroundColor: '#FFF5F5', borderColor: '#FCA5A5' }}
-                    >
-                      <span className="small text-danger d-block fw-semibold" style={{ fontSize: '10.5px' }}>5. Pending Dues</span>
-                      <strong className="d-block mt-0.5 text-danger fw-extrabold" style={{ fontSize: '15px' }}>
-                        ₹{Math.max(0, Math.max(0, Number(formData.originalFees || 0) - Number(formData.discountAmount || 0)) - Number(formData.paidFees || 0)).toLocaleString('en-IN')}
-                      </strong>
-                      <span className="text-danger text-opacity-75 text-xs" style={{ fontSize: '10px' }}>Net − Paid</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
+                );
+              })()}
 
               {/* Submit Button Section */}
               <div className="d-flex flex-column-reverse flex-sm-row align-items-stretch align-items-sm-center justify-content-between gap-3 mt-4 pt-3 border-top">
@@ -2027,6 +2265,12 @@ export default function StudentRegistration() {
                       totalFees: 55000,
                       paidFees: 15000,
                       remainingFees: 40000,
+                      initialFeeFirmCode: getFirmsForBranch(branchToUse)[0]?.firm_code || '',
+                      initialFeePaymentMode: 'Cash',
+                      initialFeeOnlineChannel: 'Online - UPI',
+                      initialFeeTransactionRef: '',
+                      initialFeeCashPaidBy: '',
+                      initialFeeCashReceivedBy: user?.full_name || user?.name || '',
                       booksFeeTotal: '',
                       booksFeePaid: '',
                       booksFeePaymentMode: 'Cash',
@@ -2160,9 +2404,9 @@ export default function StudentRegistration() {
               </div>
 
               <div className="d-flex justify-content-between border-bottom pb-2">
-                <span className="text-muted">Gross Course Fee:</span>
+                <span className="text-muted">Gross Total (Tuition + Books):</span>
                 <span className="fw-bold text-sa-charcoal">
-                  ₹{Number(formData.originalFees || formData.totalFees || 0).toLocaleString()}
+                  ₹{(Number(formData.originalFees || formData.totalFees || 0) + (Number(formData.booksFeeTotal) || Number(formData.booksFeePaid) || 0)).toLocaleString()}
                 </span>
               </div>
 
@@ -2179,23 +2423,26 @@ export default function StudentRegistration() {
               )}
 
               <div className="d-flex justify-content-between border-bottom pb-2">
-                <span className="text-muted">Net Payable Fees:</span>
+                <span className="text-muted">Net Payable (Course + Books):</span>
                 <span className="fw-bold text-sa-charcoal">
-                  ₹{Number(formData.totalFees || 0).toLocaleString()}
+                  ₹{(Number(formData.totalFees || 0) + (Number(formData.booksFeeTotal) || Number(formData.booksFeePaid) || 0)).toLocaleString()}
                 </span>
               </div>
 
               <div className="d-flex justify-content-between border-bottom pb-2">
-                <span className="text-muted">Amount Paid:</span>
+                <span className="text-muted">Total Paid (Tuition + Books):</span>
                 <span className="fw-bold text-success">
-                  ₹{Number(formData.paidFees || 0).toLocaleString()}
+                  ₹{(Number(formData.paidFees || 0) + (Number(formData.booksFeePaid) || 0)).toLocaleString()}
                 </span>
               </div>
 
               <div className="d-flex justify-content-between border-bottom pb-2">
-                <span className="text-muted">Remaining Balance:</span>
+                <span className="text-muted">Total Remaining Balance:</span>
                 <span className="fw-bold text-danger">
-                  ₹{Number(formData.remainingFees || 0).toLocaleString()}
+                  ₹{(
+                    Number(formData.remainingFees || 0) +
+                    Math.max(0, (Number(formData.booksFeeTotal) || Number(formData.booksFeePaid) || 0) - (Number(formData.booksFeePaid) || 0))
+                  ).toLocaleString()}
                 </span>
               </div>
 
@@ -2322,20 +2569,80 @@ export default function StudentRegistration() {
                 </div>
               </div>
               <div className="modal-footer border-top bg-light d-flex justify-content-between gap-2 flex-wrap">
-                {confirmationDispatch.student?.books_fee_receipt_number ? (
-                  <button
-                    type="button"
-                    className="btn btn-warning btn-sm px-3 fw-semibold d-inline-flex align-items-center gap-1.5"
-                    onClick={() => {
-                      const recNo = confirmationDispatch.student.books_fee_receipt_number;
-                      setConfirmationDispatch(null);
-                      navigate(`/admin/fees/receipt?receiptNo=${recNo}&type=books`);
-                    }}
-                  >
-                    <Printer size={14} />
-                    <span>Print Books Fee Receipt</span>
-                  </button>
-                ) : <span />}
+                <div className="d-flex flex-wrap gap-2">
+                  {(confirmationDispatch.student?.initial_fee_receipt_number || Number(formData.paidFees) > 0) && (
+                    <button
+                      type="button"
+                      className="btn btn-outline-danger btn-sm px-3 fw-semibold d-inline-flex align-items-center gap-1.5"
+                      onClick={() => {
+                        const stuObj = confirmationDispatch.student || {};
+                        const feeRecNo = stuObj.initial_fee_receipt_number || `REC-INIT-${stuObj.student_id || formData.rollNumber || Date.now()}`;
+                        const receiptState = {
+                          receiptNo: feeRecNo,
+                          feeType: 'TUITION_FEE',
+                          studentId: stuObj.id || '',
+                          studentName: stuObj.full_name || formData.fullName,
+                          rollNumber: stuObj.student_id || formData.rollNumber || 'N/A',
+                          branch: stuObj.branch || formData.branch,
+                          batch: stuObj.academic_batch || formData.academicBatch,
+                          standard: stuObj.standard || formData.standard,
+                          firmName: stuObj.initial_fee_firm_name || getFirmByCode(formData.initialFeeFirmCode)?.display_name || '',
+                          amountPaid: Number(stuObj.paid_fees ?? formData.paidFees ?? 0),
+                          totalFees: Number(stuObj.total_fees ?? formData.totalFees ?? 0),
+                          originalFees: Number(stuObj.original_fees ?? formData.originalFees ?? 0),
+                          discountAmount: Number(stuObj.discount_amount ?? formData.discountAmount ?? 0),
+                          discountStatus: stuObj.discount_status || 'NONE',
+                          pendingAmount: Number(stuObj.remaining_fees ?? formData.remainingFees ?? 0),
+                          paymentMode: stuObj.initial_fee_payment_method || (formData.initialFeePaymentMode === 'Cash' ? 'Cash' : formData.initialFeeOnlineChannel),
+                          cashPaidBy: stuObj.initial_fee_cash_paid_by || formData.initialFeeCashPaidBy || '',
+                          cashReceivedBy: stuObj.initial_fee_cash_received_by || formData.initialFeeCashReceivedBy || '',
+                          transactionId: formData.initialFeeTransactionRef || `ADM-INIT-${stuObj.student_id || ''}`,
+                          paymentDate: formData.admissionDate || new Date().toISOString().split('T')[0],
+                          feeHead: `Initial Fee Paid at Admission (${stuObj.standard || formData.standard})`
+                        };
+                        setConfirmationDispatch(null);
+                        navigate(`/admin/fees/receipt?receiptNo=${feeRecNo}`, { state: { receipt: receiptState } });
+                      }}
+                    >
+                      <Printer size={14} />
+                      <span>Print Fee Receipt</span>
+                    </button>
+                  )}
+
+                  {(confirmationDispatch.student?.books_fee_receipt_number || Number(formData.booksFeePaid) > 0) && (
+                    <button
+                      type="button"
+                      className="btn btn-warning btn-sm px-3 fw-semibold d-inline-flex align-items-center gap-1.5"
+                      onClick={() => {
+                        const stuObj = confirmationDispatch.student || {};
+                        const bkRecNo = stuObj.books_fee_receipt_number || `BK-REC-${stuObj.student_id || Date.now()}`;
+                        const bkState = {
+                          receiptNo: bkRecNo,
+                          feeType: 'BOOKS_FEE',
+                          vendorName: 'Abhishek Traders',
+                          feeDescription: 'Books Fee – Abhishek Traders',
+                          studentId: stuObj.id || '',
+                          studentName: stuObj.full_name || formData.fullName,
+                          rollNumber: stuObj.student_id || formData.rollNumber || 'N/A',
+                          branch: stuObj.branch || formData.branch,
+                          batch: stuObj.academic_batch || formData.academicBatch,
+                          standard: stuObj.standard || formData.standard,
+                          amountPaid: Number(stuObj.books_fee_paid ?? formData.booksFeePaid ?? 0),
+                          totalFees: Number(stuObj.books_fee_total ?? formData.booksFeeTotal ?? formData.booksFeePaid ?? 0),
+                          pendingAmount: Number(stuObj.books_fee_remaining ?? Math.max(0, (Number(formData.booksFeeTotal) || Number(formData.booksFeePaid) || 0) - (Number(formData.booksFeePaid) || 0))),
+                          paymentMode: formData.booksFeePaymentMode || 'Cash',
+                          transactionId: formData.booksFeeTransactionRef || `BK-INIT-${stuObj.student_id || ''}`,
+                          paymentDate: formData.booksFeePaymentDate || new Date().toISOString().split('T')[0]
+                        };
+                        setConfirmationDispatch(null);
+                        navigate(`/admin/fees/receipt?receiptNo=${bkRecNo}&type=books`, { state: { receipt: bkState } });
+                      }}
+                    >
+                      <Printer size={14} />
+                      <span>Print Books Fee Receipt</span>
+                    </button>
+                  )}
+                </div>
                 <button
                   type="button"
                   className="btn btn-dark btn-sm px-4 fw-semibold"
@@ -2344,7 +2651,7 @@ export default function StudentRegistration() {
                     navigate('/admin/students');
                   }}
                 >
-                  Done & Go to Student Directory
+                  Done &amp; Go to Student Directory
                 </button>
               </div>
             </div>

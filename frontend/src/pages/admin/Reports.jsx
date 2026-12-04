@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Table from '../../components/common/Table';
 import Button from '../../components/common/Button';
@@ -15,6 +15,7 @@ import passoutService from '../../services/passoutService';
 import marksService from '../../services/marksService';
 import { useAuth } from '../../hooks/useAuth';
 import { getUserBranch, isSuperAdminUser, normalizeBranch } from '../../utils/branchUtils';
+import { getFirmByCode, getFirmsForBranch } from '../../config/firmConfig';
 import {
   exportStudentsToExcel,
   exportFeesToExcel,
@@ -57,6 +58,207 @@ export default function AdminReports() {
   const [modalOpen, setModalOpen] = useState(false);
   const [newReport, setNewReport] = useState({ name: '', type: 'Attendance', fileFormat: 'PDF' });
   const [summaryData, setSummaryData] = useState(null);
+
+  const nowDate = new Date();
+  const [instantPeriod, setInstantPeriod] = useState({
+    reportPeriod: 'monthly', // 'monthly' | 'yearly' | 'all'
+    month: String(nowDate.getMonth() + 1),
+    year: String(nowDate.getFullYear()),
+    yearMode: 'calendar', // 'calendar' | 'financial'
+    financialYear: `${nowDate.getFullYear()}-${String(nowDate.getFullYear() + 1).slice(-2)}`
+  });
+  const [instantFilters, setInstantFilters] = useState({
+    firmCode: 'ALL',
+    standard: 'ALL',
+    batch: 'ALL',
+    paymentMode: 'ALL'
+  });
+
+  const instantAvailableFirms = useMemo(
+    () => getFirmsForBranch(campusFilter === 'ALL' ? null : campusFilter),
+    [campusFilter]
+  );
+
+  const normalizeStdShort = (rawStd = '', fallbackBatch = '') => {
+    const s = String(rawStd || '').toLowerCase();
+    if (s.includes('11') && !s.includes('12')) return '11th';
+    if (s.includes('12') && !s.includes('11')) return '12th';
+    const combined = `${s} ${String(fallbackBatch || '').toLowerCase()}`;
+    if (combined.includes('12')) return '12th';
+    if (combined.includes('11')) return '11th';
+    return '';
+  };
+
+  const normalizeBatchStream = (rawBatch = '') => {
+    const b = String(rawBatch || '').toLowerCase();
+    if (b.includes('pcmb') || (b.includes('math') && b.includes('bio'))) return 'PCMB';
+    if (b.includes('pcb') || b.includes('bio')) return 'PCB';
+    if (b.includes('pcm') || b.includes('math')) return 'PCM';
+    return '';
+  };
+
+  const normalizePayModeCat = (rawMode = 'Cash') => {
+    const m = String(rawMode || 'Cash').toLowerCase();
+    return m.includes('cash') ? 'Cash' : 'Online';
+  };
+
+  const matchesFirmFilter = (record) => {
+    if (!instantFilters.firmCode || instantFilters.firmCode === 'ALL') return true;
+    const fc = String(record.firm_code || record.firmCode || '').toUpperCase();
+    if (fc) return fc === instantFilters.firmCode;
+
+    const selectedFirm = getFirmByCode(instantFilters.firmCode);
+    if (!selectedFirm) return true;
+
+    const brNorm = normalizeBranch(record.branch);
+    if (brNorm && brNorm !== selectedFirm.branch) return false;
+
+    const fnLow = String(
+      record.firm_name || record.firmName || record.center_type || record.institution_name || record.accountType || ''
+    ).toLowerCase();
+    const sessLow = String(record.session || '').toLowerCase();
+
+    if (fnLow.includes('tutorial') || sessLow.includes('morning')) {
+      return selectedFirm.firm_code === 'SHUBHAM_TUTORIAL_MP';
+    }
+    if (fnLow.includes('coaching')) {
+      return selectedFirm.firm_code === 'SHUBHAM_COACHING_TP';
+    }
+    if (fnLow.includes('academy') || sessLow.includes('afternoon')) {
+      return selectedFirm.firm_code === (brNorm === 'Mangalvar Peth' ? 'SHUBHAM_ACADEMY_MP' : 'SHUBHAM_ACADEMY_TP');
+    }
+    // Check TP 11th vs 12th by standard
+    if (selectedFirm.branch === 'Tarabai Park') {
+      const recStd = normalizeStdShort(record.standard, record.academic_batch || record.batch);
+      if (recStd === '11th') return selectedFirm.firm_code === 'SHUBHAM_COACHING_TP';
+      if (recStd === '12th') return selectedFirm.firm_code === 'SHUBHAM_ACADEMY_TP';
+    }
+    return false;
+  };
+
+  const matchesDimensionFilters = (record, { checkMode = false, checkFirm = true } = {}) => {
+    if (checkFirm && !matchesFirmFilter(record)) return false;
+
+    if (instantFilters.standard && instantFilters.standard !== 'ALL') {
+      const recStd = normalizeStdShort(record.standard, record.academic_batch || record.batch || '');
+      if (recStd !== instantFilters.standard) return false;
+    }
+
+    if (instantFilters.batch && instantFilters.batch !== 'ALL') {
+      const recBatch = normalizeBatchStream(record.academic_batch || record.batch || record.stream || '');
+      if (recBatch !== instantFilters.batch) return false;
+    }
+
+    if (checkMode && instantFilters.paymentMode && instantFilters.paymentMode !== 'ALL') {
+      const modeRaw = record.paymentMode || record.payment_mode || record.payment_method || 'Cash';
+      if (normalizePayModeCat(modeRaw) !== instantFilters.paymentMode) return false;
+    }
+
+    return true;
+  };
+
+  const MONTH_NAMES = [
+    'January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December'
+  ];
+
+  const instantYearOptions = useMemo(() => {
+    const startYear = Math.min(2024, nowDate.getFullYear() - 2);
+    const endYear = nowDate.getFullYear() + 15;
+    const arr = [];
+    for (let y = startYear; y <= endYear; y++) arr.push(String(y));
+    return arr;
+  }, []);
+
+  const instantFYOptions = useMemo(() => {
+    const startYear = Math.min(2024, nowDate.getFullYear() - 2);
+    const endYear = nowDate.getFullYear() + 15;
+    const arr = [];
+    for (let y = startYear; y <= endYear; y++) arr.push(`${y}-${String(y + 1).slice(-2)}`);
+    return arr;
+  }, []);
+
+  const activeInstantPeriodLabel = useMemo(() => {
+    let base = 'All Time';
+    if (instantPeriod.reportPeriod === 'yearly') {
+      base = instantPeriod.yearMode === 'financial'
+        ? `Yearly (FY ${instantPeriod.financialYear})`
+        : `Yearly (Calendar Year ${instantPeriod.year})`;
+    } else if (instantPeriod.reportPeriod === 'monthly') {
+      const mIdx = Math.max(0, Math.min(11, Number(instantPeriod.month || 1) - 1));
+      base = `Monthly (${MONTH_NAMES[mIdx]} ${instantPeriod.year})`;
+    }
+    const extra = [];
+    if (instantFilters.firmCode !== 'ALL') {
+      const fObj = getFirmByCode(instantFilters.firmCode);
+      extra.push(fObj ? fObj.firm_name : instantFilters.firmCode);
+    }
+    if (instantFilters.standard !== 'ALL') extra.push(instantFilters.standard);
+    if (instantFilters.batch !== 'ALL') extra.push(instantFilters.batch);
+    if (instantFilters.paymentMode !== 'ALL') extra.push(instantFilters.paymentMode);
+    return extra.length > 0 ? `${base} • ${extra.join(' • ')}` : base;
+  }, [instantPeriod, instantFilters]);
+
+  const parseFlexibleDate = (raw) => {
+    if (!raw || raw === '--' || raw === 'N/A') return null;
+    if (raw instanceof Date) return isNaN(raw.getTime()) ? null : raw;
+    const s = String(raw).trim();
+    if (!s) return null;
+    // Handle "December 2026" or "Dec 2026"
+    const mNameMatch = s.match(/^([A-Za-z]+)\s+(\d{4})$/);
+    if (mNameMatch) {
+      const mIdx = MONTH_NAMES.findIndex((m) => m.toLowerCase().startsWith(mNameMatch[1].slice(0, 3).toLowerCase()));
+      if (mIdx >= 0) return new Date(Number(mNameMatch[2]), mIdx, 1);
+    }
+    // Handle DD/MM/YYYY or DD-MM-YYYY
+    const dmyMatch = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+    if (dmyMatch) {
+      return new Date(Number(dmyMatch[3]), Number(dmyMatch[2]) - 1, Number(dmyMatch[1]));
+    }
+    // Handle YYYY-MM
+    const ymMatch = s.match(/^(\d{4})-(\d{2})$/);
+    if (ymMatch) {
+      return new Date(Number(ymMatch[1]), Number(ymMatch[2]) - 1, 1);
+    }
+    const parsed = new Date(s);
+    return isNaN(parsed.getTime()) ? null : parsed;
+  };
+
+  const matchesInstantPeriod = (rawDate, fallbackYear = null) => {
+    if (instantPeriod.reportPeriod === 'all') return true;
+
+    let startDt;
+    let endDt;
+    if (instantPeriod.reportPeriod === 'monthly') {
+      const y = Number(instantPeriod.year);
+      const m = Number(instantPeriod.month) - 1;
+      startDt = new Date(y, m, 1, 0, 0, 0, 0);
+      endDt = new Date(y, m + 1, 0, 23, 59, 59, 999);
+    } else if (instantPeriod.yearMode === 'financial') {
+      const startY = Number(String(instantPeriod.financialYear || '').split('-')[0]) || Number(instantPeriod.year);
+      startDt = new Date(startY, 3, 1, 0, 0, 0, 0);
+      endDt = new Date(startY + 1, 2, 31, 23, 59, 59, 999);
+    } else {
+      const y = Number(instantPeriod.year);
+      startDt = new Date(y, 0, 1, 0, 0, 0, 0);
+      endDt = new Date(y, 11, 31, 23, 59, 59, 999);
+    }
+
+    const dt = parseFlexibleDate(rawDate);
+    if (dt) {
+      return dt >= startDt && dt <= endDt;
+    }
+    if (fallbackYear !== null && fallbackYear !== undefined && String(fallbackYear).trim() !== '') {
+      const yrNum = Number(String(fallbackYear).slice(0, 4));
+      if (!isNaN(yrNum)) {
+        if (instantPeriod.reportPeriod === 'yearly') {
+          return yrNum >= startDt.getFullYear() && yrNum <= endDt.getFullYear();
+        }
+        return yrNum === startDt.getFullYear();
+      }
+    }
+    return false;
+  };
 
   const activeCampusName = isSuper
     ? (campusFilter === 'ALL' ? 'Both Campuses (Consolidated)' : campusFilter)
@@ -111,14 +313,18 @@ export default function AdminReports() {
   const handleExportStudents = async () => {
     setExportingModule('students');
     try {
-      toast.info('Fetching students dataset for Excel export...');
+      toast.info(`Fetching ${activeInstantPeriodLabel} students dataset for Excel export...`);
       const students = await studentService.getAll().catch(() => []);
       let filtered = students || [];
       if (campusFilter !== 'ALL') {
         filtered = filtered.filter(s => matchesSelectedCampus(s.branch, s.batch || s.rollNumber));
       }
-      exportStudentsToExcel(filtered, activeCampusName);
-      toast.success(`Exported ${filtered.length} student records to Excel (.xlsx)!`);
+      filtered = filtered.filter(s =>
+        matchesInstantPeriod(s.admission_date || s.admissionDate || s.created_at, s.academic_year || s.academicYear) &&
+        matchesDimensionFilters(s, { checkMode: false, checkFirm: true })
+      );
+      exportStudentsToExcel(filtered, activeCampusName, activeInstantPeriodLabel);
+      toast.success(`Exported ${filtered.length} ${activeInstantPeriodLabel} student records to Excel (.xlsx)!`);
     } catch (err) {
       console.error(err);
       toast.error('Failed to export students report');
@@ -130,14 +336,41 @@ export default function AdminReports() {
   const handleExportFees = async () => {
     setExportingModule('fees');
     try {
-      toast.info('Compiling fee collection ledger for Excel export...');
-      const payments = await feeService.getAll({ branch: campusFilter !== 'ALL' ? campusFilter : undefined }).catch(() => []);
-      let filtered = payments || [];
+      toast.info(`Compiling ${activeInstantPeriodLabel} fee collection ledger for Excel export...`);
+      const [payments, students] = await Promise.all([
+        feeService.getAll({ branch: campusFilter !== 'ALL' ? campusFilter : undefined }).catch(() => []),
+        studentService.getAll().catch(() => [])
+      ]);
+      const studentMap = new Map();
+      (students || []).forEach(st => {
+        if (st.id) studentMap.set(String(st.id), st);
+        if (st._id) studentMap.set(String(st._id), st);
+        const roll = (st.rollNumber || st.student_id || '').trim().toLowerCase();
+        if (roll) studentMap.set(roll, st);
+      });
+
+      let filtered = (payments || []).map(p => {
+        const stu =
+          studentMap.get(String(p.student_id || p.studentId || '')) ||
+          studentMap.get(String(p.rollNumber || p.roll_number || '').trim().toLowerCase());
+        return {
+          ...p,
+          branch: p.branch || stu?.branch || '',
+          standard: p.standard || stu?.standard || '',
+          batch: p.batch || stu?.academic_batch || stu?.batch || '',
+          session: p.session || stu?.session || '',
+          center_type: p.center_type || stu?.center_type || ''
+        };
+      });
       if (campusFilter !== 'ALL') {
         filtered = filtered.filter(p => matchesSelectedCampus(p.branch, p.batch || p.rollNumber));
       }
-      exportFeesToExcel(filtered, activeCampusName);
-      toast.success(`Exported ${filtered.length} fee collection receipts to Excel (.xlsx)!`);
+      filtered = filtered.filter(p =>
+        matchesInstantPeriod(p.paymentDate || p.payment_date || p.date || p.created_at, p.academicYear || p.academic_year) &&
+        matchesDimensionFilters(p, { checkMode: true, checkFirm: true })
+      );
+      exportFeesToExcel(filtered, activeCampusName, activeInstantPeriodLabel);
+      toast.success(`Exported ${filtered.length} ${activeInstantPeriodLabel} fee receipts to Excel (.xlsx)!`);
     } catch (err) {
       console.error(err);
       toast.error('Failed to export fees report');
@@ -149,7 +382,7 @@ export default function AdminReports() {
   const handleExportSalary = async () => {
     setExportingModule('salary');
     try {
-      toast.info('Compiling faculty payroll records for Excel export...');
+      toast.info(`Compiling ${activeInstantPeriodLabel} faculty payroll records for Excel export...`);
       const [salaries, teachers] = await Promise.all([
         salaryService.getAll().catch(() => []),
         teacherService.getAll().catch(() => [])
@@ -167,9 +400,15 @@ export default function AdminReports() {
         const matchedTeacher =
           teacherMap.get(String(s.teacherId || '')) ||
           teacherMap.get((s.teacherName || '').trim().toLowerCase());
+        const singleAssignedBatch =
+          Array.isArray(matchedTeacher?.assigned_batches) && matchedTeacher.assigned_batches.length === 1
+            ? matchedTeacher.assigned_batches[0]
+            : '';
         return {
           ...s,
-          branch: s.branch || matchedTeacher?.branch || ''
+          branch: s.branch || matchedTeacher?.branch || '',
+          standard: s.standard || normalizeStdShort('', singleAssignedBatch),
+          batch: s.batch || normalizeBatchStream(singleAssignedBatch)
         };
       });
 
@@ -177,9 +416,15 @@ export default function AdminReports() {
       if (campusFilter !== 'ALL') {
         filtered = filtered.filter(s => matchesSelectedCampus(s.branch, s.teacherName));
       }
+      filtered = filtered.filter(s =>
+        matchesInstantPeriod(
+          s.disbursedDate && s.disbursedDate !== '--' ? s.disbursedDate : (s.month || s.month_name)
+        ) &&
+        matchesDimensionFilters(s, { checkMode: true, checkFirm: true })
+      );
 
-      exportSalariesToExcel(filtered, activeCampusName);
-      toast.success(`Exported ${filtered.length} salary records to Excel (.xlsx)!`);
+      exportSalariesToExcel(filtered, activeCampusName, activeInstantPeriodLabel);
+      toast.success(`Exported ${filtered.length} ${activeInstantPeriodLabel} salary records to Excel (.xlsx)!`);
     } catch (err) {
       console.error(err);
       toast.error('Failed to export salary report');
@@ -191,14 +436,21 @@ export default function AdminReports() {
   const handleExportDiscounts = async () => {
     setExportingModule('discounts');
     try {
-      toast.info('Compiling student concessions dataset for Excel export...');
+      toast.info(`Compiling ${activeInstantPeriodLabel} concessions dataset for Excel export...`);
       const students = await studentService.getAll().catch(() => []);
       let withDisc = (students || []).filter(s => Number(s.discountAmount || s.discountRequestedAmount || 0) > 0 || s.discountStatus === 'APPROVED');
       if (campusFilter !== 'ALL') {
         withDisc = withDisc.filter(s => matchesSelectedCampus(s.branch, s.batch || s.rollNumber));
       }
-      exportDiscountsToExcel(withDisc, activeCampusName);
-      toast.success(`Exported ${withDisc.length} concession audit records to Excel (.xlsx)!`);
+      withDisc = withDisc.filter(s =>
+        matchesInstantPeriod(
+          s.discountApprovedAt || s.discountRequestedAt || s.updated_at || s.admission_date || s.created_at,
+          s.academic_year || s.academicYear
+        ) &&
+        matchesDimensionFilters(s, { checkMode: false, checkFirm: true })
+      );
+      exportDiscountsToExcel(withDisc, activeCampusName, activeInstantPeriodLabel);
+      toast.success(`Exported ${withDisc.length} ${activeInstantPeriodLabel} concession audit records to Excel (.xlsx)!`);
     } catch (err) {
       console.error(err);
       toast.error('Failed to export concessions report');
@@ -210,12 +462,16 @@ export default function AdminReports() {
   const handleExportPassout = async () => {
     setExportingModule('passout');
     try {
-      toast.info('Fetching passout alumni records for Excel export...');
+      toast.info(`Fetching ${activeInstantPeriodLabel} passout alumni records for Excel export...`);
       const list = await passoutService.getAll().catch(() => []);
       let filtered = list || [];
       if (campusFilter !== 'ALL') {
         filtered = filtered.filter(p => matchesSelectedCampus(p.branch, p.batch || p.roll_number));
       }
+      filtered = filtered.filter(p =>
+        matchesInstantPeriod(p.passing_date || p.created_at, p.passing_year) &&
+        matchesDimensionFilters(p, { checkMode: false, checkFirm: false })
+      );
 
       const headers = ['Roll Number', 'Student Name', 'Standard', 'Passing Year', 'Final Grade / %', 'Stream', 'Campus Branch', 'Alumni Contact'];
       const rows = filtered.map(p => [
@@ -229,16 +485,17 @@ export default function AdminReports() {
         p.mobile || p.contact_number || 'N/A'
       ]);
 
+      const safePeriod = activeInstantPeriodLabel.replace(/[^a-zA-Z0-9]+/g, '_');
       exportToExcel({
-        filename: `Shubham_Classes_Kolhapur_Passout_Students_${new Date().toISOString().slice(0, 10)}`,
+        filename: `Shubham_Classes_Kolhapur_Passout_Students_${safePeriod}_${new Date().toISOString().slice(0, 10)}`,
         sheetName: 'Passout Students',
         title: 'SHUBHAM CLASSES - KOLHAPUR',
-        subtitle: 'PASSOUT ALUMNI & ACADEMIC ACHIEVERS REGISTER',
-        campus: activeCampusName,
+        subtitle: `PASSOUT ALUMNI & ACADEMIC ACHIEVERS REGISTER (${activeInstantPeriodLabel.toUpperCase()})`,
+        campus: `${activeCampusName} | Period: ${activeInstantPeriodLabel}`,
         headers,
         rows
       });
-      toast.success(`Exported ${filtered.length} passout student records to Excel (.xlsx)!`);
+      toast.success(`Exported ${filtered.length} ${activeInstantPeriodLabel} passout student records to Excel (.xlsx)!`);
     } catch (err) {
       console.error(err);
       toast.error('Failed to export passout report');
@@ -250,11 +507,15 @@ export default function AdminReports() {
   const handleExportBooksFees = async () => {
     setExportingModule('books_fees');
     try {
-      toast.info('Compiling Books Fee (Abhishek Traders) records for Excel export...');
+      toast.info(`Compiling ${activeInstantPeriodLabel} Books Fee records for Excel export...`);
       const branchArg = campusFilter !== 'ALL' ? campusFilter : undefined;
       const records = await feeService.getBooksFees({ branch: branchArg });
-      exportBooksFeesToExcel(records || [], activeCampusName);
-      toast.success(`Exported ${(records || []).length} Books Fee records to Excel (.xlsx)!`);
+      const filtered = (records || []).filter(p =>
+        matchesInstantPeriod(p.paymentDate || p.payment_date || p.created_at, p.academicYear || p.academic_year) &&
+        matchesDimensionFilters(p, { checkMode: true, checkFirm: false })
+      );
+      exportBooksFeesToExcel(filtered, activeCampusName, activeInstantPeriodLabel);
+      toast.success(`Exported ${filtered.length} ${activeInstantPeriodLabel} Books Fee records to Excel (.xlsx)!`);
     } catch (err) {
       console.error(err);
       toast.error('Failed to export Books Fee report');
@@ -266,15 +527,19 @@ export default function AdminReports() {
   const handleExportStudentTests = async () => {
     setExportingModule('student_tests');
     try {
-      toast.info('Compiling student test records & results for Excel export...');
+      toast.info(`Compiling ${activeInstantPeriodLabel} student test records for Excel export...`);
       const branchArg = campusFilter !== 'ALL' ? campusFilter : undefined;
       const records = await marksService.getAll({ branch: branchArg });
       let filtered = records || [];
       if (campusFilter !== 'ALL') {
         filtered = filtered.filter(r => (r.branch || '').toLowerCase().includes(campusFilter.toLowerCase()));
       }
-      exportStudentTestsToExcel(filtered, activeCampusName);
-      toast.success(`Exported ${filtered.length} student test records to Excel (.xlsx)!`);
+      filtered = filtered.filter(r =>
+        matchesInstantPeriod(r.date || r.exam_date || r.created_at) &&
+        matchesDimensionFilters(r, { checkMode: false, checkFirm: false })
+      );
+      exportStudentTestsToExcel(filtered, activeCampusName, activeInstantPeriodLabel);
+      toast.success(`Exported ${filtered.length} ${activeInstantPeriodLabel} student test records to Excel (.xlsx)!`);
     } catch (err) {
       console.error(err);
       toast.error('Failed to export student test records');
@@ -372,24 +637,161 @@ export default function AdminReports() {
       </div>
 
       {/* Firm-wise Financial Management & Reports Section */}
-      <FirmFinancialReportsPanel fixedBranch={!isSuper ? userBranch : null} isSuperAdmin={isSuper} />
+      <FirmFinancialReportsPanel
+        fixedBranch={!isSuper ? userBranch : null}
+        isSuperAdmin={isSuper}
+        sharedBranch={isSuper ? campusFilter : null}
+        onBranchChange={isSuper ? setCampusFilter : null}
+        sharedPeriod={instantPeriod}
+        onPeriodChange={setInstantPeriod}
+        sharedFilters={instantFilters}
+        onFiltersChange={setInstantFilters}
+      />
 
       {/* Row 1: Excel Generation Suite (Requirement 36) */}
       <div>
-        <div className="d-flex align-items-center justify-content-between mb-2.5">
+        <div className="d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-3 mb-3 p-3.5 bg-white border rounded-4 shadow-xs">
           <div>
             <h4 className="fw-bold text-sa-charcoal m-0 fs-5 d-flex align-items-center gap-2">
               <FileSpreadsheet size={20} className="text-success" />
               <span>Instant Excel Reports Generation</span>
             </h4>
-            <span className="text-muted small">
-              Export authorized academy modules to structured, filtered Excel spreadsheets (.xlsx) with auto-formatted column headings.
+            <span className="text-muted small d-block mt-0.5">
+              All exports below dynamically filter by <strong>{activeInstantPeriodLabel}</strong> and <strong>{activeCampusName}</strong>.
             </span>
           </div>
 
-          <span className="badge bg-light text-secondary border px-2.5 py-1 fw-semibold small">
-            Scope: {activeCampusName}
-          </span>
+          <div className="d-flex flex-wrap align-items-center gap-2">
+            {/* Period Type Toggle */}
+            <div className="btn-group btn-group-sm" role="group" aria-label="Report period filter">
+              {[
+                { id: 'monthly', label: 'Monthly' },
+                { id: 'yearly', label: 'Yearly' },
+                { id: 'all', label: 'All Time' }
+              ].map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setInstantPeriod((prev) => ({ ...prev, reportPeriod: opt.id }))}
+                  className={`btn fw-semibold ${
+                    instantPeriod.reportPeriod === opt.id ? 'btn-danger' : 'btn-outline-secondary'
+                  }`}
+                  style={
+                    instantPeriod.reportPeriod === opt.id
+                      ? { backgroundColor: '#8B1216', borderColor: '#8B1216' }
+                      : {}
+                  }
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+
+            {instantPeriod.reportPeriod === 'monthly' && (
+              <>
+                <select
+                  className="form-select form-select-sm w-auto"
+                  value={instantPeriod.month}
+                  onChange={(e) => setInstantPeriod((prev) => ({ ...prev, month: e.target.value }))}
+                >
+                  {MONTH_NAMES.map((mName, idx) => (
+                    <option key={mName} value={String(idx + 1)}>{mName}</option>
+                  ))}
+                </select>
+                <select
+                  className="form-select form-select-sm w-auto"
+                  value={instantPeriod.year}
+                  onChange={(e) => setInstantPeriod((prev) => ({ ...prev, year: e.target.value }))}
+                >
+                  {instantYearOptions.map((y) => (
+                    <option key={y} value={y}>{y}</option>
+                  ))}
+                </select>
+              </>
+            )}
+
+            {instantPeriod.reportPeriod === 'yearly' && (
+              <>
+                <select
+                  className="form-select form-select-sm w-auto"
+                  value={instantPeriod.yearMode}
+                  onChange={(e) => setInstantPeriod((prev) => ({ ...prev, yearMode: e.target.value }))}
+                >
+                  <option value="calendar">Calendar Year</option>
+                  <option value="financial">Financial Year (Apr–Mar)</option>
+                </select>
+                {instantPeriod.yearMode === 'financial' ? (
+                  <select
+                    className="form-select form-select-sm w-auto"
+                    value={instantPeriod.financialYear}
+                    onChange={(e) => setInstantPeriod((prev) => ({ ...prev, financialYear: e.target.value }))}
+                  >
+                    {instantFYOptions.map((fy) => (
+                      <option key={fy} value={fy}>FY {fy}</option>
+                    ))}
+                  </select>
+                ) : (
+                  <select
+                    className="form-select form-select-sm w-auto"
+                    value={instantPeriod.year}
+                    onChange={(e) => setInstantPeriod((prev) => ({ ...prev, year: e.target.value }))}
+                  >
+                    {instantYearOptions.map((y) => (
+                      <option key={y} value={y}>{y}</option>
+                    ))}
+                  </select>
+                )}
+              </>
+            )}
+
+            <span className="badge bg-light text-secondary border px-2.5 py-1.5 fw-semibold small">
+              Scope: {activeCampusName}
+            </span>
+
+            {/* Synced Firm / Std / Batch / Mode Filters for Instant Excel Exports */}
+            <select
+              className="form-select form-select-sm w-auto"
+              title="Filter by Firm"
+              value={instantFilters.firmCode}
+              onChange={(e) => setInstantFilters((prev) => ({ ...prev, firmCode: e.target.value }))}
+            >
+              <option value="ALL">All Firms</option>
+              {instantAvailableFirms.map((f) => (
+                <option key={f.firm_code} value={f.firm_code}>{f.firm_name} ({f.branch === 'Mangalvar Peth' ? f.timing.replace(' Batch', '') : f.standards.join('/')})</option>
+              ))}
+            </select>
+            <select
+              className="form-select form-select-sm w-auto"
+              title="Filter by Standard"
+              value={instantFilters.standard}
+              onChange={(e) => setInstantFilters((prev) => ({ ...prev, standard: e.target.value }))}
+            >
+              <option value="ALL">All Std</option>
+              <option value="11th">11th</option>
+              <option value="12th">12th</option>
+            </select>
+            <select
+              className="form-select form-select-sm w-auto"
+              title="Filter by Batch"
+              value={instantFilters.batch}
+              onChange={(e) => setInstantFilters((prev) => ({ ...prev, batch: e.target.value }))}
+            >
+              <option value="ALL">All Batch</option>
+              <option value="PCM">PCM</option>
+              <option value="PCB">PCB</option>
+              <option value="PCMB">PCMB</option>
+            </select>
+            <select
+              className="form-select form-select-sm w-auto"
+              title="Filter by Payment Mode"
+              value={instantFilters.paymentMode}
+              onChange={(e) => setInstantFilters((prev) => ({ ...prev, paymentMode: e.target.value }))}
+            >
+              <option value="ALL">All Modes</option>
+              <option value="Cash">Cash</option>
+              <option value="Online">Online</option>
+            </select>
+          </div>
         </div>
 
         <div className="row g-3">

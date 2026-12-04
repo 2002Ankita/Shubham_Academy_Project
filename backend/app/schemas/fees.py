@@ -21,6 +21,8 @@ class FeePaymentCreate(BaseModel):
     parent_name: Optional[str] = None
     payment_date: Optional[datetime] = None
     enforce_firm: Optional[bool] = False
+    cash_paid_by: Optional[str] = None
+    cash_received_by: Optional[str] = None
 
 class FeePaymentResponse(FeePaymentCreate):
     id: str
@@ -33,6 +35,8 @@ class FeePaymentResponse(FeePaymentCreate):
     firm_code: Optional[str] = None
     firm_name: Optional[str] = None
     parent_name: Optional[str] = None
+    cash_paid_by: Optional[str] = None
+    cash_received_by: Optional[str] = None
     original_fees: Optional[float] = 0.0
     discount_amount: Optional[float] = 0.0
     discount_status: Optional[str] = "NONE"

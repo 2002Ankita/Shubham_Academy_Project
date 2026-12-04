@@ -52,6 +52,44 @@ def _in_period(dt: Optional[datetime], start_dt: Optional[datetime], end_dt: Opt
     return start_dt <= ndt <= end_dt
 
 
+def _init_month_slots(
+    yr_start: Optional[datetime],
+    yr_end: Optional[datetime],
+    selected_start: Optional[datetime],
+    report_period: str,
+) -> Dict[str, Dict[str, Any]]:
+    base_y = yr_start.year if yr_start else datetime.now().year
+    base_m = yr_start.month if yr_start else 1
+    is_monthly = (report_period or "monthly").strip().lower() == "monthly"
+    slots: Dict[str, Dict[str, Any]] = {}
+    for offset in range(12):
+        total_m = (base_y * 12 + (base_m - 1)) + offset
+        y = total_m // 12
+        m = (total_m % 12) + 1
+        key = f"{y:04d}-{m:02d}"
+        dt_first = datetime(y, m, 1)
+        slots[key] = {
+            "month_key": key,
+            "month_label": dt_first.strftime("%B %Y"),
+            "short_label": dt_first.strftime("%b %Y"),
+            "is_selected": bool(
+                is_monthly and selected_start and y == selected_start.year and m == selected_start.month
+            ),
+            "fee_cash": 0.0,
+            "fee_online": 0.0,
+            "fee_total": 0.0,
+            "teacher_salary_cash": 0.0,
+            "teacher_salary_online": 0.0,
+            "teacher_salary_total": 0.0,
+            "staff_salary_cash": 0.0,
+            "staff_salary_online": 0.0,
+            "staff_salary_total": 0.0,
+            "total_salary_expense": 0.0,
+            "net_surplus": 0.0,
+        }
+    return slots
+
+
 def _empty_firm_bucket(firm: Dict[str, Any]) -> Dict[str, Any]:
     return {
         "firm_code": firm["firm_code"],
@@ -206,15 +244,22 @@ async def generate_financial_report_data(
         financial_year=financial_year,
     )
 
-    visible_firms = [
+    branch_firms = [
         f for f in FIRMS
         if (not allowed_branch or normalize_branch_canonical(f["branch"]) == allowed_branch)
         and (not branch or str(branch).upper() in ["ALL", "BOTH"] or normalize_branch_canonical(f["branch"]) == normalize_branch_canonical(branch))
     ]
+    if firm_code and str(firm_code).upper() not in ["ALL", ""]:
+        firm_matched = [f for f in branch_firms if f["firm_code"] == firm_code]
+        visible_firms = firm_matched if firm_matched else branch_firms
+    else:
+        visible_firms = branch_firms
     firm_buckets: Dict[str, Dict[str, Any]] = {f["firm_code"]: _empty_firm_bucket(f) for f in FIRMS}
 
     students_map = await _load_student_lookup()
     teachers_map, _ = await _load_teacher_lookup()
+
+    monthly_map = _init_month_slots(yr_start, yr_end, start_dt, report_period)
 
     # ---------------------------------------------------------
     # 1. Student Fee Payments (No duplicate counting; partial installments supported)
@@ -223,6 +268,7 @@ async def generate_financial_report_data(
     seen_fee_ids = set()
     fee_rows: List[Dict[str, Any]] = []
     student_wise_totals: Dict[str, Dict[str, Any]] = {}
+    student_yearly_totals: Dict[str, float] = {}
     std_batch_summary: Dict[str, Dict[str, Any]] = {}
 
     for p in fee_payments:
@@ -267,13 +313,26 @@ async def generate_financial_report_data(
         mode_cat = normalize_payment_category(mode_raw)
         pay_dt = getattr(p, "payment_date", None)
 
-        if not _in_period(pay_dt, start_dt, end_dt):
-            continue
-
         if not _filter_matches_scope(
             firm_info, std_short, batch_stream, mode_cat,
             allowed_branch, branch, firm_code, standard, batch, payment_mode
         ):
+            continue
+
+        sw_key = f"{firm_info['firm_code']}::{stu_roll}::{stu_name}"
+        if _in_period(pay_dt, yr_start, yr_end):
+            student_yearly_totals[sw_key] = student_yearly_totals.get(sw_key, 0.0) + amt
+            ndt_pay = _naive_dt(pay_dt)
+            if ndt_pay:
+                mk = f"{ndt_pay.year:04d}-{ndt_pay.month:02d}"
+                if mk in monthly_map:
+                    monthly_map[mk]["fee_total"] += amt
+                    if mode_cat == "Cash":
+                        monthly_map[mk]["fee_cash"] += amt
+                    else:
+                        monthly_map[mk]["fee_online"] += amt
+
+        if not _in_period(pay_dt, start_dt, end_dt):
             continue
 
         bkt = firm_buckets[firm_info["firm_code"]]
@@ -322,10 +381,13 @@ async def generate_financial_report_data(
                 "cash_paid": 0.0,
                 "online_paid": 0.0,
                 "total_paid": 0.0,
+                "period_total": 0.0,
+                "yearly_total": 0.0,
                 "installments_count": 0,
             }
         sw = student_wise_totals[sw_key]
         sw["total_paid"] += amt
+        sw["period_total"] = round(sw["total_paid"], 2)
         sw["installments_count"] += 1
         if mode_cat == "Cash":
             sw["cash_paid"] += amt
@@ -352,6 +414,9 @@ async def generate_financial_report_data(
             sb["cash_total"] += amt
         else:
             sb["online_total"] += amt
+
+    for sw_key, sw in student_wise_totals.items():
+        sw["yearly_total"] = round(student_yearly_totals.get(sw_key, sw["total_paid"]), 2)
 
     # ---------------------------------------------------------
     # 2. Teacher Salaries (Installment-level granularity prevents duplicates)
@@ -410,11 +475,20 @@ async def generate_financial_report_data(
             })
 
         for ev in events:
+            raw_ev_std = ev.get("standard") or ""
+            raw_ev_batch = ev.get("batch") or ""
+            if (not raw_ev_std or not raw_ev_batch) and len(t_info.get("assigned_batches") or []) == 1:
+                only_b = t_info["assigned_batches"][0]
+                if not raw_ev_std:
+                    raw_ev_std = normalize_standard_short("", only_b)
+                if not raw_ev_batch:
+                    raw_ev_batch = normalize_stream_batch(only_b)
+
             firm_info = resolve_firm(
                 firm_code=ev["firm_code"],
                 firm_name=ev["firm_name"],
                 branch=ev["branch"],
-                standard=ev["standard"],
+                standard=raw_ev_std,
                 account_type=getattr(s, "account_type", None),
                 allow_fallback=True,
             )
@@ -423,8 +497,8 @@ async def generate_financial_report_data(
 
             mode_cat = normalize_payment_category(ev["mode"])
             ev_dt = ev["date"]
-            std_short = normalize_standard_short(ev["standard"], ev["batch"]) or ev["standard"] or "--"
-            batch_stream = normalize_stream_batch(ev["batch"]) if ev["batch"] else "--"
+            std_short = normalize_standard_short(raw_ev_std, raw_ev_batch) or raw_ev_std or "--"
+            batch_stream = normalize_stream_batch(raw_ev_batch) if raw_ev_batch else "--"
 
             # Check filter matches excluding period for yearly accumulation
             if not _filter_matches_scope(
@@ -442,6 +516,15 @@ async def generate_financial_report_data(
             tw_key = f"{firm_info['firm_code']}::{emp_id}::{t_name}"
             if _in_period(ev_dt, yr_start, yr_end):
                 teacher_yearly_totals[tw_key] = teacher_yearly_totals.get(tw_key, 0.0) + ev["amount"]
+                ndt_ev = _naive_dt(ev_dt)
+                if ndt_ev:
+                    mk = f"{ndt_ev.year:04d}-{ndt_ev.month:02d}"
+                    if mk in monthly_map:
+                        monthly_map[mk]["teacher_salary_total"] += ev["amount"]
+                        if mode_cat == "Cash":
+                            monthly_map[mk]["teacher_salary_cash"] += ev["amount"]
+                        else:
+                            monthly_map[mk]["teacher_salary_online"] += ev["amount"]
 
             if not _in_period(ev_dt, start_dt, end_dt):
                 continue
@@ -535,6 +618,15 @@ async def generate_financial_report_data(
         sw_key = f"{firm_info['firm_code']}::{st.employee_id}::{st.staff_name}"
         if _in_period(pay_dt, yr_start, yr_end):
             staff_yearly_totals[sw_key] = staff_yearly_totals.get(sw_key, 0.0) + amt
+            ndt_st = _naive_dt(pay_dt)
+            if ndt_st:
+                mk = f"{ndt_st.year:04d}-{ndt_st.month:02d}"
+                if mk in monthly_map:
+                    monthly_map[mk]["staff_salary_total"] += amt
+                    if mode_cat == "Cash":
+                        monthly_map[mk]["staff_salary_cash"] += amt
+                    else:
+                        monthly_map[mk]["staff_salary_online"] += amt
 
         if not _in_period(pay_dt, start_dt, end_dt):
             continue
@@ -596,7 +688,7 @@ async def generate_financial_report_data(
     total_teacher_salary_paid = 0.0
     total_staff_salary_paid = 0.0
 
-    for f in FIRMS:
+    for f in visible_firms:
         b = firm_buckets[f["firm_code"]]
         b["total_salary_expense"] = round(b["teacher_salary_total"] + b["staff_salary_total"], 2)
         total_fees_collected += b["fee_total"]
@@ -619,7 +711,7 @@ async def generate_financial_report_data(
     for cat_label, key in consolidated_categories:
         row_dict: Dict[str, Any] = {"category": cat_label, "combined_total": 0.0}
         combined = 0.0
-        for f in FIRMS:
+        for f in visible_firms:
             val = round(float(firm_buckets[f["firm_code"]][key]), 2)
             row_dict[f["firm_code"]] = val
             combined += val
@@ -630,6 +722,24 @@ async def generate_financial_report_data(
     teacher_rows.sort(key=lambda r: r.get("payment_date", ""), reverse=True)
     staff_rows.sort(key=lambda r: r.get("payment_date", ""), reverse=True)
 
+    scoped_by_firm = {f["firm_code"]: firm_buckets[f["firm_code"]] for f in visible_firms}
+
+    monthly_breakdown = []
+    for mk_row in monthly_map.values():
+        for fld in [
+            "fee_cash", "fee_online", "fee_total",
+            "teacher_salary_cash", "teacher_salary_online", "teacher_salary_total",
+            "staff_salary_cash", "staff_salary_online", "staff_salary_total",
+        ]:
+            mk_row[fld] = round(mk_row[fld], 2)
+        mk_row["total_salary_expense"] = round(
+            mk_row["teacher_salary_total"] + mk_row["staff_salary_total"], 2
+        )
+        mk_row["net_surplus"] = round(
+            mk_row["fee_total"] - mk_row["total_salary_expense"], 2
+        )
+        monthly_breakdown.append(mk_row)
+
     return {
         "period_type": (report_period or "monthly").lower(),
         "period_label": period_label,
@@ -637,9 +747,16 @@ async def generate_financial_report_data(
         "year_mode": year_mode,
         "report_type": report_type,
         "scope_branch": allowed_branch or branch or "All Branches",
+        "applied_filters": {
+            "branch": allowed_branch or branch or "ALL",
+            "firm_code": firm_code or "ALL",
+            "standard": standard or "ALL",
+            "batch": batch or "ALL",
+            "payment_mode": payment_mode or "ALL",
+        },
         "generated_by": getattr(current_user, "full_name", None) or "Academy Admin",
         "generated_at": datetime.now().strftime("%d %b %Y, %I:%M %p"),
-        "firms_meta": FIRMS,
+        "firms_meta": visible_firms,
         "visible_firm_codes": [f["firm_code"] for f in visible_firms],
         "summary": {
             "total_fees_collected": round(total_fees_collected, 2),
@@ -650,8 +767,9 @@ async def generate_financial_report_data(
             "total_salary_expenses": total_salary_expenses,
             "net_surplus": round(total_fees_collected - total_salary_expenses, 2),
         },
-        "by_firm": firm_buckets,
+        "by_firm": scoped_by_firm,
         "consolidated_rows": consolidated_rows,
+        "monthly_breakdown": monthly_breakdown,
         "student_fees": {
             "rows": fee_rows,
             "student_wise": list(student_wise_totals.values()),
@@ -814,71 +932,85 @@ def build_financial_excel_bytes(report_data: Dict[str, Any]) -> bytes:
     period_label = report_data["period_label"]
     year_label = report_data["year_label"]
     rpt_type = report_data.get("report_type", "consolidated")
+    af = report_data.get("applied_filters") or {}
+    filter_parts = []
+    if af.get("firm_code") and str(af["firm_code"]).upper() != "ALL":
+        f_obj = FIRM_BY_CODE.get(str(af["firm_code"]).upper())
+        filter_parts.append(f"Firm: {f_obj['display_name'] if f_obj else af['firm_code']}")
+    if af.get("standard") and str(af["standard"]).upper() != "ALL":
+        filter_parts.append(f"Std: {af['standard']}")
+    if af.get("batch") and str(af["batch"]).upper() != "ALL":
+        filter_parts.append(f"Batch: {af['batch']}")
+    if af.get("payment_mode") and str(af["payment_mode"]).upper() != "ALL":
+        filter_parts.append(f"Mode: {af['payment_mode']}")
+    filter_str = f"  |  Filters: {', '.join(filter_parts)}" if filter_parts else ""
     meta_line = (
-        f"Reporting Period: {period_label}  |  Yearly Window: {year_label}  |  "
+        f"Reporting Period: {period_label}  |  Yearly Window: {year_label}{filter_str}  |  "
         f"Generated By: {report_data['generated_by']} on {report_data['generated_at']}"
     )
 
     # ---------------------------------------------------------
-    # SHEET 1: Consolidated Summary across all 4 firms
+    # SHEET 1: Consolidated Summary across active/visible firms
     # ---------------------------------------------------------
+    visible_firms = report_data.get("firms_meta") or FIRMS
+    firm_order = [f["firm_code"] for f in visible_firms]
+    num_firms = len(firm_order)
+    total_cols = 1 + num_firms + 1
+    last_firm_col_letter = get_column_letter(1 + num_firms)
+    total_col_letter = get_column_letter(total_cols)
+
+    scope_label = report_data.get("scope_branch") or "All Branches"
+    scope_tag = "ALL FOUR FIRMS" if num_firms == 4 else f"{scope_label.upper()} BRANCH"
+
     title_map = {
-        "teacher_salary": "FIRM-WISE TEACHER SALARY REPORT",
-        "staff_salary": "FIRM-WISE NON-TEACHING STAFF SALARY REPORT",
-        "student_fees": "FIRM-WISE STUDENT FEE COLLECTION REPORT",
-        "consolidated": "CONSOLIDATED FINANCIAL SUMMARY (ALL FOUR FIRMS)",
-        "firm_wise": "FIRM-WISE FINANCIAL REPORT (ALL FOUR FIRMS)",
+        "teacher_salary": f"FIRM-WISE TEACHER SALARY REPORT ({scope_tag})",
+        "staff_salary": f"FIRM-WISE NON-TEACHING STAFF SALARY REPORT ({scope_tag})",
+        "student_fees": f"FIRM-WISE STUDENT FEE COLLECTION REPORT ({scope_tag})",
+        "consolidated": f"CONSOLIDATED FINANCIAL SUMMARY ({scope_tag})",
+        "firm_wise": f"FIRM-WISE FINANCIAL REPORT ({scope_tag})",
     }
     _style_title_banner(
         ws_summary,
-        col_count=6,
+        col_count=total_cols,
         title="SHUBHAM ACADEMY GROUP — KOLHAPUR",
         subtitle=f"{title_map.get(rpt_type, 'FIRM-WISE FINANCIAL REPORT')} ({period_label.upper()})",
         meta_line=meta_line,
     )
 
-    cons_headers = [
-        "Financial Category",
-        "Shubham Tutorial (Mangalwar Peth)",
-        "Shubham Academy (Mangalwar Peth)",
-        "Shubham Coaching Classes (Tarabai Park)",
-        "Shubham Academy (Tarabai Park)",
-        "Combined Total (All 4 Firms)",
-    ]
+    combined_header = "Combined Total (All 4 Firms)" if num_firms == 4 else f"Combined Total ({scope_label})"
+    cons_headers = (
+        ["Financial Category"]
+        + [f["display_name"] for f in visible_firms]
+        + [combined_header]
+    )
     cons_matrix_rows = []
-    firm_order = [
-        "SHUBHAM_TUTORIAL_MP",
-        "SHUBHAM_ACADEMY_MP",
-        "SHUBHAM_COACHING_TP",
-        "SHUBHAM_ACADEMY_TP",
-    ]
     # Data starts at row 6 (header row = 5)
     for idx, cr in enumerate(report_data["consolidated_rows"]):
         excel_row = 6 + idx
         if cr["category"] == "Total Salary Expense":
             # Dynamic formula summing Teacher Salary (row 9) + Staff Salary (row 10)
             row_vals = [cr["category"]]
-            for c_idx in range(2, 6):
+            for c_idx in range(2, 2 + num_firms):
                 col_l = get_column_letter(c_idx)
                 row_vals.append(f"={col_l}{excel_row - 2}+{col_l}{excel_row - 1}")
-            row_vals.append(f"=SUM(B{excel_row}:E{excel_row})")
+            row_vals.append(f"=SUM(B{excel_row}:{last_firm_col_letter}{excel_row})")
         else:
-            row_vals = [cr["category"]] + [cr[fc] for fc in firm_order] + [f"=SUM(B{excel_row}:E{excel_row})"]
+            row_vals = [cr["category"]] + [cr.get(fc, 0.0) for fc in firm_order] + [f"=SUM(B{excel_row}:{last_firm_col_letter}{excel_row})"]
         cons_matrix_rows.append(row_vals)
 
     # Add Net Surplus row (Student Fee Collection row 6 - Total Salary Expense row 11)
     net_row = 6 + len(cons_matrix_rows)
-    cons_matrix_rows.append([
-        "Net Balance (Fee Collection - Total Salary Expense)",
-        f"=B6-B11", f"=C6-C11", f"=D6-D11", f"=E6-E11", f"=F6-F11"
-    ])
+    cons_matrix_rows.append(
+        ["Net Balance (Fee Collection - Total Salary Expense)"]
+        + [f"={get_column_letter(c)}6-{get_column_letter(c)}11" for c in range(2, total_cols + 1)]
+    )
 
     next_r = _write_table_block(
         ws_summary,
         start_row=5,
         headers=cons_headers,
         rows=cons_matrix_rows,
-        currency_cols={2, 3, 4, 5, 6},
+        currency_cols=set(range(2, total_cols + 1)),
         sum_cols=set(),
         enable_autofilter=True,
     )
@@ -886,7 +1018,7 @@ def build_financial_excel_bytes(report_data: Dict[str, Any]) -> bytes:
     # Highlight summary rows on Sheet 1 (Total Salary Expense row 11 & Net Balance row 12)
     summary_highlight = PatternFill(start_color="FEF3C7", end_color="FEF3C7", fill_type="solid")
     net_highlight = PatternFill(start_color="DCFCE7", end_color="DCFCE7", fill_type="solid")
-    for col_i in range(1, 7):
+    for col_i in range(1, total_cols + 1):
         c_exp = ws_summary.cell(row=11, column=col_i)
         c_exp.fill = summary_highlight
         c_exp.font = Font(name="Calibri", size=10, bold=True, color="7C2D12")
@@ -916,10 +1048,254 @@ def build_financial_excel_bytes(report_data: Dict[str, Any]) -> bytes:
     ws_summary.freeze_panes = "B6"
     _autofit_sheet(ws_summary)
 
+    bold_section = Font(name="Calibri", size=11, bold=True, color="8B1216")
+    bold_sub = Font(name="Calibri", size=10, bold=True, color="1E293B")
+    selected_month_fill = PatternFill(start_color="FEF3C7", end_color="FEF3C7", fill_type="solid")
+
+    def _add_sheet_section_label(target_ws, row_num: int, text: str) -> int:
+        c = target_ws.cell(row=row_num, column=1, value=text)
+        c.font = bold_section
+        target_ws.row_dimensions[row_num].height = 22
+        return row_num + 1
+
     # ---------------------------------------------------------
-    # SHEETS 2 - 5: One worksheet per firm
+    # SHEET 2: Monthly vs Yearly Financial Breakdown
     # ---------------------------------------------------------
-    for firm in FIRMS:
+    monthly_rows_data = report_data.get("monthly_breakdown") or []
+    if monthly_rows_data:
+        ws_monthly = wb.create_sheet(title="Monthly Breakdown")
+        _style_title_banner(
+            ws_monthly,
+            col_count=8,
+            title="SHUBHAM ACADEMY GROUP — KOLHAPUR",
+            subtitle=f"MONTH-BY-MONTH FINANCIAL BREAKDOWN ({year_label.upper()} • {scope_tag})",
+            meta_line=meta_line,
+        )
+        m_headers = [
+            "Month", "Fee Cash", "Fee Online", "Total Fee Collection",
+            "Teacher Salary", "Staff Salary", "Total Salary Expense", "Net Balance"
+        ]
+        m_table = [
+            [
+                m["month_label"], m["fee_cash"], m["fee_online"], m["fee_total"],
+                m["teacher_salary_total"], m["staff_salary_total"],
+                m["total_salary_expense"], m["net_surplus"],
+            ]
+            for m in monthly_rows_data
+        ]
+        _write_table_block(
+            ws_monthly,
+            start_row=5,
+            headers=m_headers,
+            rows=m_table,
+            currency_cols={2, 3, 4, 5, 6, 7, 8},
+            sum_cols={2, 3, 4, 5, 6, 7, 8},
+            total_label=f"YEARLY TOTAL ({year_label})",
+            enable_autofilter=True,
+        )
+        for idx_m, m in enumerate(monthly_rows_data):
+            if m.get("is_selected"):
+                r_num = 6 + idx_m
+                for col_i in range(1, 9):
+                    c = ws_monthly.cell(row=r_num, column=col_i)
+                    c.fill = selected_month_fill
+                    c.font = Font(name="Calibri", size=10, bold=True, color="8B1216")
+        ws_monthly.freeze_panes = "B6"
+        _autofit_sheet(ws_monthly)
+
+    # ---------------------------------------------------------
+    # SEPARATE CATEGORY SHEETS: Teacher Salary, Staff Salary, Student Fee Collection
+    # ---------------------------------------------------------
+    if rpt_type in ["consolidated", "firm_wise", "teacher_salary"]:
+        ws_tch = wb.create_sheet(title="Teacher Salary")
+        _style_title_banner(
+            ws_tch,
+            col_count=12,
+            title="SHUBHAM ACADEMY GROUP — KOLHAPUR",
+            subtitle=f"TEACHER SALARY REPORT ({period_label.upper()} • {scope_tag})",
+            meta_line=meta_line,
+        )
+        curr_t = 5
+        tw_rows = report_data.get("teacher_salary", {}).get("teacher_wise") or []
+        curr_t = _add_sheet_section_label(ws_tch, curr_t, f"Teacher-wise Summary ({period_label} vs {year_label})")
+        tw_headers = [
+            "Teacher Name", "Employee ID", "Firm Name", "Branch",
+            "Cash Paid", "Online Paid", "Period Total", "Yearly Total"
+        ]
+        tw_table = [
+            [
+                r["teacher_name"], r["employee_id"], r["firm_name"], r["branch"],
+                r["cash_paid"], r["online_paid"], r["period_total"], r["yearly_total"],
+            ]
+            for r in tw_rows
+        ]
+        curr_t = _write_table_block(
+            ws_tch, curr_t, tw_headers, tw_table,
+            currency_cols={5, 6, 7, 8}, sum_cols={5, 6, 7, 8},
+            total_label="TOTAL (TEACHER-WISE)", enable_autofilter=False,
+        )
+        curr_t += 1
+        curr_t = _add_sheet_section_label(ws_tch, curr_t, f"All Teacher Salary Disbursement Transactions — {period_label}")
+        t_all_headers = [
+            "Teacher Name", "Employee ID", "Branch", "Firm Name", "Standard",
+            "Batch", "Salary Month", "Payment Date", "Payment Mode",
+            "Transaction Ref", "Remarks", "Salary Amount"
+        ]
+        t_all_rows = report_data.get("teacher_salary", {}).get("rows") or []
+        t_all_table = [
+            [
+                r["teacher_name"], r["employee_id"], r["branch"], r["firm_name"],
+                r["standard"], r["batch"], r["salary_month"], r["payment_date"],
+                r["payment_mode"], r["transaction_ref"], r["remarks"], r["salary_amount"],
+            ]
+            for r in t_all_rows
+        ]
+        curr_t = _write_table_block(
+            ws_tch, curr_t, t_all_headers, t_all_table,
+            currency_cols={12}, date_cols={8}, sum_cols={12},
+            total_label="GRAND TOTAL TEACHER SALARY", enable_autofilter=True,
+        )
+        ws_tch.cell(
+            row=curr_t, column=1,
+            value=f"Total Teacher Salary Paid: ₹{s_data['total_teacher_salary_paid']:,.2f}"
+        ).font = bold_sub
+        ws_tch.freeze_panes = "A6"
+        _autofit_sheet(ws_tch)
+
+    if rpt_type in ["consolidated", "firm_wise", "staff_salary"]:
+        ws_stf = wb.create_sheet(title="Staff Salary")
+        _style_title_banner(
+            ws_stf,
+            col_count=11,
+            title="SHUBHAM ACADEMY GROUP — KOLHAPUR",
+            subtitle=f"NON-TEACHING STAFF SALARY REPORT ({period_label.upper()} • {scope_tag})",
+            meta_line=meta_line,
+        )
+        curr_s = 5
+        sw_rows = report_data.get("staff_salary", {}).get("staff_wise") or []
+        curr_s = _add_sheet_section_label(ws_stf, curr_s, f"Staff-wise Summary ({period_label} vs {year_label})")
+        sw_headers = [
+            "Staff Name", "Employee ID", "Designation", "Firm Name", "Branch",
+            "Cash Paid", "Online Paid", "Period Total", "Yearly Total"
+        ]
+        sw_table = [
+            [
+                r["staff_name"], r["employee_id"], r["designation"], r["firm_name"],
+                r["branch"], r["cash_paid"], r["online_paid"], r["period_total"], r["yearly_total"],
+            ]
+            for r in sw_rows
+        ]
+        curr_s = _write_table_block(
+            ws_stf, curr_s, sw_headers, sw_table,
+            currency_cols={6, 7, 8, 9}, sum_cols={6, 7, 8, 9},
+            total_label="TOTAL (STAFF-WISE)", enable_autofilter=False,
+        )
+        curr_s += 1
+        curr_s = _add_sheet_section_label(ws_stf, curr_s, f"All Non-Teaching Staff Salary Transactions — {period_label}")
+        s_all_headers = [
+            "Staff Name", "Employee ID", "Designation", "Branch", "Firm Name",
+            "Salary Month", "Payment Date", "Payment Mode", "Transaction Ref",
+            "Remarks", "Salary Amount"
+        ]
+        s_all_rows = report_data.get("staff_salary", {}).get("rows") or []
+        s_all_table = [
+            [
+                r["staff_name"], r["employee_id"], r["designation"], r["branch"],
+                r["firm_name"], r["salary_month"], r["payment_date"],
+                r["payment_mode"], r["transaction_ref"], r["remarks"], r["salary_amount"],
+            ]
+            for r in s_all_rows
+        ]
+        curr_s = _write_table_block(
+            ws_stf, curr_s, s_all_headers, s_all_table,
+            currency_cols={11}, date_cols={7}, sum_cols={11},
+            total_label="GRAND TOTAL STAFF SALARY", enable_autofilter=True,
+        )
+        ws_stf.cell(
+            row=curr_s, column=1,
+            value=f"Total Staff Salary Paid: ₹{s_data['total_staff_salary_paid']:,.2f}"
+        ).font = bold_sub
+        ws_stf.freeze_panes = "A6"
+        _autofit_sheet(ws_stf)
+
+    if rpt_type in ["consolidated", "firm_wise", "student_fees"]:
+        ws_fee = wb.create_sheet(title="Student Fee Collection")
+        _style_title_banner(
+            ws_fee,
+            col_count=14,
+            title="SHUBHAM ACADEMY GROUP — KOLHAPUR",
+            subtitle=f"STUDENT FEE COLLECTION REPORT ({period_label.upper()} • {scope_tag})",
+            meta_line=meta_line,
+        )
+        curr_f = 5
+        sb_rows = report_data.get("student_fees", {}).get("standard_batch_summary") or []
+        curr_f = _add_sheet_section_label(ws_fee, curr_f, f"Standard & Batch-wise Collection Summary ({period_label})")
+        sb_headers = ["Firm Name", "Branch", "Standard", "Batch", "Cash Total", "Online Total", "Total Collected", "Transactions"]
+        sb_table = [
+            [
+                r["firm_name"], r["branch"], r["standard"], r["batch"],
+                r["cash_total"], r["online_total"], r["total_collected"], r["transactions_count"],
+            ]
+            for r in sb_rows
+        ]
+        curr_f = _write_table_block(
+            ws_fee, curr_f, sb_headers, sb_table,
+            currency_cols={5, 6, 7}, sum_cols={5, 6, 7},
+            total_label="TOTAL (STANDARD / BATCH)", enable_autofilter=False,
+        )
+        curr_f += 1
+        stu_wise_rows = report_data.get("student_fees", {}).get("student_wise") or []
+        curr_f = _add_sheet_section_label(ws_fee, curr_f, f"Student-wise Fee Collection Summary ({period_label} vs {year_label})")
+        stu_wise_headers = [
+            "Student Name", "Student ID", "Parent Name", "Firm Name", "Branch",
+            "Standard", "Batch", "Total Fees", "Cash Paid", "Online Paid", "Period Paid", "Yearly Total"
+        ]
+        stu_wise_table = [
+            [
+                r["student_name"], r["student_id"], r["parent_name"], r["firm_name"], r["branch"],
+                r["standard"], r["batch"], r["total_fees"], r["cash_paid"], r["online_paid"],
+                r.get("period_total", r["total_paid"]), r.get("yearly_total", r["total_paid"]),
+            ]
+            for r in stu_wise_rows
+        ]
+        curr_f = _write_table_block(
+            ws_fee, curr_f, stu_wise_headers, stu_wise_table,
+            currency_cols={8, 9, 10, 11, 12}, sum_cols={9, 10, 11, 12},
+            total_label="TOTAL (STUDENT-WISE)", enable_autofilter=False,
+        )
+        curr_f += 1
+        curr_f = _add_sheet_section_label(ws_fee, curr_f, f"All Student Fee Receipts — {period_label}")
+        f_all_headers = [
+            "Receipt No", "Student Name", "Student ID", "Parent Name", "Branch",
+            "Firm Name", "Standard", "Batch", "Total Fees", "Amount Paid",
+            "Payment Date", "Payment Mode", "Transaction Ref", "Remarks"
+        ]
+        f_all_rows = report_data.get("student_fees", {}).get("rows") or []
+        f_all_table = [
+            [
+                r["receipt_number"], r["student_name"], r["student_id"], r["parent_name"],
+                r["branch"], r["firm_name"], r["standard"], r["batch"],
+                r["total_fees"], r["amount_paid"], r["payment_date"],
+                r["payment_mode"], r["transaction_ref"], r["remarks"],
+            ]
+            for r in f_all_rows
+        ]
+        curr_f = _write_table_block(
+            ws_fee, curr_f, f_all_headers, f_all_table,
+            currency_cols={9, 10}, date_cols={11}, sum_cols={10},
+            total_label="GRAND TOTAL FEE COLLECTION", enable_autofilter=True,
+        )
+        ws_fee.cell(
+            row=curr_f, column=1,
+            value=f"Cash Collection: ₹{s_data['total_cash_collection']:,.2f}  |  Online Collection: ₹{s_data['total_online_collection']:,.2f}"
+        ).font = bold_sub
+        ws_fee.freeze_panes = "A6"
+        _autofit_sheet(ws_fee)
+
+    # ---------------------------------------------------------
+    # PER-FIRM SHEETS: One worksheet per visible/scoped firm
+    # ---------------------------------------------------------
+    for firm in visible_firms:
         fc = firm["firm_code"]
         ws = wb.create_sheet(title=firm["sheet_name"][:31])
 

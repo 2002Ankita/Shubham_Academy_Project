@@ -4,6 +4,7 @@ import Button from '../../components/common/Button';
 import Modal from '../../components/common/Modal';
 import Input from '../../components/common/Input';
 import staffService from '../../services/staffService';
+import notificationService from '../../services/notificationService';
 import { FIRMS, getFirmByCode, getFirmsForBranch } from '../../config/firmConfig';
 import { useAuth } from '../../hooks/useAuth';
 import { getUserBranch, isSuperAdminUser } from '../../utils/branchUtils';
@@ -194,7 +195,7 @@ export default function StaffSalary() {
     const firmObj = getFirmByCode(payForm.firm_code);
     setSavingPay(true);
     try {
-      await staffService.recordSalary({
+      const rec = await staffService.recordSalary({
         staff_id: payForm.staff_id || undefined,
         staff_name: payForm.staff_name.trim(),
         employee_id: payForm.employee_id.trim() || undefined,
@@ -208,6 +209,25 @@ export default function StaffSalary() {
         transaction_ref: isOnline ? payForm.transaction_ref.trim() : (payForm.transaction_ref?.trim() || ''),
         remarks: payForm.remarks.trim()
       });
+      try {
+        notificationService.notifySalaryDisbursedToSuperAdmin({
+          teacherName: `${payForm.staff_name.trim()} (${payForm.designation.trim() || 'Staff'})`,
+          subject: payForm.designation.trim() || 'Non-Teaching Staff',
+          amount: amt,
+          netPayable: amt,
+          amountPaid: amt,
+          amountPending: 0,
+          paymentStatus: 'Disbursed',
+          accountType: firmObj?.display_name || 'Academy',
+          paymentMode: payForm.payment_mode || 'Cash',
+          month: payForm.salary_month.trim(),
+          paidBy: user?.full_name || user?.name || 'Academy Admin',
+          branch: firmObj?.branch || payForm.branch || 'Kolhapur',
+          transactionRef: rec?.transaction_ref || payForm.transaction_ref || ''
+        });
+      } catch (notifErr) {
+        console.warn('Could not send Super Admin staff salary notification:', notifErr);
+      }
       toast.success(`Staff salary ₹${amt.toLocaleString()} recorded under ${firmObj?.display_name || 'Firm'}!`);
       setPayModalOpen(false);
       setPayForm((prev) => ({

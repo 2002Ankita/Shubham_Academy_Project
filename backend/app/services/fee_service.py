@@ -86,6 +86,8 @@ async def _format_fee_payment(payment: FeePayment) -> dict:
         "academic_year": getattr(payment, "academic_year", None) or (getattr(student_obj, "academic_year", "2025-2026") if student_obj else "2025-2026"),
         "admission_id": getattr(payment, "admission_id", None),
         "collected_by": getattr(payment, "collected_by", None) or "Academy Admin",
+        "cash_paid_by": getattr(payment, "cash_paid_by", None) or "",
+        "cash_received_by": getattr(payment, "cash_received_by", None) or "",
         "father_mobile": (getattr(student_obj, "father_mobile", None) or getattr(student_obj, "parent_mobile", None)) if student_obj else None,
         "mother_mobile": getattr(student_obj, "mother_mobile", None) if student_obj else None,
         "parent_mobile": (getattr(student_obj, "parent_mobile", None) or getattr(student_obj, "father_mobile", None)) if student_obj else None,
@@ -462,7 +464,7 @@ async def _lookup_student_fee(student: Student, struct_list: list = None) -> flo
 
     return 55000.0
 
-async def add_fee_payment(payment_in: FeePaymentCreate) -> dict:
+async def add_fee_payment(payment_in: FeePaymentCreate, current_user=None) -> dict:
     from app.services.student_service import resolve_student, student_matches_branch, student_matches_standard
     student = await resolve_student(payment_in.student_id)
     
@@ -545,6 +547,16 @@ async def add_fee_payment(payment_in: FeePaymentCreate) -> dict:
     if req_firm_code and not resolve_firm(firm_code=req_firm_code, allow_fallback=False):
         raise HTTPException(status_code=400, detail=f"Invalid firm selected: {req_firm_code}")
 
+    if current_user and resolved_firm:
+        user_role = (getattr(current_user, "role", "") or "").upper().replace("-", "_")
+        user_branch_canon = normalize_branch_canonical(getattr(current_user, "branch", None))
+        if user_role == "ADMIN" and user_branch_canon:
+            if normalize_branch_canonical(resolved_firm["branch"]) != user_branch_canon:
+                raise HTTPException(
+                    status_code=403,
+                    detail=f"Strict Branch Policy: {user_branch_canon} Admin cannot record fees under {resolved_firm['display_name']}."
+                )
+
     receipt_no = getattr(payment_in, "receipt_number", None) or f"REC-{datetime.utcnow().strftime('%Y%m%d%H%M%S')}"
     actual_branch = (
         normalize_branch_canonical(getattr(payment_in, "branch", None))
@@ -559,6 +571,13 @@ async def add_fee_payment(payment_in: FeePaymentCreate) -> dict:
     )
     actual_parent = getattr(payment_in, "parent_name", None) or getattr(student, "parent_name", None) or ""
     pay_dt = getattr(payment_in, "payment_date", None) or datetime.utcnow()
+    is_cash = "cash" in str(payment_in.payment_method or "").lower()
+    cash_paid_by_val = (getattr(payment_in, "cash_paid_by", None) or "").strip() if is_cash else None
+    cash_received_by_val = (getattr(payment_in, "cash_received_by", None) or "").strip() if is_cash else None
+    if is_cash and not cash_received_by_val:
+        cash_received_by_val = getattr(payment_in, "collected_by", None) or (
+            getattr(current_user, "full_name", None) if current_user else None
+        ) or "Academy Admin"
 
     payment = FeePayment(
         student=student,
@@ -575,7 +594,9 @@ async def add_fee_payment(payment_in: FeePaymentCreate) -> dict:
         parent_name=actual_parent,
         firm_code=resolved_firm["firm_code"] if resolved_firm else None,
         firm_name=resolved_firm["display_name"] if resolved_firm else None,
-        collected_by=getattr(payment_in, "collected_by", None) or "Academy Admin",
+        collected_by=cash_received_by_val or getattr(payment_in, "collected_by", None) or "Academy Admin",
+        cash_paid_by=cash_paid_by_val,
+        cash_received_by=cash_received_by_val,
         payment_date=pay_dt
     )
     await payment.insert()

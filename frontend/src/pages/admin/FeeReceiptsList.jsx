@@ -6,6 +6,7 @@ import Button from '../../components/common/Button';
 import feeService from '../../services/feeService';
 import { useAuth } from '../../hooks/useAuth';
 import { getUserBranch, filterFeesByBranch } from '../../utils/branchUtils';
+import { getFirmsForBranch } from '../../config/firmConfig';
 import {
   Printer,
   Search,
@@ -23,6 +24,8 @@ export default function FeeReceiptsList() {
   const [searchQuery, setSearchQuery] = useState('');
   const [modeFilter, setModeFilter] = useState('ALL');
   const [feeTypeFilter, setFeeTypeFilter] = useState('ALL');
+  const [firmFilter, setFirmFilter] = useState('ALL');
+  const branchFirms = getFirmsForBranch(activeBranch);
 
   const fetchData = async () => {
     setLoading(true);
@@ -70,7 +73,14 @@ export default function FeeReceiptsList() {
       feeTypeFilter === 'ALL' ||
       (r.feeType || 'TUITION_FEE') === feeTypeFilter;
 
-    return matchesSearch && matchesMode && matchesFeeType;
+    const matchesFirm =
+      firmFilter === 'ALL' ||
+      String(r.firmCode || r.firm_code || '').toUpperCase() === firmFilter ||
+      (r.firmName || '').toLowerCase().includes(
+        (branchFirms.find((f) => f.firm_code === firmFilter)?.firm_name || '__none__').toLowerCase()
+      );
+
+    return matchesSearch && matchesMode && matchesFeeType && matchesFirm;
   });
 
   const totalCollected = receipts.reduce((acc, curr) => acc + (Number(curr.amountPaid) || 0), 0);
@@ -92,7 +102,7 @@ export default function FeeReceiptsList() {
       {/* Header */}
       <div className="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3">
         <div>
-          <BackButton to="/admin/fees" label="Back to Fee Management" />
+          <BackButton to="/admin/fees/collect" label="Back to Fee Collection" />
           <h3 className="brand-font fw-extrabold text-sa-charcoal m-0 fs-4">
             Fee Receipts Archive
           </h3>
@@ -106,7 +116,7 @@ export default function FeeReceiptsList() {
           <Button
             variant="primary"
             icon={Plus}
-            onClick={() => navigate('/admin/fees')}
+            onClick={() => navigate('/admin/fees/collect')}
           >
             New Fee Collection
           </Button>
@@ -166,6 +176,18 @@ export default function FeeReceiptsList() {
         </div>
 
         <div className="d-flex align-items-center gap-2 flex-wrap">
+          <select
+            className="form-select form-select-sm py-2 px-3"
+            style={{ width: 'auto' }}
+            value={firmFilter}
+            onChange={(e) => setFirmFilter(e.target.value)}
+          >
+            <option value="ALL">All Authorized Firms</option>
+            {branchFirms.map((f) => (
+              <option key={f.firm_code} value={f.firm_code}>{f.display_name}</option>
+            ))}
+          </select>
+
           <select
             className="form-select form-select-sm py-2 px-3"
             style={{ width: 'auto' }}
@@ -231,6 +253,15 @@ export default function FeeReceiptsList() {
                   </div>
                 );
               }
+            },
+            {
+              key: 'firmName',
+              title: 'RECEIVING FIRM',
+              render: (val, row) => (
+                <span className="badge bg-light text-dark border px-2 py-1 small fw-semibold">
+                  {val || row.firm_name || row.branch || '--'}
+                </span>
+              )
             },
             {
               key: 'feeHead',

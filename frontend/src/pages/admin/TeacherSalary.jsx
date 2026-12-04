@@ -372,7 +372,7 @@ export default function TeacherSalary() {
 
     setFirmSalarySaving(true);
     try {
-      await salaryService.recordFirmSalary({
+      const recorded = await salaryService.recordFirmSalary({
         teacherId: firmSalaryForm.teacherId,
         firmCode: firmSalaryForm.firmCode,
         branch: firmObj?.branch || '',
@@ -385,6 +385,25 @@ export default function TeacherSalary() {
         transactionRef: isCash ? (firmSalaryForm.transactionRef?.trim() || '') : firmSalaryForm.transactionRef.trim(),
         remarks: firmSalaryForm.remarks || ''
       });
+      try {
+        notificationService.notifySalaryDisbursedToSuperAdmin({
+          teacherName: recorded?.teacherName || teachersList.find((t) => t.id === firmSalaryForm.teacherId)?.full_name || 'Faculty',
+          subject: recorded?.subject || 'General',
+          amount: amt,
+          netPayable: amt,
+          amountPaid: amt,
+          amountPending: 0,
+          paymentStatus: 'Disbursed',
+          accountType: firmObj?.display_name || 'Academy',
+          paymentMode: firmSalaryForm.paymentMode || 'Online',
+          month: firmSalaryForm.salaryMonth || '',
+          paidBy: user?.full_name || user?.name || 'Academy Admin',
+          branch: firmObj?.branch || user?.branch || 'Kolhapur',
+          transactionRef: recorded?.transactionRef || firmSalaryForm.transactionRef || ''
+        });
+      } catch (notifErr) {
+        console.warn('Could not send Super Admin firm salary notification:', notifErr);
+      }
       toast.success(`Firm-wise salary ₹${amt.toLocaleString()} recorded under ${firmObj?.display_name || 'Firm'}!`);
       setFirmSalaryModalOpen(false);
       setFirmSalaryForm((prev) => ({

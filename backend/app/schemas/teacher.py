@@ -9,6 +9,7 @@ class TeacherBase(BaseModel):
     subjects: List[str]
     assigned_batches: List[str]
     hourly_rate: float
+    branch: Optional[str] = None
 
 class TeacherCreate(TeacherBase):
     password: str
@@ -22,6 +23,7 @@ class TeacherResponse(BaseModel):
     subjects: List[str] = []
     assigned_batches: List[str] = []
     hourly_rate: float = 0.0
+    branch: Optional[str] = "Tarabai Park"
     joining_date: Optional[datetime] = None
     status: Optional[str] = "Active"
 

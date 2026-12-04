@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import FeeForm from '../../components/forms/FeeForm';
 import Table from '../../components/common/Table';
 import Button from '../../components/common/Button';
@@ -19,12 +19,15 @@ import {
   FileCheck,
   Calendar,
   BookOpen,
-  FileSpreadsheet
+  FileSpreadsheet,
+  Building2,
+  CheckCircle2
 } from 'lucide-react';
 import { exportBooksFeesToExcel } from '../../utils/excelExporter';
 import { useAuth } from '../../hooks/useAuth';
 import { getUserBranch } from '../../utils/branchUtils';
 import { BRANCH_MANGALWAR, BRANCH_TARABAI } from '../../config/branchBatchConfig';
+import { getFirmsForBranch, getFirmByCode } from '../../config/firmConfig';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
 
@@ -32,17 +35,31 @@ export default function FeeCollection() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const activeBranch = getUserBranch(user);
+  const isSuperAdmin = (user?.role || '').toLowerCase().replace('-', '_').includes('super_admin');
   const isMangal = Boolean(activeBranch && activeBranch.toLowerCase().includes('mangal'));
   const currentBranch = isMangal ? BRANCH_MANGALWAR : BRANCH_TARABAI;
   const [selectedCampus, setSelectedCampus] = useState(isMangal ? BRANCH_MANGALWAR : BRANCH_TARABAI);
+  const [selectedFirmCode, setSelectedFirmCode] = useState('ALL');
+  const [targetFormFirmCode, setTargetFormFirmCode] = useState('');
+  const feeFormSectionRef = useRef(null);
+
+  const branchFirms = useMemo(() => getFirmsForBranch(selectedCampus), [selectedCampus]);
 
   // Automatically keep campus synchronized with user's assigned branch
   useEffect(() => {
-    if (activeBranch) {
+    if (!isSuperAdmin && activeBranch) {
       const isM = Boolean(activeBranch.toLowerCase().includes('mangal'));
       setSelectedCampus(isM ? BRANCH_MANGALWAR : BRANCH_TARABAI);
     }
-  }, [activeBranch]);
+  }, [activeBranch, isSuperAdmin]);
+
+  useEffect(() => {
+    setSelectedFirmCode('ALL');
+    setTargetFormFirmCode((prev) => {
+      if (!prev) return '';
+      return branchFirms.some((f) => f.firm_code === prev) ? prev : '';
+    });
+  }, [selectedCampus, branchFirms]);
 
   const [selectedStudent, setSelectedStudent] = useState(null);
   const [feeDetails, setFeeDetails] = useState(null);
@@ -60,10 +77,18 @@ export default function FeeCollection() {
   const [booksExportFilters, setBooksExportFilters] = useState({
     standard: 'ALL',
     batch: 'ALL',
-    academicYear: 'ALL',
-    startDate: '',
-    endDate: ''
+    academicYear: 'ALL'
   });
+
+  const booksAcademicYearOptions = useMemo(() => {
+    const startY = Math.min(2024, new Date().getFullYear() - 2);
+    const endY = new Date().getFullYear() + 15;
+    const years = [];
+    for (let y = startY; y <= endY; y++) {
+      years.push(`${y}-${y + 1}`);
+    }
+    return years;
+  }, []);
   const [exportingBooks, setExportingBooks] = useState(false);
 
   const fetchStats = async (branchToFetch = selectedCampus) => {
@@ -89,9 +114,54 @@ export default function FeeCollection() {
     }
   };
 
+  const resolveReceiptFirmCode = (r) => {
+    const fc = String(r.firmCode || r.firm_code || '').toUpperCase();
+    if (fc && branchFirms.some((f) => f.firm_code === fc)) return fc;
+    const fn = String(r.firmName || r.firm_name || '').toLowerCase();
+    const std = String(r.standard || r.batch || '').toLowerCase();
+    if (selectedCampus === BRANCH_MANGALWAR) {
+      if (fn.includes('academy')) return 'SHUBHAM_ACADEMY_MP';
+      if (fn.includes('tutorial')) return 'SHUBHAM_TUTORIAL_MP';
+      return 'SHUBHAM_TUTORIAL_MP';
+    }
+    if (fn.includes('coaching') || std.includes('11')) return 'SHUBHAM_COACHING_TP';
+    return 'SHUBHAM_ACADEMY_TP';
+  };
+
+  const firmSummaries = useMemo(() => {
+    const summaryMap = {};
+    branchFirms.forEach((f) => {
+      summaryMap[f.firm_code] = {
+        ...f,
+        totalCollected: 0,
+        cashCollected: 0,
+        onlineCollected: 0,
+        receiptsCount: 0
+      };
+    });
+    (allReceipts || []).forEach((r) => {
+      const fc = resolveReceiptFirmCode(r);
+      const bkt = summaryMap[fc];
+      if (!bkt) return;
+      const amt = Number(r.amount || r.amountPaid || r.amount_paid || 0);
+      const mode = String(r.paymentMode || r.paymentMethod || r.payment_mode || 'Cash').toLowerCase();
+      bkt.receiptsCount += 1;
+      bkt.totalCollected += amt;
+      if (mode.includes('cash')) {
+        bkt.cashCollected += amt;
+      } else {
+        bkt.onlineCollected += amt;
+      }
+    });
+    return branchFirms.map((f) => summaryMap[f.firm_code]);
+  }, [allReceipts, branchFirms, selectedCampus]);
+
   const monthlyCollections = useMemo(() => {
     const map = {};
     (allReceipts || []).forEach((r) => {
+      if (selectedFirmCode !== 'ALL' && resolveReceiptFirmCode(r) !== selectedFirmCode) {
+        return;
+      }
       const rawDate = r.date || r.paymentDate || r.created_at || r.createdAt;
       const d = rawDate ? new Date(rawDate) : new Date();
       const validDate = isNaN(d.getTime()) ? new Date() : d;
@@ -215,7 +285,29 @@ export default function FeeCollection() {
           </span>
         </div>
 
-        <div className="d-flex gap-2 flex-wrap">
+        <div className="d-flex gap-2 flex-wrap align-items-center">
+          {isSuperAdmin && (
+            <div className="btn-group btn-group-sm" role="group" aria-label="Campus selector">
+              {[BRANCH_MANGALWAR, BRANCH_TARABAI].map((bName) => (
+                <button
+                  key={bName}
+                  type="button"
+                  onClick={() => setSelectedCampus(bName)}
+                  className={`btn fw-semibold ${
+                    selectedCampus === bName ? 'btn-danger' : 'btn-outline-secondary'
+                  }`}
+                  style={
+                    selectedCampus === bName
+                      ? { backgroundColor: '#8B1216', borderColor: '#8B1216' }
+                      : {}
+                  }
+                >
+                  {bName}
+                </button>
+              ))}
+            </div>
+          )}
+
           <Button
             variant="primary"
             onClick={() => navigate('/admin/fees/offline-requests')}
@@ -407,6 +499,107 @@ export default function FeeCollection() {
         </div>
       </div>
 
+      {/* Strict Branch Firms Panel — Select Specific Firm to Collect Fees */}
+      <div className="sa-card p-3.5 p-md-4 border shadow-xs bg-white">
+        <div className="d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-2 mb-3">
+          <div className="d-flex align-items-center gap-2">
+            <div
+              className="rounded-3 d-flex align-items-center justify-content-center text-white shadow-xs"
+              style={{ width: '32px', height: '32px', background: 'linear-gradient(135deg, #8B1216 0%, #A91D22 100%)' }}
+            >
+              <Building2 size={17} />
+            </div>
+            <div>
+              <h4 className="brand-font fw-bold text-sa-charcoal m-0" style={{ fontSize: '1.02rem' }}>
+                Authorized Firms — {selectedCampus} Branch
+              </h4>
+              <span className="text-muted" style={{ fontSize: '0.77rem' }}>
+                Select a specific firm below to view collections or record a fee strictly under that firm
+              </span>
+            </div>
+          </div>
+          {targetFormFirmCode && (
+            <span className="badge bg-success-subtle text-success border border-success-subtle px-3 py-1.5 small fw-semibold">
+              Active Target Firm: {getFirmByCode(targetFormFirmCode)?.display_name}
+            </span>
+          )}
+        </div>
+
+        <div className="row g-3">
+          {firmSummaries.map((firm) => {
+            const isTarget = targetFormFirmCode === firm.firm_code;
+            return (
+              <div key={firm.firm_code} className="col-12 col-md-6">
+                <div
+                  className={`p-3.5 rounded-3 border h-100 d-flex flex-column justify-content-between transition-all ${
+                    isTarget ? 'border-2 shadow-sm' : 'bg-light-subtle'
+                  }`}
+                  style={isTarget ? { borderColor: '#8B1216', backgroundColor: '#FFF5F5' } : {}}
+                >
+                  <div>
+                    <div className="d-flex justify-content-between align-items-start gap-2 mb-2">
+                      <div>
+                        <h6 className="fw-bold text-sa-charcoal m-0">{firm.display_name}</h6>
+                        <span className="small text-muted">
+                          {firm.timing} • Standards: {firm.standards.join(' & ')} • Batches: {firm.batches.join(', ')}
+                        </span>
+                      </div>
+                      <span className="badge bg-white text-dark border small fw-semibold">
+                        {firm.receiptsCount} Receipts
+                      </span>
+                    </div>
+
+                    <div className="d-flex flex-wrap gap-3 my-2.5 py-2 border-top border-bottom small">
+                      <div>
+                        <span className="text-muted d-block" style={{ fontSize: '11px' }}>Total Collected</span>
+                        <strong className="text-success fs-6">₹ {firm.totalCollected.toLocaleString('en-IN')}</strong>
+                      </div>
+                      <div>
+                        <span className="text-muted d-block" style={{ fontSize: '11px' }}>Cash</span>
+                        <strong className="text-sa-charcoal">₹ {firm.cashCollected.toLocaleString('en-IN')}</strong>
+                      </div>
+                      <div>
+                        <span className="text-muted d-block" style={{ fontSize: '11px' }}>Online / UPI</span>
+                        <strong className="text-primary">₹ {firm.onlineCollected.toLocaleString('en-IN')}</strong>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="d-flex gap-2 mt-1">
+                    <button
+                      type="button"
+                      className={`btn btn-sm fw-semibold flex-fill d-inline-flex align-items-center justify-content-center gap-1.5 ${
+                        isTarget ? 'btn-danger' : 'btn-outline-danger'
+                      }`}
+                      style={isTarget ? { backgroundColor: '#8B1216', borderColor: '#8B1216' } : {}}
+                      onClick={() => {
+                        setTargetFormFirmCode(firm.firm_code);
+                        setSelectedFirmCode(firm.firm_code);
+                        feeFormSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                      }}
+                    >
+                      <CheckCircle2 size={14} />
+                      <span>{isTarget ? `Collecting in ${firm.firm_name}` : `Add Fee in ${firm.firm_name}`}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`btn btn-sm fw-semibold ${
+                        selectedFirmCode === firm.firm_code ? 'btn-dark' : 'btn-outline-secondary'
+                      }`}
+                      onClick={() =>
+                        setSelectedFirmCode((prev) => (prev === firm.firm_code ? 'ALL' : firm.firm_code))
+                      }
+                    >
+                      {selectedFirmCode === firm.firm_code ? 'Show All Firms' : 'Filter Monthly'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
       {/* Monthly Collection View */}
       <div className="sa-card p-3.5 p-md-4 border shadow-xs">
         <div className="d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-2 mb-3">
@@ -414,24 +607,38 @@ export default function FeeCollection() {
             <Calendar size={18} className="text-danger" />
             <div>
               <h5 className="brand-font fw-bold text-sa-charcoal m-0 fs-6">
-                Monthly Amount Collection View ({selectedCampus})
+                Monthly Amount Collection View ({selectedCampus}
+                {selectedFirmCode !== 'ALL' ? ` • ${getFirmByCode(selectedFirmCode)?.firm_name}` : ''})
               </h5>
               <span className="text-muted" style={{ fontSize: '0.76rem' }}>
-                Month-by-month breakdown of realized fee collections by payment mode
+                Month-by-month breakdown of realized fee collections by firm &amp; payment mode
               </span>
             </div>
           </div>
-          <select
-            className="form-select form-select-sm fw-semibold"
-            style={{ width: 'auto', minWidth: '175px' }}
-            value={selectedCollectionMonth}
-            onChange={(e) => setSelectedCollectionMonth(e.target.value)}
-          >
-            <option value="ALL">All Months ({monthlyCollections.length})</option>
-            {monthlyCollections.map((m) => (
-              <option key={m.month} value={m.month}>{m.month}</option>
-            ))}
-          </select>
+          <div className="d-flex flex-wrap gap-2">
+            <select
+              className="form-select form-select-sm fw-semibold"
+              style={{ width: 'auto', minWidth: '185px' }}
+              value={selectedFirmCode}
+              onChange={(e) => setSelectedFirmCode(e.target.value)}
+            >
+              <option value="ALL">All {selectedCampus} Firms</option>
+              {branchFirms.map((f) => (
+                <option key={f.firm_code} value={f.firm_code}>{f.display_name}</option>
+              ))}
+            </select>
+            <select
+              className="form-select form-select-sm fw-semibold"
+              style={{ width: 'auto', minWidth: '175px' }}
+              value={selectedCollectionMonth}
+              onChange={(e) => setSelectedCollectionMonth(e.target.value)}
+            >
+              <option value="ALL">All Months ({monthlyCollections.length})</option>
+              {monthlyCollections.map((m) => (
+                <option key={m.month} value={m.month}>{m.month}</option>
+              ))}
+            </select>
+          </div>
         </div>
 
         <Table
@@ -459,10 +666,14 @@ export default function FeeCollection() {
       </div>
 
       {/* Fee Collection Form with Branch + Standard Filter and Student Selection */}
-      <FeeForm
-        onSubmit={handleFeeSubmit}
-        onStudentSelectChange={handleStudentSelectChange}
-      />
+      <div ref={feeFormSectionRef}>
+        <FeeForm
+          onSubmit={handleFeeSubmit}
+          onStudentSelectChange={handleStudentSelectChange}
+          preferredFirmCode={targetFormFirmCode}
+          onFirmSelect={setTargetFormFirmCode}
+        />
+      </div>
 
       {/* Books Fee – Abhishek Traders Excel Report Export */}
       <div className="sa-card p-4 border shadow-sm" style={{ backgroundColor: '#FFFBEB', borderColor: '#FDE68A' }}>
@@ -490,9 +701,7 @@ export default function FeeCollection() {
                   branch: selectedCampus,
                   standard: booksExportFilters.standard,
                   batch: booksExportFilters.batch,
-                  academic_year: booksExportFilters.academicYear,
-                  start_date: booksExportFilters.startDate || undefined,
-                  end_date: booksExportFilters.endDate || undefined
+                  academic_year: booksExportFilters.academicYear
                 });
                 if (!records || records.length === 0) {
                   toast.info('No Books Fee records found matching the selected filters.');
@@ -512,7 +721,7 @@ export default function FeeCollection() {
         </div>
 
         <div className="row g-2">
-          <div className="col-6 col-md-3">
+          <div className="col-12 col-md-4">
             <label className="form-label small fw-semibold text-muted mb-1">Standard</label>
             <select
               className="form-select form-select-sm"
@@ -524,7 +733,7 @@ export default function FeeCollection() {
               <option value="12th Science">12th Science</option>
             </select>
           </div>
-          <div className="col-6 col-md-3">
+          <div className="col-12 col-md-4">
             <label className="form-label small fw-semibold text-muted mb-1">Batch</label>
             <select
               className="form-select form-select-sm"
@@ -537,7 +746,7 @@ export default function FeeCollection() {
               <option value="PCMB">PCMB</option>
             </select>
           </div>
-          <div className="col-6 col-md-2">
+          <div className="col-12 col-md-4">
             <label className="form-label small fw-semibold text-muted mb-1">Academic Year</label>
             <select
               className="form-select form-select-sm"
@@ -545,27 +754,10 @@ export default function FeeCollection() {
               onChange={(e) => setBooksExportFilters(prev => ({ ...prev, academicYear: e.target.value }))}
             >
               <option value="ALL">All Years</option>
-              <option value="2025-2026">2025-2026</option>
-              <option value="2026-2027">2026-2027</option>
+              {booksAcademicYearOptions.map((ay) => (
+                <option key={ay} value={ay}>{ay}</option>
+              ))}
             </select>
-          </div>
-          <div className="col-6 col-md-2">
-            <label className="form-label small fw-semibold text-muted mb-1">From Date</label>
-            <input
-              type="date"
-              className="form-control form-control-sm"
-              value={booksExportFilters.startDate}
-              onChange={(e) => setBooksExportFilters(prev => ({ ...prev, startDate: e.target.value }))}
-            />
-          </div>
-          <div className="col-6 col-md-2">
-            <label className="form-label small fw-semibold text-muted mb-1">To Date</label>
-            <input
-              type="date"
-              className="form-control form-control-sm"
-              value={booksExportFilters.endDate}
-              onChange={(e) => setBooksExportFilters(prev => ({ ...prev, endDate: e.target.value }))}
-            />
           </div>
         </div>
       </div>
@@ -630,7 +822,22 @@ export default function FeeCollection() {
                     </span>
                   )
                 },
-                { key: 'paymentMode', title: 'Payment Mode' },
+                {
+                  key: 'paymentMode',
+                  title: 'Payment Mode',
+                  render: (val, row) => (
+                    <div>
+                      <span className="fw-semibold">{val || 'Cash'}</span>
+                      {(row.cashPaidBy || row.cashReceivedBy) && (
+                        <div className="text-muted" style={{ fontSize: '11px' }}>
+                          {row.cashPaidBy ? `Paid by: ${row.cashPaidBy}` : ''}
+                          {row.cashPaidBy && row.cashReceivedBy ? ' • ' : ''}
+                          {row.cashReceivedBy ? `To: ${row.cashReceivedBy}` : ''}
+                        </div>
+                      )}
+                    </div>
+                  )
+                },
                 {
                   key: 'transactionId',
                   title: 'Reference / Txn ID',

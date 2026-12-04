@@ -10,7 +10,7 @@ export const feeService = {
       const res = await api.get('/fees', { params });
       let list = (res.data || []).map(fee => ({
         id: fee.id,
-        receiptNo: `REC-${fee.id.substring(fee.id.length - 6).toUpperCase()}`,
+        receiptNo: fee.receipt_number || `REC-${fee.id.substring(fee.id.length - 6).toUpperCase()}`,
         studentId: fee.student_id,
         studentName: fee.student_name || 'Student ID: ' + fee.student_id.substring(fee.student_id.length - 6),
         rollNumber: fee.roll_number || 'N/A',
@@ -20,6 +20,9 @@ export const feeService = {
         standard: fee.standard || 'N/A',
         firmCode: fee.firm_code || '',
         firmName: fee.firm_name || '',
+        collectedBy: fee.collected_by || 'Academy Admin',
+        cashPaidBy: fee.cash_paid_by || '',
+        cashReceivedBy: fee.cash_received_by || '',
         totalFees: fee.total_fees || 0,
         originalFees: fee.original_fees || 0,
         discountAmount: fee.discount_amount || 0,
@@ -252,13 +255,18 @@ export const feeService = {
       const res = await api.get('/fees');
       const allFees = (res.data || []).map(fee => ({
         id: fee.id,
-        receiptNo: `REC-${fee.id.substring(fee.id.length - 6).toUpperCase()}`,
+        receiptNo: fee.receipt_number || `REC-${fee.id.substring(fee.id.length - 6).toUpperCase()}`,
         studentId: fee.student_id,
         studentName: fee.student_name || 'Student',
         rollNumber: fee.roll_number || 'N/A',
         batch: fee.batch || '',
         branch: fee.branch || '',
         standard: fee.standard || 'N/A',
+        firmCode: fee.firm_code || '',
+        firmName: fee.firm_name || '',
+        collectedBy: fee.collected_by || 'Academy Admin',
+        cashPaidBy: fee.cash_paid_by || '',
+        cashReceivedBy: fee.cash_received_by || '',
         totalFees: Number(fee.total_fees) || 0,
         originalFees: Number(fee.original_fees) || Number(fee.total_fees) || 0,
         discountAmount: Number(fee.discount_amount) || 0,
@@ -342,7 +350,9 @@ export const feeService = {
       enforce_firm: data.enforceFirm !== undefined ? Boolean(data.enforceFirm) : Boolean(data.firmCode || data.firm_code),
       admission_id: data.admissionId || data.admission_id || undefined,
       academic_year: data.academicYear || data.academic_year || undefined,
-      collected_by: data.collectedBy || data.collected_by || undefined
+      collected_by: data.collectedBy || data.collected_by || undefined,
+      cash_paid_by: data.cashPaidBy || data.cash_paid_by || undefined,
+      cash_received_by: data.cashReceivedBy || data.cash_received_by || undefined
     };
     const res = await api.post('/fees', payload);
     const receiptNo = res.data.receipt_number || `REC-${res.data.id.substring(res.data.id.length - 6).toUpperCase()}`;
@@ -360,6 +370,8 @@ export const feeService = {
       firmCode: res.data.firm_code || data.firmCode || '',
       firmName: res.data.firm_name || data.firmName || '',
       collectedBy: data.collectedBy || data.collected_by || res.data.collected_by || 'Academy Admin',
+      cashPaidBy: res.data.cash_paid_by || data.cashPaidBy || '',
+      cashReceivedBy: res.data.cash_received_by || data.cashReceivedBy || '',
       amountPaid: Number(res.data.amount_paid) || amountPaidNum,
       totalFees: Number(res.data.total_fees) || (totalFeesNum || 0),
       pendingAmount: Number(res.data.pending_fees != null ? res.data.pending_fees : (Number(res.data.total_fees || totalFeesNum || 0) - amountPaidNum)),

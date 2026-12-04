@@ -35,7 +35,9 @@ import {
 export default function FeeForm({
   onSubmit,
   loading: externalLoading,
-  onStudentSelectChange
+  onStudentSelectChange,
+  preferredFirmCode = '',
+  onFirmSelect = null
 }) {
   const { user } = useAuth();
   const isSuperAdmin = (user?.role || '').toLowerCase().replace('-', '_').includes('super_admin');
@@ -80,11 +82,14 @@ export default function FeeForm({
   const [submitting, setSubmitting] = useState(false);
 
   const [formData, setFormData] = useState({
-    feeHead: 'Term 1 Tuition & Lab Fees',
+    feeHead: 'Installment 1',
     firmCode: '',
     amountPaid: '',
     paymentDate: new Date().toISOString().split('T')[0],
-    paymentMode: 'Online - UPI',
+    paymentMode: 'Online',
+    onlineChannel: 'Online - UPI',
+    cashPaidBy: '',
+    cashReceivedBy: user?.full_name || user?.name || '',
     transactionRef: '',
     remarks: 'Payment acknowledged',
     totalFees: 0,
@@ -198,8 +203,8 @@ export default function FeeForm({
       // Student-specific payment history
       const studentPayments = (allPayments || []).filter(
         (p) => String(p.studentId) === String(studentId) ||
-               (details?.roll_number && p.rollNumber === details.roll_number) ||
-               (studentObj?.rollNumber && p.rollNumber === studentObj.rollNumber)
+          (details?.roll_number && p.rollNumber === details.roll_number) ||
+          (studentObj?.rollNumber && p.rollNumber === studentObj.rollNumber)
       );
 
       const totalApplicableFees = Number(details?.total_fees || studentObj?.totalFees || studentObj?.total_fees || 0);
@@ -210,6 +215,8 @@ export default function FeeForm({
         ...prev,
         studentId,
         amountPaid: '',
+        cashPaidBy: studentObj?.parentName || studentObj?.fatherName || studentObj?.name || '',
+        cashReceivedBy: prev.cashReceivedBy || user?.full_name || user?.name || '',
         totalFees: totalApplicableFees,
         originalFees: details?.original_fees || studentObj?.originalFees || studentObj?.original_fees || totalApplicableFees,
         discountAmount: details?.discount_amount || studentObj?.discountAmount || studentObj?.discount_amount || 0,
@@ -241,12 +248,26 @@ export default function FeeForm({
   const payAmtNumber = Number(formData.amountPaid) || 0;
   const remainingAfterPayment = Math.max(0, currentOutstanding - payAmtNumber);
 
+  const branchFirms = useMemo(() => getFirmsForBranch(selectedBranch), [selectedBranch]);
+
+  useEffect(() => {
+    if (!preferredFirmCode) return;
+    if (branchFirms.some((f) => f.firm_code === preferredFirmCode)) {
+      setFormData((prev) =>
+        prev.firmCode === preferredFirmCode ? prev : { ...prev, firmCode: preferredFirmCode }
+      );
+    }
+  }, [preferredFirmCode, branchFirms]);
+
   const handleInputChange = (e) => {
     const { name, value } = e.target;
     setFormData((prev) => ({
       ...prev,
       [name]: value
     }));
+    if (name === 'firmCode' && onFirmSelect) {
+      onFirmSelect(value);
+    }
   };
 
   const handleSubmit = async (e) => {
@@ -264,7 +285,16 @@ export default function FeeForm({
     }
 
     const isCashMode = String(formData.paymentMode || '').toLowerCase().includes('cash');
-    if (!isCashMode && (!formData.transactionRef || !formData.transactionRef.trim())) {
+    if (isCashMode) {
+      if (!formData.cashPaidBy || !formData.cashPaidBy.trim()) {
+        toast.error('Please enter who paid the cash (Cash Paid By).');
+        return;
+      }
+      if (!formData.cashReceivedBy || !formData.cashReceivedBy.trim()) {
+        toast.error('Please enter to whom the cash was paid (Cash Received By).');
+        return;
+      }
+    } else if (!formData.transactionRef || !formData.transactionRef.trim()) {
       toast.error('Please enter the Transaction ID / Reference Number for Online payments.');
       return;
     }
@@ -282,15 +312,20 @@ export default function FeeForm({
       return;
     }
 
+    const finalPaymentMode = isCashMode ? 'Cash' : (formData.onlineChannel || 'Online - UPI');
+
     setSubmitting(true);
     try {
       await onSubmit({
         ...formData,
+        paymentMode: finalPaymentMode,
         firmCode: formData.firmCode,
         firmName: selectedFirmObj?.display_name || '',
         enforceFirm: true,
         paymentDate: formData.paymentDate,
         transactionRef: isCashMode ? (formData.transactionRef?.trim() || `CASH-${Date.now()}`) : formData.transactionRef.trim(),
+        cashPaidBy: isCashMode ? formData.cashPaidBy.trim() : undefined,
+        cashReceivedBy: isCashMode ? formData.cashReceivedBy.trim() : undefined,
         amountPaid: payAmt,
         pendingAmount: Math.max(0, currentOutstanding - payAmt),
         studentId: selectedStudent.id,
@@ -302,7 +337,7 @@ export default function FeeForm({
         academic_batch: selectedAcademicBatch,
         session: selectedSession,
         batch: selectedAcademicBatch || selectedStudent.batch || `${selectedAcademicBatch} ${selectedBranch}`,
-        collectedBy: user?.full_name || user?.name || user?.username || 'Academy Admin'
+        collectedBy: (isCashMode ? formData.cashReceivedBy.trim() : '') || user?.full_name || user?.name || user?.username || 'Academy Admin'
       });
     } finally {
       setSubmitting(false);
@@ -352,6 +387,7 @@ export default function FeeForm({
           onBranchChange={(b) => {
             setSelectedBranch(b);
             setFormData((prev) => ({ ...prev, firmCode: '' }));
+            if (onFirmSelect) onFirmSelect('');
             if (!isSessionRequired(b)) setSelectedSession('');
           }}
           onSessionChange={setSelectedSession}
@@ -361,6 +397,42 @@ export default function FeeForm({
           fixedBranch={!isSuperAdmin}
           allowedBranches={!isSuperAdmin ? [initialBranch] : undefined}
         />
+
+        {/* Strict Branch Firm Quick Selector */}
+        <div className="mt-3 pt-3 border-top">
+          <div className="d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-2 mb-2">
+            <label className="form-label fw-bold small text-sa-charcoal m-0">
+              Receiving Firm ({selectedBranch} Branch Only) <span className="text-danger">*</span>
+            </label>
+            <span className="text-muted" style={{ fontSize: '11.5px' }}>
+              Strictly select the firm receiving this student&apos;s fee payment
+            </span>
+          </div>
+          <div className="d-flex flex-wrap gap-2">
+            {branchFirms.map((f) => {
+              const active = formData.firmCode === f.firm_code;
+              return (
+                <button
+                  key={f.firm_code}
+                  type="button"
+                  onClick={() => {
+                    setFormData((prev) => ({ ...prev, firmCode: f.firm_code }));
+                    if (onFirmSelect) onFirmSelect(f.firm_code);
+                  }}
+                  className={`btn btn-sm px-3 py-2 fw-semibold d-inline-flex align-items-center gap-2 ${active ? 'btn-danger shadow-xs' : 'btn-outline-secondary bg-white'
+                    }`}
+                  style={active ? { backgroundColor: '#8B1216', borderColor: '#8B1216' } : {}}
+                >
+                  <CheckCircle2 size={14} />
+                  <span>{f.display_name}</span>
+                  <span className={`badge ${active ? 'bg-white text-danger' : 'bg-light text-muted border'}`} style={{ fontSize: '10px' }}>
+                    {f.timing}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
       </div>
 
       {/* 2. Initial State Notice (Before required fields selected) */}
@@ -658,11 +730,10 @@ export default function FeeForm({
                     <div
                       className="progress-bar bg-success"
                       style={{
-                        width: `${
-                          Number(formData.totalFees) > 0
-                            ? Math.min(100, Math.round(((formData.alreadyPaid || 0) / formData.totalFees) * 100))
-                            : 0
-                        }%`
+                        width: `${Number(formData.totalFees) > 0
+                          ? Math.min(100, Math.round(((formData.alreadyPaid || 0) / formData.totalFees) * 100))
+                          : 0
+                          }%`
                       }}
                     />
                   </div>
@@ -676,17 +747,15 @@ export default function FeeForm({
                 <div className="d-flex align-items-center justify-content-between text-muted small mb-2">
                   <span className="fw-semibold">Pending Balance</span>
                   <div
-                    className={`p-1.5 rounded-circle ${
-                      currentOutstanding > 0 ? 'bg-danger-subtle text-danger' : 'bg-success-subtle text-success'
-                    }`}
+                    className={`p-1.5 rounded-circle ${currentOutstanding > 0 ? 'bg-danger-subtle text-danger' : 'bg-success-subtle text-success'
+                      }`}
                   >
                     <Clock size={16} />
                   </div>
                 </div>
                 <div
-                  className={`fs-4 fw-extrabold ${
-                    currentOutstanding > 0 ? 'text-danger' : 'text-success'
-                  }`}
+                  className={`fs-4 fw-extrabold ${currentOutstanding > 0 ? 'text-danger' : 'text-success'
+                    }`}
                 >
                   ₹ {Number(currentOutstanding).toLocaleString()}
                 </div>
@@ -763,32 +832,38 @@ export default function FeeForm({
                     disabled={isAlreadyFullySettled}
                     className="mb-0"
                     options={[
-                      'Annual Full Tuition Fee',
-                      'Term 1 Tuition & Lab Fees',
-                      'Term 1 Installment',
-                      'Term 2 Installment',
-                      'Exam & Lab Certification Fee',
-                      'Study Material Book Set'
+                      'Installment 1',
+                      'Installment 2',
+                      'Installment 3',
+                      'Installment 4',
+                      'Installment 5'
                     ]}
                   />
                 </div>
 
                 <div className="col-12 col-md-4">
-                  <Select
-                    label="Payment Mode"
-                    name="paymentMode"
-                    value={formData.paymentMode}
-                    onChange={handleInputChange}
-                    disabled={isAlreadyFullySettled}
-                    className="mb-0"
-                    options={[
-                      'Online - UPI',
-                      'Online - Bank Transfer / NEFT',
-                      'Online - Debit / Credit Card',
-                      'Online - Other',
-                      'Cash'
-                    ]}
-                  />
+                  <label className="form-label small fw-bold text-sa-charcoal mb-1">
+                    Payment Mode <span className="text-danger">*</span>
+                  </label>
+                  <div className="btn-group w-100" role="group" aria-label="Payment Mode">
+                    {['Online', 'Cash'].map((modeOpt) => {
+                      const active = formData.paymentMode === modeOpt;
+                      return (
+                        <button
+                          key={modeOpt}
+                          type="button"
+                          disabled={isAlreadyFullySettled}
+                          onClick={() => setFormData((prev) => ({ ...prev, paymentMode: modeOpt }))}
+                          className={`btn btn-sm py-2 fw-semibold ${
+                            active ? 'btn-danger' : 'btn-outline-secondary bg-white'
+                          }`}
+                          style={active ? { backgroundColor: '#8B1216', borderColor: '#8B1216' } : {}}
+                        >
+                          {modeOpt}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
 
                 <div className="col-12 col-md-4">
@@ -820,27 +895,92 @@ export default function FeeForm({
                       currentOutstanding > 0 && payAmtNumber > 0 && payAmtNumber <= currentOutstanding
                         ? `Remaining after payment: ₹${remainingAfterPayment.toLocaleString()}`
                         : currentOutstanding > 0
-                        ? `Maximum allowable balance: ₹${currentOutstanding.toLocaleString()}`
-                        : undefined
+                          ? `Maximum allowable balance: ₹${currentOutstanding.toLocaleString()}`
+                          : undefined
                     }
                     required
                   />
                 </div>
 
-                <div className="col-12 col-md-6">
-                  <Input
-                    label={`Transaction ID / Reference Number ${String(formData.paymentMode || '').toLowerCase().includes('cash') ? '(Optional for Cash)' : '*'}`}
-                    name="transactionRef"
-                    placeholder={String(formData.paymentMode || '').toLowerCase().includes('cash') ? 'Optional cash receipt ref' : 'e.g. UPI-984210029 / UTR Ref'}
-                    value={formData.transactionRef}
-                    onChange={handleInputChange}
-                    disabled={isAlreadyFullySettled}
-                    required={!String(formData.paymentMode || '').toLowerCase().includes('cash')}
-                    className="mb-0"
-                  />
-                </div>
+                {formData.paymentMode === 'Cash' ? (
+                  <div className="col-12">
+                    <div className="p-3 rounded-3 border" style={{ backgroundColor: '#FFFBEB', borderColor: '#FDE68A' }}>
+                      <div className="fw-bold small text-warning-emphasis mb-2">
+                        Cash Handover Details (Required for Cash Payment)
+                      </div>
+                      <div className="row g-3">
+                        <div className="col-12 col-md-4">
+                          <Input
+                            label="Cash Paid By (Who Paid Cash) *"
+                            name="cashPaidBy"
+                            placeholder="e.g. Parent / Student Name"
+                            value={formData.cashPaidBy}
+                            onChange={handleInputChange}
+                            disabled={isAlreadyFullySettled}
+                            className="mb-0"
+                            required
+                          />
+                        </div>
+                        <div className="col-12 col-md-4">
+                          <Input
+                            label="Cash Received By (To Whom Paid) *"
+                            name="cashReceivedBy"
+                            placeholder="e.g. Staff / Admin Name"
+                            value={formData.cashReceivedBy}
+                            onChange={handleInputChange}
+                            disabled={isAlreadyFullySettled}
+                            className="mb-0"
+                            required
+                          />
+                        </div>
+                        <div className="col-12 col-md-4">
+                          <Input
+                            label="Cash Receipt Ref (Optional)"
+                            name="transactionRef"
+                            placeholder="Optional cash receipt ref"
+                            value={formData.transactionRef}
+                            onChange={handleInputChange}
+                            disabled={isAlreadyFullySettled}
+                            className="mb-0"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <div className="col-12 col-md-6">
+                      <Select
+                        label="Online Payment Channel"
+                        name="onlineChannel"
+                        value={formData.onlineChannel}
+                        onChange={handleInputChange}
+                        disabled={isAlreadyFullySettled}
+                        className="mb-0"
+                        options={[
+                          'Online - UPI',
+                          'Online - Bank Transfer / NEFT',
+                          'Online - Debit / Credit Card',
+                          'Online - Other'
+                        ]}
+                      />
+                    </div>
+                    <div className="col-12 col-md-6">
+                      <Input
+                        label="Transaction ID / Reference Number *"
+                        name="transactionRef"
+                        placeholder="e.g. UPI-984210029 / UTR Ref"
+                        value={formData.transactionRef}
+                        onChange={handleInputChange}
+                        disabled={isAlreadyFullySettled}
+                        required
+                        className="mb-0"
+                      />
+                    </div>
+                  </>
+                )}
 
-                <div className="col-12 col-md-6">
+                <div className="col-12">
                   <Input
                     label="Remarks / Notes"
                     name="remarks"
@@ -872,8 +1012,8 @@ export default function FeeForm({
                     {isAlreadyFullySettled
                       ? 'Fees Fully Settled'
                       : payAmtNumber >= currentOutstanding && currentOutstanding > 0
-                      ? `Settle Remaining Fees (₹${payAmtNumber.toLocaleString()})`
-                      : 'Record Payment & Generate Receipt'}
+                        ? `Settle Remaining Fees (₹${payAmtNumber.toLocaleString()})`
+                        : 'Record Payment & Generate Receipt'}
                   </span>
                 </Button>
               </div>

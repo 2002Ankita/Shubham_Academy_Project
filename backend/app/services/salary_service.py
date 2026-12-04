@@ -217,7 +217,7 @@ async def ensure_current_month_salaries(target_month: str = None) -> None:
         )
         await new_record.insert()
 
-async def get_all_salaries() -> list[dict]:
+async def get_all_salaries(branch: str = None, current_user: User = None) -> list[dict]:
     try:
         await ensure_current_month_salaries()
     except Exception as e:
@@ -284,6 +284,26 @@ async def get_all_salaries() -> list[dict]:
             await s.save()
 
     formatted = [await _format_salary(s) for s in salaries]
+
+    from app.core.firms import FIRM_BY_CODE, normalize_branch_canonical
+    role_norm = (getattr(current_user, "role", "") or "").lower().replace("-", "_") if current_user else ""
+    target_branch = branch
+    if role_norm == "admin" and getattr(current_user, "branch", None):
+        target_branch = current_user.branch
+
+    if target_branch and str(target_branch).upper() not in ["ALL", "BOTH"]:
+        tb_canon = normalize_branch_canonical(target_branch)
+        scoped = []
+        for item in formatted:
+            fc = item.get("firmCode")
+            if fc and fc in FIRM_BY_CODE:
+                item_branch = normalize_branch_canonical(FIRM_BY_CODE[fc]["branch"])
+            else:
+                item_branch = normalize_branch_canonical(item.get("branch"))
+            if item_branch == tb_canon:
+                scoped.append(item)
+        formatted = scoped
+
     # Sort chronologically descending so the new / current month is at the top
     formatted.sort(key=lambda x: (_month_sort_key(x.get("month", "")), x.get("teacherName", "")), reverse=True)
     return formatted
@@ -558,7 +578,13 @@ async def disburse_salary(
             total_paid_val = float(getattr(s, 'amount_paid', 0.0) or 0.0)
             status_val = "Fully Paid" if s.status in ["Disbursed", "Fully Paid"] or pending_val <= 0 else s.status
 
-            super_user = await User.find_one(User.role == "super_admin") or await User.find_one(User.role == "admin")
+            super_user = (
+                await User.find_one(User.role == "super_admin")
+                or await User.find_one(User.role == "SUPER_ADMIN")
+                or await User.find_one(User.role == "superadmin")
+                or await User.find_one(User.role == "admin")
+                or await User.find_one(User.role == "ADMIN")
+            )
             if super_user:
                 notice = Notice(
                     title=f"💸 Salary Disbursed: {teacher_name} (₹{payment_amount:,.2f}) • {s.month_name}",
@@ -710,6 +736,49 @@ async def create_firm_teacher_salary_payment(req) -> dict:
         ],
     )
     await new_sal.insert()
+
+    # Notify Super Admin when a firm-wise teacher salary payment is recorded
+    try:
+        from app.models.notices import Notice
+        teacher_name = "Faculty"
+        teacher_subj = ", ".join(getattr(teacher_obj, "subjects", []) or []) or "General"
+        if getattr(teacher_obj, "user", None):
+            u_obj = teacher_obj.user if isinstance(teacher_obj.user, User) else await User.get(teacher_obj.user.ref.id)
+            if u_obj and getattr(u_obj, "full_name", None):
+                teacher_name = u_obj.full_name
+        super_user = (
+            await User.find_one(User.role == "super_admin")
+            or await User.find_one(User.role == "SUPER_ADMIN")
+            or await User.find_one(User.role == "superadmin")
+            or await User.find_one(User.role == "admin")
+            or await User.find_one(User.role == "ADMIN")
+        )
+        if super_user:
+            notice = Notice(
+                title=f"💸 Salary Disbursed: {teacher_name} (₹{amount:,.2f}) • {month_label}",
+                content=(
+                    f"Firm-wise teacher salary disbursement summary:\n"
+                    f"• Salary Month: {month_label}\n"
+                    f"• Faculty: {teacher_name} ({emp_id or 'N/A'})\n"
+                    f"• Subject Domain: {teacher_subj}\n"
+                    f"• Paying Firm: {firm_info['display_name']}\n"
+                    f"• Payment Mode: {mode_clean}\n"
+                    f"• Disbursed Amount: ₹{amount:,.2f}\n"
+                    f"• Standard / Batch: {std_val or '--'} / {batch_val or '--'}\n"
+                    f"• Transaction Ref: {txn_ref}\n"
+                    f"• Branch: {branch_val}"
+                ),
+                target_audiences=["SUPER_ADMIN", "ADMIN"],
+                category="Salary & Accounts",
+                priority="High",
+                branch=branch_val,
+                batch=batch_val or "All Batches",
+                created_by=super_user,
+            )
+            await notice.insert()
+    except Exception as notify_err:
+        print("Firm teacher salary notice dispatch warning:", notify_err)
+
     return await _format_salary(new_sal)
 
 from app.models.attendance import Attendance

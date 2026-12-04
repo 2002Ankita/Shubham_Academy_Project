@@ -82,6 +82,15 @@ async def _format_student(student: Student) -> dict:
     actual_paid = sum(p.amount_paid for p in payments) if payments else float(getattr(student, "paid_fees", 0.0) or 0.0)
     total_fees = float(getattr(student, "total_fees", 0.0) or 0.0)
     remaining_fees = max(0.0, total_fees - actual_paid)
+    initial_fee_receipt_no = (
+        (getattr(payments[0], "receipt_number", None) or f"REC-{str(payments[0].id)[-6:].upper()}")
+        if payments
+        else None
+    )
+    initial_fee_firm_name = getattr(payments[0], "firm_name", None) if payments else None
+    initial_fee_payment_method = getattr(payments[0], "payment_method", None) if payments else None
+    initial_fee_cash_paid_by = getattr(payments[0], "cash_paid_by", None) if payments else None
+    initial_fee_cash_received_by = getattr(payments[0], "cash_received_by", None) if payments else None
 
     # Calculate separate Books Fee – Abhishek Traders
     books_payments = await BooksFeePayment.find(BooksFeePayment.student.id == student.id).to_list()
@@ -146,6 +155,11 @@ async def _format_student(student: Student) -> dict:
         "total_fees": total_fees,
         "paid_fees": actual_paid,
         "remaining_fees": remaining_fees,
+        "initial_fee_receipt_number": initial_fee_receipt_no,
+        "initial_fee_firm_name": initial_fee_firm_name,
+        "initial_fee_payment_method": initial_fee_payment_method,
+        "initial_fee_cash_paid_by": initial_fee_cash_paid_by,
+        "initial_fee_cash_received_by": initial_fee_cash_received_by,
         "books_fee_total": books_total,
         "books_fee_paid": books_paid,
         "books_fee_remaining": books_remaining,
@@ -857,20 +871,57 @@ async def create_student(student_in: Any, current_user: Optional[User] = None) -
         )
         await approval_record.insert()
 
-    # 3. If paid fees > 0, record initial payment ledger entry
+    # 3. If paid fees > 0, record initial payment ledger entry with strict firm & payment mode details
     if paid_fees > 0:
+        from app.core.firms import resolve_firm, normalize_branch_canonical
         initial_target_adm = admissions_list[0] if admissions_list else None
+        raw_init_firm_code = data.get("initial_fee_firm_code") or data.get("initialFeeFirmCode")
+        raw_init_firm_name = data.get("initial_fee_firm_name") or data.get("initialFeeFirmName")
+        init_firm = resolve_firm(
+            firm_code=raw_init_firm_code,
+            firm_name=raw_init_firm_name,
+            branch=norm_branch,
+            standard=initial_target_adm.standard if initial_target_adm else norm_std,
+            session=norm_session,
+            account_type=student.center_type,
+            allow_fallback=True,
+        )
+        if init_firm and current_user:
+            u_role_init = (getattr(current_user, "role", "") or "").upper().replace("-", "_")
+            u_br_init = normalize_branch_canonical(getattr(current_user, "branch", None))
+            if u_role_init == "ADMIN" and u_br_init and normalize_branch_canonical(init_firm["branch"]) != u_br_init:
+                raise HTTPException(
+                    status_code=403,
+                    detail=f"Strict Branch Policy: {u_br_init} Admin cannot collect initial fees under {init_firm['display_name']}."
+                )
+
+        init_mode = (data.get("initial_fee_payment_mode") or data.get("initialFeePaymentMode") or "Cash").strip()
+        is_init_cash = "cash" in init_mode.lower()
+        init_tx_ref = (data.get("initial_fee_transaction_ref") or data.get("initialFeeTransactionRef") or "").strip()
+        init_cash_paid_by = (data.get("initial_fee_cash_paid_by") or data.get("initialFeeCashPaidBy") or "").strip() if is_init_cash else None
+        init_cash_received_by = (data.get("initial_fee_cash_received_by") or data.get("initialFeeCashReceivedBy") or "").strip() if is_init_cash else None
+        default_collector = current_user.full_name if current_user and getattr(current_user, "full_name", None) else "Academy Admin"
+        if is_init_cash and not init_cash_received_by:
+            init_cash_received_by = default_collector
+
         initial_payment = FeePayment(
             student=student,
             amount_paid=paid_fees,
-            payment_method="Cash / Admission Counter",
-            transaction_reference=f"ADM-INIT-{student_id}",
+            payment_method="Cash" if is_init_cash else init_mode,
+            transaction_reference=init_tx_ref or f"ADM-INIT-{student_id}",
             remarks=f"Initial fee paid at admission ({initial_target_adm.standard if initial_target_adm else norm_std})",
             admission_id=initial_target_adm.admission_id if initial_target_adm else None,
             standard=initial_target_adm.standard if initial_target_adm else norm_std,
             academic_year=initial_target_adm.academic_year if initial_target_adm else (student.academic_year or "2025-2026"),
             receipt_number=f"REC-INIT-{student_id}",
             branch=norm_branch,
+            batch=norm_batch,
+            parent_name=student.parent_name or "",
+            firm_code=init_firm["firm_code"] if init_firm else None,
+            firm_name=init_firm["display_name"] if init_firm else None,
+            collected_by=init_cash_received_by or default_collector,
+            cash_paid_by=init_cash_paid_by,
+            cash_received_by=init_cash_received_by,
             payment_date=datetime.utcnow()
         )
         await initial_payment.insert()

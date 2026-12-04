@@ -89,9 +89,10 @@ async def export_firm_financial_excel(
         report_type=report_type,
     )
     excel_bytes = build_financial_excel_bytes(data)
+    safe_period_type = str(data.get("period_type") or report_period or "monthly").title()
     safe_period = str(data["period_label"]).replace(" ", "_")
     safe_type = str(report_type).replace(" ", "_").title()
-    filename = f"Shubham_Firm_Financial_{safe_type}_{safe_period}.xlsx"
+    filename = f"Shubham_{safe_period_type}_{safe_type}_{safe_period}.xlsx"
     return StreamingResponse(
         io.BytesIO(excel_bytes),
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
