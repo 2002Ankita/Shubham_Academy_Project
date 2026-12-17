@@ -80,23 +80,36 @@ export default function Header({ onToggleSidebar, globalDateFilter, setGlobalDat
         if (Array.isArray(dbNotices) && dbNotices.length > 0) {
           const readIds = (typeof localStorage !== 'undefined') ? (JSON.parse(localStorage.getItem('sa_read_notifications_v4') || '[]')) : [];
           dbNotices.forEach((n) => {
+            const audiences = (n.target_audiences || []).map((a) => String(a || '').toUpperCase());
+            const isSuperAdminNotice = audiences.includes('SUPER_ADMIN') && !audiences.includes('ALL');
+            const isAdminOrSuperOnly = (audiences.includes('SUPER_ADMIN') || audiences.includes('ADMIN')) &&
+              !audiences.includes('ALL') && !audiences.includes('STUDENT') && !audiences.includes('TEACHER');
+            if ((isStudent || isTeacher) && isAdminOrSuperOnly) return;
+            if (!isSuperAdmin && isSuperAdminNotice && !audiences.includes('ADMIN')) return;
+
             const isCancelled =
               String(n.title || '').toLowerCase().includes('cancel') ||
               String(n.content || '').toLowerCase().includes('cancel');
+            const isSalaryNotice = n.category === 'Salary & Accounts';
+            const isFeeNotice = n.category === 'Fees & Accounts';
             const noticeId = `NOTICE-${n.id}`;
             const rawExamTitle = String(n.title || '').replace(/^Scheduled Examination:\s*/i, '').trim().toLowerCase();
             const isDupExam = rawExamTitle && unreadNotifs.some((u) =>
               (u.type === 'exam' || String(u.title || '').includes('Test')) &&
               String(u.title || '').toLowerCase().includes(rawExamTitle)
             );
-            if (!readIds.includes(noticeId) && !isDupExam && !unreadNotifs.some((u) => u.id === noticeId || u.title === n.title)) {
+            const createdDt = n.created_at ? new Date(n.created_at) : null;
+            if (!readIds.includes(noticeId) && !readIds.includes(n.id) && !isDupExam && !unreadNotifs.some((u) => u.id === noticeId || u.id === n.id || u.title === n.title)) {
               unreadNotifs.push({
                 id: noticeId,
                 title: n.title,
                 details: n.content,
                 category: isCancelled ? 'Lecture Cancellation' : (n.category || 'Academic'),
-                priority: n.priority || (isCancelled ? 'High' : 'Normal'),
-                type: isCancelled ? 'lecture_cancelled' : 'notice',
+                priority: n.priority || (isCancelled || isSalaryNotice ? 'High' : 'Normal'),
+                type: isCancelled
+                  ? 'lecture_cancelled'
+                  : (isSalaryNotice ? 'salary_payment' : (isFeeNotice ? 'daily_fee_collected' : 'notice')),
+                forSuperAdminOnly: isSuperAdminNotice,
                 branch: n.branch,
                 batch: n.batch,
                 standard: n.standard,
@@ -109,7 +122,9 @@ export default function Header({ onToggleSidebar, globalDateFilter, setGlobalDat
                 studentName: n.target_student_name,
                 recipientTeacherName: n.target_teacher_name,
                 date: n.publishedDate,
-                time: '10:00 AM',
+                time: createdDt && !isNaN(createdDt.getTime())
+                  ? createdDt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                  : '10:00 AM',
                 read: false,
                 isNotice: true
               });
@@ -178,10 +193,14 @@ export default function Header({ onToggleSidebar, globalDateFilter, setGlobalDat
 
     window.addEventListener('sa_notifications_updated', handleUpdate);
     window.addEventListener('sa_lecture_cancelled', handleUpdate);
+    window.addEventListener('focus', handleUpdate);
+    const interval = setInterval(loadNotifications, 15000);
     return () => {
       isMounted = false;
+      clearInterval(interval);
       window.removeEventListener('sa_notifications_updated', handleUpdate);
       window.removeEventListener('sa_lecture_cancelled', handleUpdate);
+      window.removeEventListener('focus', handleUpdate);
     };
   }, [isSuperAdmin, user]);
 

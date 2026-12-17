@@ -1360,7 +1360,7 @@ export const notificationService = {
           time: new Date(n.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
           date: new Date(n.created_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
           formattedDateTime: new Date(n.created_at).toLocaleString(),
-          type: n.category === 'Salary & Accounts' ? 'salary_disbursed' : (n.category === 'Fees & Accounts' ? 'fee_payment' : 'alert'),
+          type: n.category === 'Salary & Accounts' ? 'salary_payment' : (n.category === 'Fees & Accounts' ? 'daily_fee_collected' : 'alert'),
           category: n.category || 'General',
           priority: n.priority || 'Normal',
           author: n.created_by_name || 'System',
@@ -1378,7 +1378,11 @@ export const notificationService = {
 
     const localItems = notificationService.getNotifications(isSuperAdmin);
     const seenIds = new Set(backendItems.map(b => b.id));
-    const merged = [...backendItems, ...localItems.filter(l => !seenIds.has(l.id))];
+    const seenTitles = new Set(backendItems.map(b => String(b.title || '').trim()));
+    const merged = [
+      ...backendItems,
+      ...localItems.filter(l => !seenIds.has(l.id) && !seenTitles.has(String(l.title || '').trim()))
+    ];
 
     // Branch filtering (for non-superadmin users)
     const activeBranch = getUserBranch();
@@ -1968,8 +1972,12 @@ export const notificationService = {
     recovery = 0,
     yearlySalary = 0,
     accountType = 'Academy',
+    firmName = '',
     workingHours = 0,
     paymentMode = 'NEFT',
+    cashPaidBy = '',
+    cashReceivedBy = '',
+    installmentNumber = null,
     month = '',
     paidBy = 'Academy Admin',
     branch = '',
@@ -1980,18 +1988,25 @@ export const notificationService = {
     const dateStr = now.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
     const formattedAmount = Number(amount || 0).toLocaleString();
     const branchVal = branch || getUserBranch() || 'Kolhapur';
+    const firmLabel = firmName || accountType || 'Academy';
+    const isCash = String(paymentMode || '').toLowerCase() === 'cash';
 
     const netVal = Number(netPayable || amount || 0);
     const paidVal = Number(amountPaid || amount || 0);
     const pendingVal = Number(amountPending || 0);
     const statusVal = paymentStatus || (pendingVal <= 0 ? 'Fully Paid' : 'Partially Paid');
+    const instPrefix = installmentNumber ? `Installment #${installmentNumber} Paid` : 'Salary Disbursed';
 
     const detailLines = [
       `• Salary Month: ${month || 'Current Month'}`,
       `• Faculty: ${teacherName}`,
       `• Subject: ${subject || 'General'}`,
+      `• Paying Firm: ${firmLabel}`,
+      `• Payment Mode: ${paymentMode}${installmentNumber ? ` (Installment #${installmentNumber})` : ''}`,
+      isCash && (cashPaidBy || cashReceivedBy)
+        ? `• Cash Handover: Paid by ${cashPaidBy || paidBy} → Received by ${cashReceivedBy || teacherName}`
+        : null,
       `• Working Hours: ${Number(workingHours || 0)} hrs (Monthly Check-In / Check-Out Logged)`,
-      `• Account & Mode: ${accountType} • ${paymentMode}`,
       `• Disbursed Amount: ₹${formattedAmount}`,
       `• Net Payable: ₹${netVal.toLocaleString()} (Total Paid: ₹${paidVal.toLocaleString()})`,
       `• Pending Balance: ₹${pendingVal.toLocaleString()}`,
@@ -2003,7 +2018,7 @@ export const notificationService = {
 
     const notif = {
       id: `NTF-SAL-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-      title: `💸 Salary Disbursed: ${teacherName} (₹${formattedAmount}) • ${month || 'Payroll'}`,
+      title: `💸 Salary ${instPrefix}: ${teacherName} (₹${formattedAmount}) • ${month || 'Payroll'}`,
       time: timeStr,
       date: dateStr,
       formattedDateTime: `${dateStr}, ${timeStr}`,
@@ -2012,7 +2027,7 @@ export const notificationService = {
       priority: 'High',
       author: paidBy,
       details: detailLines,
-      summary: `Salary of ₹${formattedAmount} disbursed to ${teacherName} (${subject}) for ${month}. Hours: ${workingHours} hrs, Net: ₹${netVal.toLocaleString()}, Pending: ₹${pendingVal.toLocaleString()}, Status: ${statusVal}.`,
+      summary: `Salary of ₹${formattedAmount} (${paymentMode}) disbursed to ${teacherName} (${firmLabel}) for ${month}. Paid: ₹${paidVal.toLocaleString()}, Pending: ₹${pendingVal.toLocaleString()}, Status: ${statusVal}.`,
       read: false,
       forSuperAdminOnly: true,
       branch: branchVal,
@@ -2025,9 +2040,11 @@ export const notificationService = {
       paymentStatus: statusVal,
       recovery: Number(recovery || 0),
       yearlySalary: Number(yearlySalary || 0),
-      accountType,
+      accountType: firmLabel,
       workingHours: Number(workingHours || 0),
       paymentMode,
+      cashPaidBy,
+      cashReceivedBy,
       month,
       paidBy,
       transactionRef

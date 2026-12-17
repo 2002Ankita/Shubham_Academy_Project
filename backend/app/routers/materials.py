@@ -22,8 +22,14 @@ class MaterialResponse(BaseModel):
     teacherName: Optional[str] = None
     uploadDate: str
 
-UPLOAD_DIR = "uploads/materials"
-os.makedirs(UPLOAD_DIR, exist_ok=True)
+from app.core.config import settings
+
+UPLOAD_DIR = settings.UPLOAD_DIR or "uploads/materials"
+try:
+    os.makedirs(UPLOAD_DIR, exist_ok=True)
+except OSError:
+    UPLOAD_DIR = "/tmp/uploads/materials"
+    os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 @router.post("", response_model=MaterialResponse)
 async def upload_material(

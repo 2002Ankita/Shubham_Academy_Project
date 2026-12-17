@@ -26,8 +26,8 @@ async def list_my_salaries(token: str = Depends(oauth2_scheme)):
 
 @router.post("/firm-payment", response_model=SalaryPaymentResponse)
 async def create_firm_salary_endpoint(req: FirmTeacherSalaryCreate, token: str = Depends(oauth2_scheme)):
-    await get_current_user(token)
-    return await create_firm_teacher_salary_payment(req)
+    current_user = await get_current_user(token)
+    return await create_firm_teacher_salary_payment(req, current_user=current_user)
 
 @router.put("/{id}", response_model=SalaryPaymentResponse)
 async def update_salary_endpoint(id: str, req: SalaryUpdateRequest, token: str = Depends(oauth2_scheme)):
@@ -54,7 +54,7 @@ async def update_salary_endpoint(id: str, req: SalaryUpdateRequest, token: str =
 
 @router.post("/disburse/{id}", response_model=SalaryPaymentResponse)
 async def disburse_salary_endpoint(id: str, req: SalaryDisburseRequest = None, token: str = Depends(oauth2_scheme)):
-    await get_current_user(token)
+    current_user = await get_current_user(token)
     amount = req.amount if req else None
     payment_mode = req.paymentMode if req and req.paymentMode else "Online"
     account_type = req.accountType if req else None
@@ -70,7 +70,10 @@ async def disburse_salary_endpoint(id: str, req: SalaryDisburseRequest = None, t
         batch=req.batch if req else None,
         payment_date=req.paymentDate if req else None,
         transaction_ref=req.transactionRef if req else None,
-        remarks=req.remarks if req else ""
+        remarks=req.remarks if req else "",
+        cash_paid_by=req.cashPaidBy if req else None,
+        cash_received_by=req.cashReceivedBy if req else None,
+        current_user=current_user,
     )
 
 @router.post("/generate/{month}")

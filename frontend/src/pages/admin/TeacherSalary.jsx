@@ -70,10 +70,11 @@ export default function TeacherSalary() {
     name: '',
     amount: '',
     firmCode: '',
-    standard: '11th',
     batch: 'PCM',
     paymentDate: new Date().toISOString().split('T')[0],
     paymentMode: 'Online',
+    cashPaidBy: '',
+    cashReceivedBy: '',
     transactionRef: '',
     remarks: ''
   });
@@ -86,12 +87,13 @@ export default function TeacherSalary() {
     teacherId: '',
     branch: isSuper ? 'ALL' : userBranch,
     firmCode: '',
-    standard: '11th',
     batch: 'PCM',
     salaryMonth: new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
     salaryAmount: '',
     paymentDate: new Date().toISOString().split('T')[0],
     paymentMode: 'Online',
+    cashPaidBy: user?.full_name || user?.name || '',
+    cashReceivedBy: '',
     transactionRef: '',
     remarks: ''
   });
@@ -270,15 +272,17 @@ export default function TeacherSalary() {
 
   const handleDisburseClick = (row) => {
     const inferredMode = String(row.paymentMode || '').toLowerCase().includes('cash') ? 'Cash' : 'Online';
+    const tName = row.teacherName || 'Faculty Member';
     setDisburseForm({
       id: row.id,
-      name: row.teacherName || 'Faculty Member',
+      name: tName,
       amount: '',
       firmCode: row.firmCode || '',
-      standard: row.standard || '11th',
       batch: row.batch || 'PCM',
       paymentDate: new Date().toISOString().split('T')[0],
       paymentMode: inferredMode,
+      cashPaidBy: user?.full_name || user?.name || '',
+      cashReceivedBy: tName,
       transactionRef: '',
       remarks: row.remarks || ''
     });
@@ -292,7 +296,16 @@ export default function TeacherSalary() {
       return;
     }
     const isCash = String(disburseForm.paymentMode || '').toLowerCase() === 'cash';
-    if (!isCash && (!disburseForm.transactionRef || !disburseForm.transactionRef.trim())) {
+    if (isCash) {
+      if (!disburseForm.cashPaidBy || !disburseForm.cashPaidBy.trim()) {
+        toast.error('Please enter who paid the cash (Cash Paid By).');
+        return;
+      }
+      if (!disburseForm.cashReceivedBy || !disburseForm.cashReceivedBy.trim()) {
+        toast.error('Please enter to whom the cash was paid (Cash Received By).');
+        return;
+      }
+    } else if (!disburseForm.transactionRef || !disburseForm.transactionRef.trim()) {
       toast.error('Transaction ID / Reference Number is required for Online payments.');
       return;
     }
@@ -302,10 +315,11 @@ export default function TeacherSalary() {
       const updated = await salaryService.disburseSalary(disburseForm.id, {
         amount: Number(disburseForm.amount),
         paymentMode: disburseForm.paymentMode,
+        cashPaidBy: isCash ? disburseForm.cashPaidBy.trim() : undefined,
+        cashReceivedBy: isCash ? disburseForm.cashReceivedBy.trim() : undefined,
         firmCode: disburseForm.firmCode,
         firmName: selectedFirm?.display_name || '',
         branch: selectedFirm?.branch || '',
-        standard: disburseForm.standard,
         batch: disburseForm.batch,
         paymentDate: disburseForm.paymentDate ? `${disburseForm.paymentDate}T12:00:00` : undefined,
         transactionRef: isCash ? (disburseForm.transactionRef?.trim() || '') : disburseForm.transactionRef.trim(),
@@ -317,6 +331,9 @@ export default function TeacherSalary() {
       const net = Number(updated?.netPayable ?? targetRow.netPayable ?? 0);
       const pending = Number(updated?.amountPending ?? Math.max(0, net - newPaid));
       const payStatus = updated?.status || (pending <= 0 ? 'Fully Paid' : 'Partially Paid');
+      const instNum = Array.isArray(updated?.installments)
+        ? updated.installments.length
+        : ((targetRow.installments?.length || 0) + 1);
 
       try {
         notificationService.notifySalaryDisbursedToSuperAdmin({
@@ -330,17 +347,21 @@ export default function TeacherSalary() {
           recovery: updated?.recovery ?? targetRow.recovery ?? targetRow.deductions ?? 0,
           yearlySalary: updated?.yearlySalary ?? targetRow.yearlySalary ?? Math.round(net * 12),
           accountType: selectedFirm?.display_name || updated?.firmName || targetRow.accountType || 'Academy',
+          firmName: selectedFirm?.display_name || updated?.firmName || '',
           workingHours: updated?.workingHours ?? targetRow.workingHours ?? 0,
           paymentMode: disburseForm.paymentMode || updated?.paymentMode || 'Online',
+          cashPaidBy: isCash ? disburseForm.cashPaidBy.trim() : '',
+          cashReceivedBy: isCash ? disburseForm.cashReceivedBy.trim() : '',
+          installmentNumber: instNum,
           month: updated?.month || targetRow.month || '',
-          paidBy: user?.full_name || user?.name || 'Academy Admin',
+          paidBy: (isCash ? disburseForm.cashPaidBy.trim() : '') || user?.full_name || user?.name || 'Academy Admin',
           branch: selectedFirm?.branch || user?.branch || 'Kolhapur',
           transactionRef: updated?.transactionRef || disburseForm.transactionRef || ''
         });
       } catch (notifErr) {
         console.warn('Could not send Super Admin salary notification:', notifErr);
       }
-      toast.success(`Payment of ₹${Number(disburseForm.amount).toLocaleString()} (${selectedFirm?.display_name || disburseForm.paymentMode}) disbursed to ${disburseForm.name}!`);
+      toast.success(`Installment #${instNum} of ₹${Number(disburseForm.amount).toLocaleString()} (${disburseForm.paymentMode}) disbursed & Super Admin notified!`);
       setDisburseModalOpen(false);
       fetchSalaries();
     } catch (err) {
@@ -364,7 +385,16 @@ export default function TeacherSalary() {
       return;
     }
     const isCash = firmSalaryForm.paymentMode === 'Cash';
-    if (!isCash && (!firmSalaryForm.transactionRef || !firmSalaryForm.transactionRef.trim())) {
+    if (isCash) {
+      if (!firmSalaryForm.cashPaidBy || !firmSalaryForm.cashPaidBy.trim()) {
+        toast.error('Please enter who paid the cash (Cash Paid By).');
+        return;
+      }
+      if (!firmSalaryForm.cashReceivedBy || !firmSalaryForm.cashReceivedBy.trim()) {
+        toast.error('Please enter to whom the cash was paid (Cash Received By).');
+        return;
+      }
+    } else if (!firmSalaryForm.transactionRef || !firmSalaryForm.transactionRef.trim()) {
       toast.error('Transaction ID / Reference Number is required for Online payments.');
       return;
     }
@@ -376,18 +406,20 @@ export default function TeacherSalary() {
         teacherId: firmSalaryForm.teacherId,
         firmCode: firmSalaryForm.firmCode,
         branch: firmObj?.branch || '',
-        standard: firmSalaryForm.standard,
         batch: firmSalaryForm.batch,
         salaryMonth: firmSalaryForm.salaryMonth,
         salaryAmount: amt,
         paymentDate: firmSalaryForm.paymentDate ? `${firmSalaryForm.paymentDate}T12:00:00` : undefined,
         paymentMode: firmSalaryForm.paymentMode,
+        cashPaidBy: isCash ? firmSalaryForm.cashPaidBy.trim() : undefined,
+        cashReceivedBy: isCash ? firmSalaryForm.cashReceivedBy.trim() : undefined,
         transactionRef: isCash ? (firmSalaryForm.transactionRef?.trim() || '') : firmSalaryForm.transactionRef.trim(),
         remarks: firmSalaryForm.remarks || ''
       });
+      const tObj = teachersList.find((t) => t.id === firmSalaryForm.teacherId);
       try {
         notificationService.notifySalaryDisbursedToSuperAdmin({
-          teacherName: recorded?.teacherName || teachersList.find((t) => t.id === firmSalaryForm.teacherId)?.full_name || 'Faculty',
+          teacherName: recorded?.teacherName || tObj?.full_name || tObj?.name || 'Faculty',
           subject: recorded?.subject || 'General',
           amount: amt,
           netPayable: amt,
@@ -395,16 +427,19 @@ export default function TeacherSalary() {
           amountPending: 0,
           paymentStatus: 'Disbursed',
           accountType: firmObj?.display_name || 'Academy',
+          firmName: firmObj?.display_name || '',
           paymentMode: firmSalaryForm.paymentMode || 'Online',
+          cashPaidBy: isCash ? firmSalaryForm.cashPaidBy.trim() : '',
+          cashReceivedBy: isCash ? firmSalaryForm.cashReceivedBy.trim() : '',
           month: firmSalaryForm.salaryMonth || '',
-          paidBy: user?.full_name || user?.name || 'Academy Admin',
+          paidBy: (isCash ? firmSalaryForm.cashPaidBy.trim() : '') || user?.full_name || user?.name || 'Academy Admin',
           branch: firmObj?.branch || user?.branch || 'Kolhapur',
           transactionRef: recorded?.transactionRef || firmSalaryForm.transactionRef || ''
         });
       } catch (notifErr) {
         console.warn('Could not send Super Admin firm salary notification:', notifErr);
       }
-      toast.success(`Firm-wise salary ₹${amt.toLocaleString()} recorded under ${firmObj?.display_name || 'Firm'}!`);
+      toast.success(`Firm-wise salary ₹${amt.toLocaleString()} recorded under ${firmObj?.display_name || 'Firm'} & Super Admin notified!`);
       setFirmSalaryModalOpen(false);
       setFirmSalaryForm((prev) => ({
         ...prev,
@@ -444,12 +479,12 @@ export default function TeacherSalary() {
       prev.map((item) =>
         item.id === row.id
           ? {
-              ...item,
-              firmCode: nextFirmCode,
-              firmName: nextFirmName,
-              branch: nextBranch,
-              accountType: nextAccount
-            }
+            ...item,
+            firmCode: nextFirmCode,
+            firmName: nextFirmName,
+            branch: nextBranch,
+            accountType: nextAccount
+          }
           : item
       )
     );
@@ -966,247 +1001,258 @@ export default function TeacherSalary() {
           />
         </div>
       ) : (
-      <div className="sa-card p-4">
-        <Table
-          columns={[
-            {
-              key: 'month',
-              title: 'Salary Month',
-              render: (val) => {
-                const isCurrent = matchesMonth(val, currentMonthName);
-                return (
-                  <div className="d-flex align-items-center gap-1.5">
-                    <span className="fw-bold text-sa-charcoal">{val}</span>
-                    {isCurrent && (
-                      <span
-                        className="badge rounded-pill fw-semibold"
-                        style={{
-                          backgroundColor: '#FDF0F0',
-                          color: '#8B1216',
-                          border: '1px solid #FECACA',
-                          fontSize: '10px',
-                          padding: '2px 7px'
-                        }}
-                      >
-                        Current Month
-                      </span>
-                    )}
-                  </div>
-                );
-              }
-            },
-            {
-              key: 'teacherName',
-              title: 'Faculty',
-              render: (val, row) => (
-                <div>
-                  <div className="fw-semibold text-sa-charcoal">
-                    {val || 'Academy Faculty'}
-                  </div>
-                  <div className="d-flex flex-wrap align-items-center gap-1 mt-0.5">
-                    <span className="badge bg-light text-sa-muted border px-1.5 py-0 rounded-pill" style={{ fontSize: '10px' }}>
-                      {row.subject || 'General'}
-                    </span>
-                    {(row.employeeId || row.branch) && (
-                      <span className="text-muted" style={{ fontSize: '10.5px' }}>
-                        {row.employeeId ? `${row.employeeId}` : ''}{row.employeeId && row.branch ? ' • ' : ''}{row.branch || ''}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              )
-            },
-            {
-              key: 'workingHours',
-              title: 'Hours',
-              render: (val) => {
-                const hrs = Number(val || 0);
-                return (
-                  <span className="badge bg-light text-dark border d-inline-flex align-items-center gap-1 fw-semibold text-nowrap" style={{ fontSize: '11px' }}>
-                    <Clock size={11} className="text-primary" />
-                    <span>{hrs} hrs</span>
-                  </span>
-                );
-              }
-            },
-            {
-              key: 'firmCode',
-              title: 'Select Firm',
-              render: (val, row) => {
-                const rowFirms = getFirmsForBranch(!isSuper ? userBranch : (row.branch || 'ALL'));
-                return (
-                  <div style={{ minWidth: '215px' }}>
-                    <select
-                      className="form-select form-select-sm fw-semibold border shadow-2xs"
-                      value={val || ''}
-                      onChange={(e) => handleInlineFirmChange(row, e.target.value)}
-                      style={{
-                        fontSize: '11.5px',
-                        paddingTop: '4px',
-                        paddingBottom: '4px',
-                        borderColor: val ? '#CBD5E1' : '#F59E0B',
-                        backgroundColor: '#FFFFFF'
-                      }}
-                      title="Select Paying Firm for this salary entry"
-                    >
-                      <option value="">-- Select Paying Firm --</option>
-                      {rowFirms.map((f) => (
-                        <option key={f.firm_code} value={f.firm_code}>
-                          {f.display_name} ({f.timing})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                );
-              }
-            },
-            {
-              key: 'accountType',
-              title: 'Mode & Batch',
-              render: (val, row) => {
-                const mode = row.paymentMode || (String(row.transactionRef || '').toUpperCase().startsWith('CASH') ? 'Cash' : 'Online');
-                return (
-                  <div className="d-flex flex-column gap-0.5 text-nowrap">
-                    <span className="badge bg-light text-dark border" style={{ fontSize: '10.5px', width: 'fit-content' }}>
-                      {mode}
-                    </span>
-                    {(row.standard || row.batch) && (
-                      <span className="text-muted" style={{ fontSize: '10.5px' }}>
-                        {[row.standard, row.batch].filter(Boolean).join(' • ')}
-                      </span>
-                    )}
-                  </div>
-                );
-              }
-            },
-            {
-              key: 'netPayable',
-              title: 'Net / Pending',
-              render: (val, row) => (
-                <div>
-                  <span className="fw-bold text-sa-primary d-block">
-                    ₹ {Number(val || 0).toLocaleString()}
-                  </span>
-                  <span
-                    className="small fw-medium"
-                    style={{
-                      fontSize: '11px',
-                      color: (row.status === 'Disbursed' || row.status === 'Fully Paid' || Number(row.amountPending || 0) <= 0) ? '#16A34A' : '#B45309'
-                    }}
-                  >
-                    Pending: ₹ {Number(
-                      (row.status === 'Disbursed' || row.status === 'Fully Paid')
-                        ? 0
-                        : (row.amountPending != null ? row.amountPending : Math.max(0, Number(val || 0) - Number(row.amountPaid || 0)))
-                    ).toLocaleString()}
-                  </span>
-                </div>
-              )
-            },
-            {
-              key: 'status',
-              title: 'Payment Status',
-              render: (val, row) => {
-                const isPaid = val === 'Disbursed' || val === 'Fully Paid';
-                const isPartial = val === 'Partially Paid';
-                return (
+        <div className="sa-card p-4">
+          <Table
+            columns={[
+              {
+                key: 'month',
+                title: 'Salary Month',
+                render: (val) => {
+                  const isCurrent = matchesMonth(val, currentMonthName);
+                  return (
+                    <div className="d-flex align-items-center gap-1.5">
+                      <span className="fw-bold text-sa-charcoal">{val}</span>
+                      {isCurrent && (
+                        <span
+                          className="badge rounded-pill fw-semibold"
+                          style={{
+                            backgroundColor: '#FDF0F0',
+                            color: '#8B1216',
+                            border: '1px solid #FECACA',
+                            fontSize: '10px',
+                            padding: '2px 7px'
+                          }}
+                        >
+                          Current Month
+                        </span>
+                      )}
+                    </div>
+                  );
+                }
+              },
+              {
+                key: 'teacherName',
+                title: 'Faculty',
+                render: (val, row) => (
                   <div>
-                    <span
-                      className={`badge rounded-pill fw-semibold px-2.5 py-1 ${
-                        isPaid ? 'badge-paid' : isPartial ? 'badge text-bg-warning text-dark' : 'badge-pending'
-                      }`}
-                      style={{ fontSize: '11px' }}
-                    >
-                      {isPaid ? 'Fully Paid' : val}
+                    <div className="fw-semibold text-sa-charcoal">
+                      {val || 'Academy Faculty'}
+                    </div>
+                    <div className="d-flex flex-wrap align-items-center gap-1 mt-0.5">
+                      <span className="badge bg-light text-sa-muted border px-1.5 py-0 rounded-pill" style={{ fontSize: '10px' }}>
+                        {row.subject || 'General'}
+                      </span>
+                      {(row.employeeId || row.branch) && (
+                        <span className="text-muted" style={{ fontSize: '10.5px' }}>
+                          {row.employeeId ? `${row.employeeId}` : ''}{row.employeeId && row.branch ? ' • ' : ''}{row.branch || ''}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                )
+              },
+              {
+                key: 'workingHours',
+                title: 'Hours',
+                render: (val) => {
+                  const hrs = Number(val || 0);
+                  return (
+                    <span className="badge bg-light text-dark border d-inline-flex align-items-center gap-1 fw-semibold text-nowrap" style={{ fontSize: '11px' }}>
+                      <Clock size={11} className="text-primary" />
+                      <span>{hrs} hrs</span>
                     </span>
-                    {row.installments && row.installments.length > 0 && (
-                      <div className="mt-2" style={{ fontSize: '0.72rem', minWidth: '120px' }}>
-                        <div className="text-muted mb-1 text-uppercase fw-semibold" style={{ fontSize: '0.65rem' }}>
-                          History:
-                        </div>
-                        {row.installments.map((inst, i) => (
-                          <div key={i} className="d-flex justify-content-between border-bottom pb-1 mb-1">
-                            <span className="text-muted">Inst {i + 1}:</span>
-                            <span className="text-success fw-bold">+₹{Number(inst.amount).toLocaleString()}</span>
-                          </div>
+                  );
+                }
+              },
+              {
+                key: 'firmCode',
+                title: 'Select Firm',
+                render: (val, row) => {
+                  const rowFirms = getFirmsForBranch(!isSuper ? userBranch : (row.branch || 'ALL'));
+                  return (
+                    <div style={{ minWidth: '215px' }}>
+                      <select
+                        className="form-select form-select-sm fw-semibold border shadow-2xs"
+                        value={val || ''}
+                        onChange={(e) => handleInlineFirmChange(row, e.target.value)}
+                        style={{
+                          fontSize: '11.5px',
+                          paddingTop: '4px',
+                          paddingBottom: '4px',
+                          borderColor: val ? '#CBD5E1' : '#F59E0B',
+                          backgroundColor: '#FFFFFF'
+                        }}
+                        title="Select Paying Firm for this salary entry"
+                      >
+                        <option value="">-- Select Paying Firm --</option>
+                        {rowFirms.map((f) => (
+                          <option key={f.firm_code} value={f.firm_code}>
+                            {f.display_name} ({f.timing})
+                          </option>
                         ))}
-                      </div>
+                      </select>
+                    </div>
+                  );
+                }
+              },
+              {
+                key: 'accountType',
+                title: 'Mode & Batch',
+                render: (val, row) => {
+                  const mode = row.paymentMode || (String(row.transactionRef || '').toUpperCase().startsWith('CASH') ? 'Cash' : 'Online');
+                  return (
+                    <div className="d-flex flex-column gap-0.5 text-nowrap">
+                      <span className="badge bg-light text-dark border" style={{ fontSize: '10.5px', width: 'fit-content' }}>
+                        {mode}
+                      </span>
+                      {(row.standard || row.batch) && (
+                        <span className="text-muted" style={{ fontSize: '10.5px' }}>
+                          {[row.standard, row.batch].filter(Boolean).join(' • ')}
+                        </span>
+                      )}
+                    </div>
+                  );
+                }
+              },
+              {
+                key: 'netPayable',
+                title: 'Net / Pending',
+                render: (val, row) => (
+                  <div>
+                    <span className="fw-bold text-sa-primary d-block">
+                      ₹ {Number(val || 0).toLocaleString()}
+                    </span>
+                    <span
+                      className="small fw-medium"
+                      style={{
+                        fontSize: '11px',
+                        color: (row.status === 'Disbursed' || row.status === 'Fully Paid' || Number(row.amountPending || 0) <= 0) ? '#16A34A' : '#B45309'
+                      }}
+                    >
+                      Pending: ₹ {Number(
+                        (row.status === 'Disbursed' || row.status === 'Fully Paid')
+                          ? 0
+                          : (row.amountPending != null ? row.amountPending : Math.max(0, Number(val || 0) - Number(row.amountPaid || 0)))
+                      ).toLocaleString()}
+                    </span>
+                  </div>
+                )
+              },
+              {
+                key: 'status',
+                title: 'Payment Status',
+                render: (val, row) => {
+                  const isPaid = val === 'Disbursed' || val === 'Fully Paid';
+                  const isPartial = val === 'Partially Paid';
+                  return (
+                    <div>
+                      <span
+                        className={`badge rounded-pill fw-semibold px-2.5 py-1 ${isPaid ? 'badge-paid' : isPartial ? 'badge text-bg-warning text-dark' : 'badge-pending'
+                          }`}
+                        style={{ fontSize: '11px' }}
+                      >
+                        {isPaid ? 'Fully Paid' : val}
+                      </span>
+                      {row.installments && row.installments.length > 0 && (
+                        <div className="mt-2" style={{ fontSize: '0.72rem', minWidth: '120px' }}>
+                          <div className="text-muted mb-1 text-uppercase fw-semibold" style={{ fontSize: '0.65rem' }}>
+                            History:
+                          </div>
+                          {row.installments.map((inst, i) => (
+                            <div key={i} className="border-bottom pb-1 mb-1">
+                              <div className="d-flex justify-content-between">
+                                <span className="text-muted">Inst {i + 1} ({inst.paymentMode || 'Online'}):</span>
+                                <span className="text-success fw-bold">+₹{Number(inst.amount).toLocaleString()}</span>
+                              </div>
+                              {(inst.cashPaidBy || inst.cashReceivedBy) && (
+                                <div className="text-muted" style={{ fontSize: '0.65rem' }}>
+                                  {inst.cashPaidBy ? `Paid by: ${inst.cashPaidBy}` : ''}
+                                  {inst.cashPaidBy && inst.cashReceivedBy ? ' • ' : ''}
+                                  {inst.cashReceivedBy ? `To: ${inst.cashReceivedBy}` : ''}
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                }
+              },
+              {
+                key: 'id',
+                title: 'Action',
+                align: 'end',
+                render: (val, row) => (
+                  <div className="d-flex gap-1.5 justify-content-end flex-wrap">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      icon={Bell}
+                      title="Send salary notification"
+                      onClick={() => {
+                        const mode = row.paymentMode || (String(row.transactionRef || '').toUpperCase().startsWith('CASH') ? 'Cash' : 'NEFT');
+                        notificationService.notifySalaryDisbursedToSuperAdmin({
+                          teacherName: row.teacherName,
+                          subject: row.subject || 'General',
+                          amount: Number(row.amountPaid || row.netPayable || 0),
+                          netPayable: Number(row.netPayable || 0),
+                          amountPaid: Number(row.amountPaid || 0),
+                          amountPending: Number(row.amountPending || 0),
+                          paymentStatus: row.status,
+                          recovery: Number(row.recovery ?? row.deductions ?? 0),
+                          yearlySalary: Number(row.yearlySalary ?? Math.round(Number(row.netPayable || 0) * 12)),
+                          accountType: row.accountType || 'Academy',
+                          firmName: row.firmName || row.accountType || '',
+                          workingHours: Number(row.workingHours || 0),
+                          paymentMode: mode,
+                          cashPaidBy: row.cashPaidBy || '',
+                          cashReceivedBy: row.cashReceivedBy || '',
+                          month: row.month,
+                          paidBy: row.cashPaidBy || user?.full_name || user?.name || 'Academy Admin',
+                          branch: row.branch || user?.branch || 'Kolhapur',
+                          transactionRef: row.transactionRef || ''
+                        });
+                        notificationService.notifyTeacherSalaryUpdate({
+                          teacherName: row.teacherName,
+                          month: row.month,
+                          baseSalary: Number(row.netPayable || 0),
+                          netPayable: Number(row.netPayable || 0),
+                          amountPaid: Number(row.amountPaid || 0),
+                          amountPending: Number(row.amountPending || 0),
+                          workingHours: Number(row.workingHours || 0),
+                          accountType: row.accountType || 'Academy',
+                          paymentMode: mode,
+                          updatedBy: user?.full_name || user?.name || 'Academy Admin',
+                          branch: row.branch || user?.branch || 'Kolhapur'
+                        });
+                        toast.success(`Salary breakdown notified to Super Admin & ${row.teacherName}!`);
+                      }}
+                    >
+                      Notify
+                    </Button>
+                    {['Processing', 'Partially Paid'].includes(row.status) ? (
+                      <>
+                        <Button size="sm" variant="outline" icon={Edit2} onClick={() => handleEditClick(row)}>
+                          Edit
+                        </Button>
+                        <Button size="sm" variant="primary" onClick={() => handleDisburseClick(row)}>
+                          Pay Installment
+                        </Button>
+                      </>
+                    ) : (
+                      <span className="small text-success fw-bold d-flex align-items-center gap-1 ms-1">
+                        <CheckCircle size={14} /> Fully Paid
+                      </span>
                     )}
                   </div>
-                );
+                )
               }
-            },
-            {
-              key: 'id',
-              title: 'Action',
-              align: 'end',
-              render: (val, row) => (
-                <div className="d-flex gap-1.5 justify-content-end flex-wrap">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    icon={Bell}
-                    title="Send salary notification"
-                    onClick={() => {
-                      const mode = row.paymentMode || (String(row.transactionRef || '').toUpperCase().startsWith('CASH') ? 'Cash' : 'NEFT');
-                      notificationService.notifySalaryDisbursedToSuperAdmin({
-                        teacherName: row.teacherName,
-                        subject: row.subject || 'General',
-                        amount: Number(row.amountPaid || row.netPayable || 0),
-                        netPayable: Number(row.netPayable || 0),
-                        amountPaid: Number(row.amountPaid || 0),
-                        amountPending: Number(row.amountPending || 0),
-                        paymentStatus: row.status,
-                        recovery: Number(row.recovery ?? row.deductions ?? 0),
-                        yearlySalary: Number(row.yearlySalary ?? Math.round(Number(row.netPayable || 0) * 12)),
-                        accountType: row.accountType || 'Academy',
-                        workingHours: Number(row.workingHours || 0),
-                        paymentMode: mode,
-                        month: row.month,
-                        paidBy: user?.full_name || user?.name || 'Academy Admin',
-                        branch: user?.branch || 'Kolhapur',
-                        transactionRef: row.transactionRef || ''
-                      });
-                      notificationService.notifyTeacherSalaryUpdate({
-                        teacherName: row.teacherName,
-                        month: row.month,
-                        baseSalary: Number(row.netPayable || 0),
-                        netPayable: Number(row.netPayable || 0),
-                        amountPaid: Number(row.amountPaid || 0),
-                        amountPending: Number(row.amountPending || 0),
-                        workingHours: Number(row.workingHours || 0),
-                        accountType: row.accountType || 'Academy',
-                        paymentMode: mode,
-                        updatedBy: user?.full_name || user?.name || 'Academy Admin',
-                        branch: user?.branch || 'Kolhapur'
-                      });
-                      toast.success(`Salary breakdown notified to Super Admin & ${row.teacherName}!`);
-                    }}
-                  >
-                    Notify
-                  </Button>
-                  {['Processing', 'Partially Paid'].includes(row.status) ? (
-                    <>
-                      <Button size="sm" variant="outline" icon={Edit2} onClick={() => handleEditClick(row)}>
-                        Edit
-                      </Button>
-                      <Button size="sm" variant="primary" onClick={() => handleDisburseClick(row)}>
-                        Pay Installment
-                      </Button>
-                    </>
-                  ) : (
-                    <span className="small text-success fw-bold d-flex align-items-center gap-1 ms-1">
-                      <CheckCircle size={14} /> Fully Paid
-                    </span>
-                  )}
-                </div>
-              )
-            }
-          ]}
-          data={filteredSalaries}
-          loading={loading}
-        />
-      </div>
+            ]}
+            data={filteredSalaries}
+            loading={loading}
+          />
+        </div>
       )}
 
       {/* Edit Salary Modal */}
@@ -1338,19 +1384,7 @@ export default function TeacherSalary() {
                 ))}
               </select>
             </div>
-            <div className="col-6">
-              <label className="form-label small fw-semibold text-sa-charcoal mb-1">Standard</label>
-              <select
-                className="form-select"
-                value={disburseForm.standard}
-                onChange={(e) => setDisburseForm((prev) => ({ ...prev, standard: e.target.value }))}
-              >
-                <option value="11th">11th Standard</option>
-                <option value="12th">12th Standard</option>
-                <option value="11th & 12th">11th &amp; 12th</option>
-              </select>
-            </div>
-            <div className="col-6">
+            <div className="col-12">
               <label className="form-label small fw-semibold text-sa-charcoal mb-1">Batch / Stream</label>
               <select
                 className="form-select"
@@ -1384,27 +1418,89 @@ export default function TeacherSalary() {
                 required
               />
             </div>
-            <div className="col-6">
-              <label className="form-label small fw-semibold text-sa-charcoal mb-1">Payment Mode *</label>
-              <select
-                className="form-select"
-                value={disburseForm.paymentMode}
-                onChange={(e) => setDisburseForm((prev) => ({ ...prev, paymentMode: e.target.value }))}
-              >
-                <option value="Online">Online (UPI / Bank Transfer)</option>
-                <option value="Cash">Cash</option>
-              </select>
+            <div className="col-12">
+              <label className="form-label small fw-bold text-sa-charcoal mb-1">
+                Payment Mode <span className="text-danger">*</span>
+              </label>
+              <div className="btn-group w-100" role="group" aria-label="Salary Payment Mode">
+                {[
+                  { value: 'Online', label: 'Online (UPI / Bank Transfer)' },
+                  { value: 'Cash', label: 'Cash' }
+                ].map((opt) => {
+                  const active = disburseForm.paymentMode === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() =>
+                        setDisburseForm((prev) => ({
+                          ...prev,
+                          paymentMode: opt.value,
+                          cashPaidBy: opt.value === 'Cash' ? (prev.cashPaidBy || user?.full_name || user?.name || '') : prev.cashPaidBy,
+                          cashReceivedBy: opt.value === 'Cash' ? (prev.cashReceivedBy || prev.name || '') : prev.cashReceivedBy
+                        }))
+                      }
+                      className={`btn btn-sm py-2 fw-semibold ${active ? 'btn-danger' : 'btn-outline-secondary bg-white'
+                        }`}
+                      style={active ? { backgroundColor: '#8B1216', borderColor: '#8B1216' } : {}}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-            <div className="col-6">
-              <Input
-                label={`Transaction Ref ${disburseForm.paymentMode === 'Cash' ? '(Optional)' : '*'}`}
-                placeholder={disburseForm.paymentMode === 'Cash' ? 'Optional cash ref' : 'e.g. UTR / TXN Ref'}
-                value={disburseForm.transactionRef}
-                onChange={(e) => setDisburseForm((prev) => ({ ...prev, transactionRef: e.target.value }))}
-                required={disburseForm.paymentMode !== 'Cash'}
-                className="mb-0"
-              />
-            </div>
+            {disburseForm.paymentMode === 'Cash' ? (
+              <div className="col-12">
+                <div className="p-3 rounded-3 border" style={{ backgroundColor: '#FFFBEB', borderColor: '#FDE68A' }}>
+                  <div className="fw-bold small text-warning-emphasis mb-2">
+                    Cash Handover Details (Required for Cash Payment)
+                  </div>
+                  <div className="row g-2">
+                    <div className="col-12 col-sm-6">
+                      <Input
+                        label="Cash Paid By (Who Paid Cash) *"
+                        placeholder="e.g. Admin / Cashier Name"
+                        value={disburseForm.cashPaidBy}
+                        onChange={(e) => setDisburseForm((prev) => ({ ...prev, cashPaidBy: e.target.value }))}
+                        required
+                        className="mb-0"
+                      />
+                    </div>
+                    <div className="col-12 col-sm-6">
+                      <Input
+                        label="Cash Received By (To Whom Paid) *"
+                        placeholder="e.g. Teacher / Faculty Name"
+                        value={disburseForm.cashReceivedBy}
+                        onChange={(e) => setDisburseForm((prev) => ({ ...prev, cashReceivedBy: e.target.value }))}
+                        required
+                        className="mb-0"
+                      />
+                    </div>
+                    <div className="col-12">
+                      <Input
+                        label="Cash Voucher / Ref (Optional)"
+                        placeholder="Optional cash voucher reference"
+                        value={disburseForm.transactionRef}
+                        onChange={(e) => setDisburseForm((prev) => ({ ...prev, transactionRef: e.target.value }))}
+                        className="mb-0"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="col-12">
+                <Input
+                  label="Transaction Ref *"
+                  placeholder="e.g. UTR / TXN Ref"
+                  value={disburseForm.transactionRef}
+                  onChange={(e) => setDisburseForm((prev) => ({ ...prev, transactionRef: e.target.value }))}
+                  required
+                  className="mb-0"
+                />
+              </div>
+            )}
             <div className="col-12">
               <Input
                 label="Remarks"
@@ -1442,7 +1538,16 @@ export default function TeacherSalary() {
               <select
                 className="form-select"
                 value={firmSalaryForm.teacherId}
-                onChange={(e) => setFirmSalaryForm((prev) => ({ ...prev, teacherId: e.target.value }))}
+                onChange={(e) => {
+                  const tid = e.target.value;
+                  const tObj = teachersList.find((t) => String(t.id) === String(tid));
+                  const tName = tObj?.full_name || tObj?.name || '';
+                  setFirmSalaryForm((prev) => ({
+                    ...prev,
+                    teacherId: tid,
+                    cashReceivedBy: tName || prev.cashReceivedBy
+                  }));
+                }}
                 required
               >
                 <option value="">-- Choose Teacher --</option>
@@ -1490,20 +1595,7 @@ export default function TeacherSalary() {
               </select>
             </div>
 
-            <div className="col-12 col-md-4">
-              <label className="form-label small fw-semibold text-sa-charcoal mb-1">Standard</label>
-              <select
-                className="form-select"
-                value={firmSalaryForm.standard}
-                onChange={(e) => setFirmSalaryForm((prev) => ({ ...prev, standard: e.target.value }))}
-              >
-                <option value="11th">11th Standard</option>
-                <option value="12th">12th Standard</option>
-                <option value="11th & 12th">11th &amp; 12th</option>
-              </select>
-            </div>
-
-            <div className="col-12 col-md-4">
+            <div className="col-12 col-md-6">
               <label className="form-label small fw-semibold text-sa-charcoal mb-1">Batch</label>
               <select
                 className="form-select"
@@ -1516,7 +1608,7 @@ export default function TeacherSalary() {
               </select>
             </div>
 
-            <div className="col-12 col-md-4">
+            <div className="col-12 col-md-6">
               <Input
                 label="Salary Month *"
                 value={firmSalaryForm.salaryMonth}
@@ -1527,7 +1619,7 @@ export default function TeacherSalary() {
               />
             </div>
 
-            <div className="col-12 col-md-4">
+            <div className="col-12 col-md-6">
               <Input
                 label="Salary Amount (₹) *"
                 type="number"
@@ -1540,7 +1632,7 @@ export default function TeacherSalary() {
               />
             </div>
 
-            <div className="col-12 col-md-4">
+            <div className="col-12 col-md-6">
               <Input
                 label="Payment Date *"
                 type="date"
@@ -1551,28 +1643,89 @@ export default function TeacherSalary() {
               />
             </div>
 
-            <div className="col-12 col-md-4">
-              <label className="form-label small fw-semibold text-sa-charcoal mb-1">Payment Mode *</label>
-              <select
-                className="form-select"
-                value={firmSalaryForm.paymentMode}
-                onChange={(e) => setFirmSalaryForm((prev) => ({ ...prev, paymentMode: e.target.value }))}
-              >
-                <option value="Online">Online (UPI / Bank Transfer)</option>
-                <option value="Cash">Cash</option>
-              </select>
+            <div className="col-12">
+              <label className="form-label small fw-bold text-sa-charcoal mb-1">
+                Payment Mode <span className="text-danger">*</span>
+              </label>
+              <div className="btn-group w-100" role="group" aria-label="Firm Salary Payment Mode">
+                {[
+                  { value: 'Online', label: 'Online (UPI / Bank Transfer)' },
+                  { value: 'Cash', label: 'Cash' }
+                ].map((opt) => {
+                  const active = firmSalaryForm.paymentMode === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() =>
+                        setFirmSalaryForm((prev) => ({
+                          ...prev,
+                          paymentMode: opt.value,
+                          cashPaidBy: opt.value === 'Cash' ? (prev.cashPaidBy || user?.full_name || user?.name || '') : prev.cashPaidBy
+                        }))
+                      }
+                      className={`btn btn-sm py-2 fw-semibold ${active ? 'btn-danger' : 'btn-outline-secondary bg-white'
+                        }`}
+                      style={active ? { backgroundColor: '#8B1216', borderColor: '#8B1216' } : {}}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
-            <div className="col-12 col-md-6">
-              <Input
-                label={`Transaction ID / Reference No. ${firmSalaryForm.paymentMode === 'Cash' ? '(Optional)' : '*'}`}
-                value={firmSalaryForm.transactionRef}
-                onChange={(e) => setFirmSalaryForm((prev) => ({ ...prev, transactionRef: e.target.value }))}
-                placeholder={firmSalaryForm.paymentMode === 'Cash' ? 'Optional cash voucher ref' : 'e.g. NEFT-884210'}
-                required={firmSalaryForm.paymentMode !== 'Cash'}
-                className="mb-0"
-              />
-            </div>
+            {firmSalaryForm.paymentMode === 'Cash' ? (
+              <div className="col-12">
+                <div className="p-3 rounded-3 border" style={{ backgroundColor: '#FFFBEB', borderColor: '#FDE68A' }}>
+                  <div className="fw-bold small text-warning-emphasis mb-2">
+                    Cash Handover Details (Required for Cash Payment)
+                  </div>
+                  <div className="row g-3">
+                    <div className="col-12 col-md-4">
+                      <Input
+                        label="Cash Paid By (Who Paid Cash) *"
+                        value={firmSalaryForm.cashPaidBy}
+                        onChange={(e) => setFirmSalaryForm((prev) => ({ ...prev, cashPaidBy: e.target.value }))}
+                        placeholder="e.g. Admin / Cashier Name"
+                        required
+                        className="mb-0"
+                      />
+                    </div>
+                    <div className="col-12 col-md-4">
+                      <Input
+                        label="Cash Received By (To Whom Paid) *"
+                        value={firmSalaryForm.cashReceivedBy}
+                        onChange={(e) => setFirmSalaryForm((prev) => ({ ...prev, cashReceivedBy: e.target.value }))}
+                        placeholder="e.g. Teacher / Faculty Name"
+                        required
+                        className="mb-0"
+                      />
+                    </div>
+                    <div className="col-12 col-md-4">
+                      <Input
+                        label="Cash Voucher Ref (Optional)"
+                        value={firmSalaryForm.transactionRef}
+                        onChange={(e) => setFirmSalaryForm((prev) => ({ ...prev, transactionRef: e.target.value }))}
+                        placeholder="Optional cash voucher ref"
+                        className="mb-0"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="col-12 col-md-6">
+                <Input
+                  label="Transaction ID / Reference No. *"
+                  value={firmSalaryForm.transactionRef}
+                  onChange={(e) => setFirmSalaryForm((prev) => ({ ...prev, transactionRef: e.target.value }))}
+                  placeholder="e.g. NEFT-884210"
+                  required
+                  className="mb-0"
+                />
+              </div>
+            )}
 
             <div className="col-12 col-md-6">
               <Input

@@ -10,8 +10,14 @@ async def _format_teacher(teacher: Teacher) -> dict:
     if isinstance(teacher.user, User):
         user_obj = teacher.user
     elif teacher.user:
-        user_obj = await User.get(teacher.user.ref.id)
-        teacher.user = user_obj
+        try:
+            ref_id = getattr(getattr(teacher.user, "ref", None), "id", None) or getattr(teacher.user, "id", None)
+            if ref_id:
+                user_obj = await User.get(ref_id)
+                if user_obj:
+                    teacher.user = user_obj
+        except Exception:
+            user_obj = None
     
     assigned_batches = list(teacher.assigned_batches or [])
     subjects = list(teacher.subjects or [])

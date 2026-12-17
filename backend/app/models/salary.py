@@ -9,6 +9,8 @@ class Installment(BaseModel):
     date: datetime
     transaction_ref: str
     payment_mode: Optional[str] = "Online"
+    cash_paid_by: Optional[str] = None
+    cash_received_by: Optional[str] = None
     firm_code: Optional[str] = None
     firm_name: Optional[str] = None
     branch: Optional[str] = None
@@ -32,6 +34,8 @@ class SalaryPayment(Document):
     standard: Optional[str] = None
     batch: Optional[str] = None
     payment_mode: str = "NEFT"     # "NEFT", "Online", or "Cash"
+    cash_paid_by: Optional[str] = None
+    cash_received_by: Optional[str] = None
     net_payable: float = 0.0
     amount_paid: float = 0.0
     amount_pending: float = 0.0

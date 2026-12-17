@@ -120,8 +120,11 @@ export function exportFeesToExcel(payments = [], campus = 'All Campuses', period
     'Student Name',
     'Roll Number',
     'Campus Branch',
+    'Receiving Firm',
     'Amount Paid (₹)',
     'Payment Mode',
+    'Cash Paid By',
+    'Cash Received By',
     'Payment Date',
     'Fee Head / Category',
     'Academic Year',
@@ -129,34 +132,77 @@ export function exportFeesToExcel(payments = [], campus = 'All Campuses', period
   ];
 
   const rows = payments.map(p => [
-    p.transactionId || p.transaction_reference || p.receiptNumber || p.id || 'TXN',
+    p.receiptNo || p.receipt_number || p.transactionId || p.transaction_reference || p.id || 'TXN',
     p.studentName || p.student_name || 'Student',
     p.rollNumber || p.roll_number || 'N/A',
     p.branch || campus,
+    p.firmName || p.firm_name || p.center_type || p.institution_name || 'Unassigned Firm',
     Number(p.amountPaid || p.amount || p.amount_paid || 0),
     p.paymentMode || p.payment_method || 'Cash / Counter',
+    p.cashPaidBy || p.cash_paid_by || '',
+    p.cashReceivedBy || p.cash_received_by || p.collectedBy || p.collected_by || '',
     p.paymentDate || p.payment_date || p.date || new Date().toISOString().slice(0, 10),
     p.feeHead || p.fee_category || p.remarks || 'Tuition & Coaching Fee',
     p.academicYear || p.academic_year || '2026-2027',
     Number(p.pendingAmount || p.pending_fees || 0)
   ]);
 
-  const totalCollected = rows.reduce((acc, r) => acc + (Number(r[4]) || 0), 0);
+  const totalCollected = rows.reduce((acc, r) => acc + (Number(r[5]) || 0), 0);
   const summary = [
-    ['TOTAL RECEIPTS:', rows.length, '', 'TOTAL COLLECTED:', totalCollected, '', '', '', '', '']
+    ['TOTAL RECEIPTS:', rows.length, '', '', 'TOTAL COLLECTED:', totalCollected, '', '', '', '', '', '', '']
   ];
 
-  const safePeriod = periodLabel ? `_${periodLabel.replace(/[^a-zA-Z0-9]+/g, '_')}` : '';
-  return exportToExcel({
-    filename: `Shubham_Classes_Kolhapur_Fees_Collection${safePeriod}_${new Date().toISOString().slice(0, 10)}`,
-    sheetName: 'Fee Collections',
-    title: 'SHUBHAM CLASSES - KOLHAPUR',
-    subtitle: periodLabel ? `FEE COLLECTIONS & AUDIT REGISTER (${periodLabel.toUpperCase()})` : 'FEE COLLECTIONS & AUDIT REGISTER',
-    campus: periodLabel ? `${campus} | Period: ${periodLabel}` : campus,
-    headers,
-    rows,
-    summaryRows: summary
+  // Build Firm-wise Summary sheet inside the workbook
+  const firmMap = {};
+  rows.forEach(r => {
+    const firm = r[4] || 'Unassigned Firm';
+    const branch = r[3] || '';
+    const amt = Number(r[5]) || 0;
+    const isCash = String(r[6] || '').toLowerCase().includes('cash');
+    if (!firmMap[firm]) firmMap[firm] = { firm, branch, count: 0, cash: 0, online: 0, total: 0 };
+    firmMap[firm].count += 1;
+    firmMap[firm].total += amt;
+    if (isCash) firmMap[firm].cash += amt;
+    else firmMap[firm].online += amt;
   });
+
+  const safePeriod = periodLabel ? `_${periodLabel.replace(/[^a-zA-Z0-9]+/g, '_')}` : '';
+  const wb = XLSX.utils.book_new();
+  const firmHeaders = ['Receiving Firm', 'Branch', 'Receipts Count', 'Cash Collected (₹)', 'Online Collected (₹)', 'Total Collected (₹)'];
+  const firmRows = Object.values(firmMap).map(f => [f.firm, f.branch, f.count, f.cash, f.online, f.total]);
+  const wsFirm = XLSX.utils.aoa_to_sheet([
+    ['SHUBHAM ACADEMY GROUP — FIRM-WISE FEE COLLECTION SUMMARY'],
+    [periodLabel ? `Period: ${periodLabel} | Campus: ${campus}` : `Campus: ${campus}`],
+    [],
+    firmHeaders,
+    ...firmRows,
+    [],
+    ['ALL FIRMS TOTAL', '', rows.length, firmRows.reduce((s, r) => s + r[3], 0), firmRows.reduce((s, r) => s + r[4], 0), totalCollected]
+  ]);
+  wsFirm['!cols'] = [{ wch: 36 }, { wch: 18 }, { wch: 16 }, { wch: 20 }, { wch: 20 }, { wch: 22 }];
+  XLSX.utils.book_append_sheet(wb, wsFirm, 'Firm-wise Summary');
+
+  const wsLedger = XLSX.utils.aoa_to_sheet([
+    ['SHUBHAM ACADEMY GROUP — KOLHAPUR'],
+    [periodLabel ? `FEE COLLECTIONS & AUDIT REGISTER (${periodLabel.toUpperCase()})` : 'FEE COLLECTIONS & AUDIT REGISTER'],
+    [`Generated: ${new Date().toLocaleString('en-GB')} | Campus: ${campus}`],
+    [],
+    headers,
+    ...rows,
+    [],
+    ...summary
+  ]);
+  wsLedger['!cols'] = headers.map((h, colIdx) => {
+    let maxLen = String(h || '').length;
+    rows.forEach(r => {
+      if (r[colIdx] != null) maxLen = Math.max(maxLen, String(r[colIdx]).length);
+    });
+    return { wch: Math.min(Math.max(maxLen + 3, 12), 42) };
+  });
+  XLSX.utils.book_append_sheet(wb, wsLedger, 'Fee Collections');
+
+  XLSX.writeFile(wb, `Shubham_Classes_Kolhapur_Fees_Collection${safePeriod}_${new Date().toISOString().slice(0, 10)}.xlsx`);
+  return true;
 }
 
 export function exportSalariesToExcel(salaries = [], campus = 'All Campuses', periodLabel = '') {
@@ -164,16 +210,19 @@ export function exportSalariesToExcel(salaries = [], campus = 'All Campuses', pe
     'Faculty / Staff Name',
     'Subject',
     'Campus Branch',
+    'Paying Firm (From Which Firm)',
     'Salary Month',
     'Working Hours',
     'Hourly Rate (₹)',
     'Calculated Salary (₹)',
     'Recovery / Deduction (₹)',
     'Net Payable (₹)',
-    'Amount Paid (₹)',
+    'Amount Disbursed (₹)',
     'Pending Balance (₹)',
     'Payment Mode',
-    'Account Type',
+    'Cash Paid By',
+    'Cash Received By',
+    'Transaction Ref',
     'Status'
   ];
 
@@ -192,6 +241,7 @@ export function exportSalariesToExcel(salaries = [], campus = 'All Campuses', pe
       s.teacherName || s.teacher_name || 'Faculty',
       s.subject || 'General',
       s.branch || campus,
+      s.firmName || s.firm_name || s.accountType || s.account_type || 'Unassigned Firm',
       s.month || s.month_name || 'Current Month',
       hrs,
       rate,
@@ -200,30 +250,71 @@ export function exportSalariesToExcel(salaries = [], campus = 'All Campuses', pe
       net,
       paid,
       pend,
-      s.paymentMode || s.payment_mode || 'NEFT',
-      s.accountType || s.account_type || 'Academy',
+      s.paymentMode || s.payment_mode || 'Online',
+      s.cashPaidBy || s.cash_paid_by || '',
+      s.cashReceivedBy || s.cash_received_by || '',
+      s.transactionRef || s.transaction_ref || '--',
       s.status || 'Processing'
     ];
   });
 
-  const totalNet = rows.reduce((acc, r) => acc + (Number(r[8]) || 0), 0);
-  const totalPaid = rows.reduce((acc, r) => acc + (Number(r[9]) || 0), 0);
-  const totalPending = rows.reduce((acc, r) => acc + (Number(r[10]) || 0), 0);
+  const totalNet = rows.reduce((acc, r) => acc + (Number(r[9]) || 0), 0);
+  const totalPaid = rows.reduce((acc, r) => acc + (Number(r[10]) || 0), 0);
+  const totalPending = rows.reduce((acc, r) => acc + (Number(r[11]) || 0), 0);
   const summary = [
-    ['TOTAL RECORDS:', rows.length, '', '', '', '', 'TOTALS:', '', totalNet, totalPaid, totalPending, '', '', '']
+    ['TOTAL RECORDS:', rows.length, '', '', '', '', '', '', 'TOTALS:', totalNet, totalPaid, totalPending, '', '', '', '', '']
   ];
 
-  const safePeriod = periodLabel ? `_${periodLabel.replace(/[^a-zA-Z0-9]+/g, '_')}` : '';
-  return exportToExcel({
-    filename: `Shubham_Classes_Kolhapur_Faculty_Payroll${safePeriod}_${new Date().toISOString().slice(0, 10)}`,
-    sheetName: 'Faculty Payroll',
-    title: 'SHUBHAM CLASSES - KOLHAPUR',
-    subtitle: periodLabel ? `FACULTY SALARY & DISBURSEMENT AUDIT (${periodLabel.toUpperCase()})` : 'FACULTY SALARY & DISBURSEMENT AUDIT',
-    campus: periodLabel ? `${campus} | Period: ${periodLabel}` : campus,
-    headers,
-    rows,
-    summaryRows: summary
+  const firmMap = {};
+  rows.forEach(r => {
+    const firm = r[3] || 'Unassigned Firm';
+    const branch = r[2] || '';
+    const paidAmt = Number(r[10]) || 0;
+    const isCash = String(r[12] || '').toLowerCase().includes('cash');
+    if (!firmMap[firm]) firmMap[firm] = { firm, branch, count: 0, cash: 0, online: 0, total: 0 };
+    firmMap[firm].count += 1;
+    firmMap[firm].total += paidAmt;
+    if (isCash) firmMap[firm].cash += paidAmt;
+    else firmMap[firm].online += paidAmt;
   });
+
+  const safePeriod = periodLabel ? `_${periodLabel.replace(/[^a-zA-Z0-9]+/g, '_')}` : '';
+  const wb = XLSX.utils.book_new();
+  const firmHeaders = ['Paying Firm (From Which Firm)', 'Branch', 'Records', 'Cash Disbursed (₹)', 'Online Disbursed (₹)', 'Total Salary Disbursed (₹)'];
+  const firmRows = Object.values(firmMap).map(f => [f.firm, f.branch, f.count, f.cash, f.online, f.total]);
+  const wsFirm = XLSX.utils.aoa_to_sheet([
+    ['SHUBHAM ACADEMY GROUP — FIRM-WISE SALARY DISBURSEMENT SUMMARY'],
+    [periodLabel ? `Period: ${periodLabel} | Campus: ${campus}` : `Campus: ${campus}`],
+    [],
+    firmHeaders,
+    ...firmRows,
+    [],
+    ['ALL FIRMS TOTAL', '', rows.length, firmRows.reduce((s, r) => s + r[3], 0), firmRows.reduce((s, r) => s + r[4], 0), totalPaid]
+  ]);
+  wsFirm['!cols'] = [{ wch: 36 }, { wch: 18 }, { wch: 12 }, { wch: 20 }, { wch: 20 }, { wch: 26 }];
+  XLSX.utils.book_append_sheet(wb, wsFirm, 'Firm-wise Summary');
+
+  const wsPayroll = XLSX.utils.aoa_to_sheet([
+    ['SHUBHAM ACADEMY GROUP — KOLHAPUR'],
+    [periodLabel ? `FACULTY SALARY & DISBURSEMENT AUDIT (${periodLabel.toUpperCase()})` : 'FACULTY SALARY & DISBURSEMENT AUDIT'],
+    [`Generated: ${new Date().toLocaleString('en-GB')} | Campus: ${campus}`],
+    [],
+    headers,
+    ...rows,
+    [],
+    ...summary
+  ]);
+  wsPayroll['!cols'] = headers.map((h, colIdx) => {
+    let maxLen = String(h || '').length;
+    rows.forEach(r => {
+      if (r[colIdx] != null) maxLen = Math.max(maxLen, String(r[colIdx]).length);
+    });
+    return { wch: Math.min(Math.max(maxLen + 3, 12), 42) };
+  });
+  XLSX.utils.book_append_sheet(wb, wsPayroll, 'Faculty Payroll');
+
+  XLSX.writeFile(wb, `Shubham_Classes_Kolhapur_Faculty_Payroll${safePeriod}_${new Date().toISOString().slice(0, 10)}.xlsx`);
+  return true;
 }
 
 export function exportDiscountsToExcel(discounts = [], campus = 'All Campuses', periodLabel = '') {

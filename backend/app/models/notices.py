@@ -1,6 +1,7 @@
 from beanie import Document, Link
 from datetime import datetime
 from typing import Optional, List
+from pydantic import Field
 from app.models.user import User
 
 class Notice(Document):
@@ -17,7 +18,7 @@ class Notice(Document):
     target_student_name: Optional[str] = None
     target_teacher_name: Optional[str] = None
     created_by: Optional[Link[User]] = None
-    created_at: datetime = datetime.utcnow()
+    created_at: datetime = Field(default_factory=datetime.utcnow)
 
     class Settings:
         name = "notices"

@@ -7,6 +7,8 @@ class InstallmentResponse(BaseModel):
     date: str
     transactionRef: str
     paymentMode: Optional[str] = "Online"
+    cashPaidBy: Optional[str] = None
+    cashReceivedBy: Optional[str] = None
     firmCode: Optional[str] = None
     firmName: Optional[str] = None
     branch: Optional[str] = None
@@ -37,6 +39,8 @@ class SalaryPaymentResponse(BaseModel):
     yearlySalary: float = 0.0
     accountType: str = "Academy"
     paymentMode: str = "NEFT"
+    cashPaidBy: Optional[str] = None
+    cashReceivedBy: Optional[str] = None
     netPayable: float
     amountPaid: float
     amountPending: float
@@ -66,6 +70,8 @@ class SalaryUpdateRequest(BaseModel):
 class SalaryDisburseRequest(BaseModel):
     amount: Optional[float] = None
     paymentMode: Optional[str] = "Online"
+    cashPaidBy: Optional[str] = None
+    cashReceivedBy: Optional[str] = None
     accountType: Optional[str] = None
     firmCode: Optional[str] = None
     firmName: Optional[str] = None
@@ -86,5 +92,7 @@ class FirmTeacherSalaryCreate(BaseModel):
     salaryAmount: float
     paymentDate: Optional[datetime] = None
     paymentMode: str = "Cash"
+    cashPaidBy: Optional[str] = None
+    cashReceivedBy: Optional[str] = None
     transactionRef: Optional[str] = ""
     remarks: Optional[str] = ""

@@ -433,6 +433,64 @@ export default function AdminReports() {
     }
   };
 
+  const handleDownloadSeparateFirmExcel = async (firmObj, periodOverride) => {
+    const key = `sep_firm_${firmObj.firm_code}_${periodOverride}`;
+    setExportingModule(key);
+    try {
+      await reportService.downloadFirmFinancialExcel({
+        report_period: periodOverride,
+        month: periodOverride === 'monthly' ? instantPeriod.month : undefined,
+        year: Number(instantPeriod.year),
+        year_mode: periodOverride === 'yearly' ? instantPeriod.yearMode : 'calendar',
+        financial_year: periodOverride === 'yearly' && instantPeriod.yearMode === 'financial' ? instantPeriod.financialYear : undefined,
+        branch: firmObj.branch,
+        firm_code: firmObj.firm_code,
+        standard: instantFilters.standard,
+        batch: instantFilters.batch,
+        payment_mode: instantFilters.paymentMode,
+        report_type: 'firm_wise'
+      });
+      toast.success(`Downloaded ${periodOverride === 'monthly' ? 'Monthly' : 'Yearly'} Excel for ${firmObj.display_name}!`);
+    } catch (err) {
+      toast.error(err.response?.data?.detail || `Failed to export Excel for ${firmObj.display_name}`);
+    } finally {
+      setExportingModule(null);
+    }
+  };
+
+  const handleDownloadAllSeparateFirmExcels = async (periodOverride) => {
+    const key = `sep_all_firms_${periodOverride}`;
+    setExportingModule(key);
+    try {
+      const targetFirms = instantAvailableFirms;
+      toast.info(`Generating ${targetFirms.length} separate ${periodOverride} Excel files (1 per firm)...`);
+      for (let i = 0; i < targetFirms.length; i++) {
+        const f = targetFirms[i];
+        await reportService.downloadFirmFinancialExcel({
+          report_period: periodOverride,
+          month: periodOverride === 'monthly' ? instantPeriod.month : undefined,
+          year: Number(instantPeriod.year),
+          year_mode: periodOverride === 'yearly' ? instantPeriod.yearMode : 'calendar',
+          financial_year: periodOverride === 'yearly' && instantPeriod.yearMode === 'financial' ? instantPeriod.financialYear : undefined,
+          branch: f.branch,
+          firm_code: f.firm_code,
+          standard: instantFilters.standard,
+          batch: instantFilters.batch,
+          payment_mode: instantFilters.paymentMode,
+          report_type: 'firm_wise'
+        });
+        if (i < targetFirms.length - 1) {
+          await new Promise((r) => setTimeout(r, 450));
+        }
+      }
+      toast.success(`Downloaded ${targetFirms.length} separate firm ${periodOverride} Excel workbooks!`);
+    } catch (err) {
+      toast.error(err.response?.data?.detail || 'Failed to download separate firm Excel files');
+    } finally {
+      setExportingModule(null);
+    }
+  };
+
   const handleExportDiscounts = async () => {
     setExportingModule('discounts');
     try {
@@ -1008,6 +1066,86 @@ export default function AdminReports() {
                 <span>Open Matrix &amp; Excel Exporter</span>
                 <ChevronRight size={15} />
               </button>
+            </div>
+          </div>
+
+          {/* Card 7: Separate Firm-wise Monthly & Yearly Excel Workbooks */}
+          <div className="col-12 col-xl-8">
+            <div className="sa-card p-3.5 bg-white border rounded-3 h-100 d-flex flex-column justify-content-between shadow-2xs">
+              <div>
+                <div className="d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-2 mb-2">
+                  <div className="d-flex align-items-center gap-2">
+                    <div className="p-2 rounded-2 bg-danger-subtle text-danger">
+                      <Building2 size={18} />
+                    </div>
+                    <div>
+                      <h6 className="fw-bold text-sa-charcoal m-0 fs-6">Separate Firm-wise Excel Files (Monthly &amp; Yearly)</h6>
+                      <span className="text-muted" style={{ fontSize: '11.5px' }}>
+                        Individual .xlsx file per firm: Fees Collected, Salary Disbursed from firm, Yearly Total &amp; Net Balance
+                      </span>
+                    </div>
+                  </div>
+                  <div className="d-flex gap-1.5 flex-wrap">
+                    <button
+                      type="button"
+                      className="btn btn-xs btn-outline-danger fw-semibold d-inline-flex align-items-center gap-1"
+                      style={{ fontSize: '11px', padding: '4px 8px' }}
+                      disabled={Boolean(exportingModule)}
+                      onClick={() => handleDownloadAllSeparateFirmExcels('monthly')}
+                    >
+                      <FileSpreadsheet size={12} />
+                      <span>All Firms Monthly</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-xs btn-success fw-semibold d-inline-flex align-items-center gap-1"
+                      style={{ fontSize: '11px', padding: '4px 8px' }}
+                      disabled={Boolean(exportingModule)}
+                      onClick={() => handleDownloadAllSeparateFirmExcels('yearly')}
+                    >
+                      <FileSpreadsheet size={12} />
+                      <span>All Firms Yearly</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="row g-2 mt-1">
+                  {instantAvailableFirms.map((f) => (
+                    <div key={f.firm_code} className="col-12 col-sm-6">
+                      <div className="p-2 rounded-2 border bg-light-subtle d-flex align-items-center justify-content-between gap-2">
+                        <div className="overflow-hidden">
+                          <div className="fw-semibold text-sa-charcoal text-truncate" style={{ fontSize: '12px' }}>
+                            {f.firm_name}
+                          </div>
+                          <div className="text-muted text-truncate" style={{ fontSize: '10.5px' }}>
+                            {f.branch} • {f.timing}
+                          </div>
+                        </div>
+                        <div className="d-flex gap-1 flex-shrink-0">
+                          <button
+                            type="button"
+                            className="btn btn-xs btn-outline-danger fw-semibold"
+                            style={{ fontSize: '10.5px', padding: '3px 7px' }}
+                            disabled={Boolean(exportingModule)}
+                            onClick={() => handleDownloadSeparateFirmExcel(f, 'monthly')}
+                          >
+                            {exportingModule === `sep_firm_${f.firm_code}_monthly` ? '...' : 'Monthly'}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-xs btn-outline-success fw-semibold"
+                            style={{ fontSize: '10.5px', padding: '3px 7px' }}
+                            disabled={Boolean(exportingModule)}
+                            onClick={() => handleDownloadSeparateFirmExcel(f, 'yearly')}
+                          >
+                            {exportingModule === `sep_firm_${f.firm_code}_yearly` ? '...' : 'Yearly'}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
             </div>
           </div>
         </div>

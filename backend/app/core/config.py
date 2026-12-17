@@ -18,6 +18,14 @@ class Settings(BaseSettings):
     # Database
     MONGODB_URL: str = "mongodb://localhost:27017"
     DATABASE_NAME: str = "academy_management"
+
+    # CORS & Deployment (comma-separated URLs in ALLOWED_ORIGINS)
+    ALLOWED_ORIGINS: str = ""
+    ALLOWED_ORIGIN_REGEX: str = (
+        r"^https?://(localhost|127\.0\.0\.1|0\.0\.0\.0|192\.168\.\d+\.\d+)(:\d+)?$"
+        r"|^https://[a-zA-Z0-9-]+\.vercel\.app$"
+    )
+    UPLOAD_DIR: str = "uploads/materials"
     
     model_config = SettingsConfigDict(
         env_file=str(ENV_FILE_PATH), 

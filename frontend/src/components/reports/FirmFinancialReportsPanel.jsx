@@ -233,17 +233,119 @@ export default function FirmFinancialReportsPanel({
         year_mode: targetPeriod === 'yearly' ? yearMode : 'calendar',
         financial_year: targetPeriod === 'yearly' && yearMode === 'financial' ? financialYear : undefined
       };
-      await reportService.downloadFirmFinancialExcel(params);
+      const savedName = await reportService.downloadFirmFinancialExcel(params);
       const labelMap = {
         teacher_salary: 'Teacher Salary',
         staff_salary: 'Staff Salary',
         student_fees: 'Student Fee Collection',
         consolidated: 'Consolidated Financial'
       };
-      toast.success(`Downloaded ${targetPeriod === 'monthly' ? 'Monthly' : 'Yearly'} ${labelMap[targetType] || ''} Excel (.xlsx)!`);
+      toast.success(`Downloaded ${savedName || `${targetPeriod === 'monthly' ? 'Monthly' : 'Yearly'} ${labelMap[targetType] || ''} Excel (.xlsx)`}!`);
     } catch (err) {
       console.error('Specific Excel export failed:', err);
       toast.error(err.response?.data?.detail || 'Failed to download Excel report.');
+    } finally {
+      setDownloadingKey(null);
+    }
+  };
+
+  const handleDownloadFirmSeparateExcel = async (targetFirmObj, targetPeriod) => {
+    const key = `firm_${targetFirmObj.firm_code}_${targetPeriod}`;
+    setDownloadingKey(key);
+    try {
+      const params = {
+        ...buildQueryParams(),
+        firm_code: targetFirmObj.firm_code,
+        branch: targetFirmObj.branch,
+        report_period: targetPeriod,
+        report_type: 'firm_wise',
+        month: targetPeriod === 'monthly' ? month : undefined,
+        year_mode: targetPeriod === 'yearly' ? yearMode : 'calendar',
+        financial_year: targetPeriod === 'yearly' && yearMode === 'financial' ? financialYear : undefined
+      };
+      const savedName = await reportService.downloadFirmFinancialExcel(params);
+      toast.success(
+        `Downloaded ${savedName || `${targetPeriod === 'monthly' ? 'Monthly' : 'Yearly'} Excel for ${targetFirmObj.display_name}`}!`
+      );
+    } catch (err) {
+      console.error('Firm separate Excel export failed:', err);
+      toast.error(err.response?.data?.detail || `Failed to export Excel for ${targetFirmObj.display_name}.`);
+    } finally {
+      setDownloadingKey(null);
+    }
+  };
+
+  const handleDownloadAllFirmsSeparately = async (targetPeriod) => {
+    const key = `all_firms_separate_${targetPeriod}`;
+    setDownloadingKey(key);
+    try {
+      const targetFirms = availableFirms;
+      toast.info(`Preparing ${targetFirms.length} separate ${targetPeriod} Excel files (1 per firm)...`);
+      for (let i = 0; i < targetFirms.length; i++) {
+        const f = targetFirms[i];
+        const params = {
+          ...buildQueryParams(),
+          firm_code: f.firm_code,
+          branch: f.branch,
+          report_period: targetPeriod,
+          report_type: 'firm_wise',
+          month: targetPeriod === 'monthly' ? month : undefined,
+          year_mode: targetPeriod === 'yearly' ? yearMode : 'calendar',
+          financial_year: targetPeriod === 'yearly' && yearMode === 'financial' ? financialYear : undefined
+        };
+        await reportService.downloadFirmFinancialExcel(params);
+        if (i < targetFirms.length - 1) {
+          await new Promise((r) => setTimeout(r, 450));
+        }
+      }
+      toast.success(`Downloaded ${targetFirms.length} separate ${targetPeriod} Excel workbooks!`);
+    } catch (err) {
+      console.error('Batch separate firm Excel export failed:', err);
+      toast.error(err.response?.data?.detail || err.message || 'Failed to download separate firm Excel files.');
+    } finally {
+      setDownloadingKey(null);
+    }
+  };
+
+  const handleDownloadSeparateByFilter = async (dimension) => {
+    const key = `split_filter_${dimension}`;
+    setDownloadingKey(key);
+    try {
+      const base = buildQueryParams();
+      let slices = [];
+
+      if (dimension === 'branch') {
+        const branches = isSuperAdmin && (!fixedBranch || fixedBranch === 'ALL')
+          ? ['Mangalvar Peth', 'Tarabai Park']
+          : [branchFilter !== 'ALL' ? branchFilter : (fixedBranch || 'Tarabai Park')];
+        slices = branches.map((br) => ({ ...base, branch: br, firm_code: 'ALL' }));
+      } else if (dimension === 'firm') {
+        slices = availableFirms.map((f) => ({ ...base, branch: f.branch, firm_code: f.firm_code }));
+      } else if (dimension === 'standard') {
+        slices = ['11th', '12th'].map((std) => ({ ...base, standard: std }));
+      } else if (dimension === 'batch') {
+        slices = ['PCM', 'PCB', 'PCMB'].map((bt) => ({ ...base, batch: bt }));
+      } else if (dimension === 'mode') {
+        slices = ['Cash', 'Online'].map((md) => ({ ...base, payment_mode: md }));
+      } else if (dimension === 'category') {
+        slices = ['teacher_salary', 'staff_salary', 'student_fees', 'consolidated'].map((rt) => ({
+          ...base,
+          report_type: rt
+        }));
+      }
+
+      if (slices.length === 0) return;
+      toast.info(`Preparing ${slices.length} separate Excel files by ${dimension}...`);
+      for (let i = 0; i < slices.length; i++) {
+        await reportService.downloadFirmFinancialExcel(slices[i]);
+        if (i < slices.length - 1) {
+          await new Promise((r) => setTimeout(r, 450));
+        }
+      }
+      toast.success(`Downloaded ${slices.length} separate Excel files (split by ${dimension})!`);
+    } catch (err) {
+      console.error(`Split export by ${dimension} failed:`, err);
+      toast.error(err.response?.data?.detail || err.message || `Failed to export separate Excel files by ${dimension}.`);
     } finally {
       setDownloadingKey(null);
     }
@@ -596,6 +698,160 @@ export default function FirmFinancialReportsPanel({
               </div>
             </div>
           ))}
+        </div>
+
+        {/* Download Separate Excel Files By Every Filter Dimension */}
+        <div className="mt-3 pt-3 border-top">
+          <div className="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-2 mb-2">
+            <span className="fw-bold text-sa-charcoal" style={{ fontSize: '12.5px' }}>
+              Download Separate Excel Files By Filter ({reportPeriod === 'monthly' ? 'Monthly' : 'Yearly'} • {REPORT_CATEGORIES.find((c) => c.id === reportType)?.label || reportType}):
+            </span>
+            <span className="text-muted" style={{ fontSize: '11px' }}>
+              Generates individual .xlsx files for each value in the chosen filter
+            </span>
+          </div>
+          <div className="d-flex flex-wrap gap-2">
+            {[
+              { id: 'firm', label: `Each Firm Separately (${availableFirms.length} files)` },
+              ...(isSuperAdmin && (!fixedBranch || fixedBranch === 'ALL')
+                ? [{ id: 'branch', label: 'Each Branch Separately (MP & TP)' }]
+                : []),
+              { id: 'standard', label: 'Each Std Separately (11th & 12th)' },
+              { id: 'batch', label: 'Each Batch Separately (PCM, PCB, PCMB)' },
+              { id: 'mode', label: 'Each Mode Separately (Cash & Online)' },
+              { id: 'category', label: 'All 4 Categories Separately' }
+            ].map((btn) => (
+              <button
+                key={btn.id}
+                type="button"
+                className="btn btn-xs btn-outline-primary fw-semibold d-inline-flex align-items-center gap-1.5"
+                style={{ fontSize: '11.5px', padding: '5px 10px' }}
+                disabled={Boolean(downloadingKey)}
+                onClick={() => handleDownloadSeparateByFilter(btn.id)}
+              >
+                <FileSpreadsheet size={12} />
+                <span>{downloadingKey === `split_filter_${btn.id}` ? 'Downloading...' : btn.label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Dedicated Separate Excel Files Per Firm (Fees Collected vs Salary Disbursed — Monthly & Yearly) */}
+      <div className="sa-card p-3.5 bg-white border rounded-4 shadow-xs">
+        <div className="d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-2 mb-3">
+          <div>
+            <div className="d-flex align-items-center gap-2">
+              <Building2 size={17} className="text-sa-primary" />
+              <span className="fw-bold text-sa-charcoal" style={{ fontSize: '13.8px' }}>
+                Separate Firm-wise Excel Files — Monthly &amp; Yearly (Fee Collected vs Salary Disbursed)
+              </span>
+            </div>
+            <span className="text-muted small d-block mt-0.5">
+              Download an individual sophisticated Excel (.xlsx) file per firm with Period &amp; Yearly Total Collected, Salary Disbursed from that firm, Monthly Ledger, and Cash Handover details.
+            </span>
+          </div>
+          <div className="d-flex flex-wrap gap-2">
+            <button
+              type="button"
+              className="btn btn-sm btn-outline-danger fw-semibold d-inline-flex align-items-center gap-1.5"
+              disabled={Boolean(downloadingKey)}
+              onClick={() => handleDownloadAllFirmsSeparately('monthly')}
+            >
+              <FileSpreadsheet size={14} />
+              <span>
+                {downloadingKey === 'all_firms_separate_monthly'
+                  ? 'Downloading Monthly...'
+                  : `All ${availableFirms.length} Firms Monthly (.xlsx)`}
+              </span>
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-success fw-semibold d-inline-flex align-items-center gap-1.5"
+              disabled={Boolean(downloadingKey)}
+              onClick={() => handleDownloadAllFirmsSeparately('yearly')}
+            >
+              <FileSpreadsheet size={14} />
+              <span>
+                {downloadingKey === 'all_firms_separate_yearly'
+                  ? 'Downloading Yearly...'
+                  : `All ${availableFirms.length} Firms Yearly (.xlsx)`}
+              </span>
+            </button>
+          </div>
+        </div>
+
+        <div className="row g-2.5">
+          {availableFirms.map((f) => {
+            const bPeriod = reportData?.by_firm?.[f.firm_code] || {};
+            const bYearly = reportData?.yearly_by_firm?.[f.firm_code] || bPeriod;
+            const periodFees = Number(bPeriod.fee_total || 0);
+            const periodSal = Number(bPeriod.total_salary_expense || 0);
+            const yearlyFees = Number(bYearly.fee_total || 0);
+            const yearlySal = Number(bYearly.total_salary_expense || 0);
+            const mKey = `firm_${f.firm_code}_monthly`;
+            const yKey = `firm_${f.firm_code}_yearly`;
+
+            return (
+              <div key={f.firm_code} className="col-12 col-md-6 col-xl-3">
+                <div className="p-3 border rounded-3 bg-light-subtle h-100 d-flex flex-column justify-content-between gap-2">
+                  <div>
+                    <div className="fw-bold text-sa-charcoal" style={{ fontSize: '12.8px' }}>
+                      {f.firm_name}
+                    </div>
+                    <div className="text-muted mb-2" style={{ fontSize: '11px' }}>
+                      {f.branch} • {f.timing}
+                    </div>
+                    <div className="p-2 rounded-2 bg-white border mb-1.5" style={{ fontSize: '11.2px' }}>
+                      <div className="d-flex justify-content-between">
+                        <span className="text-muted">Period Collected:</span>
+                        <strong className="text-success">{fmtINR(periodFees)}</strong>
+                      </div>
+                      <div className="d-flex justify-content-between">
+                        <span className="text-muted">Period Salary Paid:</span>
+                        <strong className="text-danger">{fmtINR(periodSal)}</strong>
+                      </div>
+                    </div>
+                    <div className="p-2 rounded-2 bg-white border" style={{ fontSize: '11.2px' }}>
+                      <div className="fw-semibold text-sa-charcoal mb-0.5" style={{ fontSize: '10.5px' }}>
+                        Yearly Total ({reportData?.year_label || year}):
+                      </div>
+                      <div className="d-flex justify-content-between">
+                        <span className="text-muted">Yearly Collected:</span>
+                        <strong className="text-success">{fmtINR(yearlyFees)}</strong>
+                      </div>
+                      <div className="d-flex justify-content-between">
+                        <span className="text-muted">Yearly Disbursed:</span>
+                        <strong className="text-danger">{fmtINR(yearlySal)}</strong>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="d-flex gap-1.5 mt-1">
+                    <button
+                      type="button"
+                      className="btn btn-xs flex-fill fw-semibold btn-outline-danger d-inline-flex align-items-center justify-content-center gap-1"
+                      style={{ fontSize: '11.2px', padding: '5px 8px' }}
+                      disabled={Boolean(downloadingKey)}
+                      onClick={() => handleDownloadFirmSeparateExcel(f, 'monthly')}
+                    >
+                      <FileSpreadsheet size={12} />
+                      <span>{downloadingKey === mKey ? 'Exporting...' : 'Monthly .xlsx'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-xs flex-fill fw-semibold btn-outline-success d-inline-flex align-items-center justify-content-center gap-1"
+                      style={{ fontSize: '11.2px', padding: '5px 8px' }}
+                      disabled={Boolean(downloadingKey)}
+                      onClick={() => handleDownloadFirmSeparateExcel(f, 'yearly')}
+                    >
+                      <FileSpreadsheet size={12} />
+                      <span>{downloadingKey === yKey ? 'Exporting...' : 'Yearly .xlsx'}</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
 

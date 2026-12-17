@@ -70,12 +70,17 @@ export default function SuperAdminDashboard() {
   const [discountLoading, setDiscountLoading] = useState(false);
   const [discountTab, setDiscountTab] = useState('all'); // 'all' | 'pending' | 'approved'
 
-  const loadCrossCampusNotifs = () => {
+  const loadCrossCampusNotifs = async () => {
     try {
-      const items = notificationService.getNotifications(true);
+      const items = await notificationService.getAll(true);
       setCrossCampusNotifications(items || []);
     } catch (e) {
-      console.warn('Error loading cross campus notifications:', e);
+      try {
+        const items = notificationService.getNotifications(true);
+        setCrossCampusNotifications(items || []);
+      } catch (err) {
+        console.warn('Error loading cross campus notifications:', err);
+      }
     }
   };
 
@@ -83,7 +88,13 @@ export default function SuperAdminDashboard() {
     loadCrossCampusNotifs();
     const handleUpdate = () => loadCrossCampusNotifs();
     window.addEventListener('sa_notifications_updated', handleUpdate);
-    return () => window.removeEventListener('sa_notifications_updated', handleUpdate);
+    window.addEventListener('focus', handleUpdate);
+    const interval = setInterval(loadCrossCampusNotifs, 10000);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('sa_notifications_updated', handleUpdate);
+      window.removeEventListener('focus', handleUpdate);
+    };
   }, []);
 
   const fetchDiscounts = async () => {

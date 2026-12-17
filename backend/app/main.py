@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from contextlib import asynccontextmanager
 from app.core.config import settings
-from app.core.database import init_db
+from app.core.database import init_db, ping_db
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -38,6 +38,7 @@ app = FastAPI(
 )
 
 from fastapi.middleware.cors import CORSMiddleware
+
 origins = [
     "http://localhost:5173",
     "http://127.0.0.1:5173",
@@ -48,11 +49,16 @@ origins = [
     "http://localhost:8000",
     "http://127.0.0.1:8000",
 ]
+if settings.ALLOWED_ORIGINS:
+    for origin in settings.ALLOWED_ORIGINS.split(","):
+        cleaned = origin.strip().rstrip("/")
+        if cleaned and cleaned not in origins:
+            origins.append(cleaned)
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
-    allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1|0\.0\.0\.0|192\.168\.\d+\.\d+)(:\d+)?$",
+    allow_origin_regex=settings.ALLOWED_ORIGIN_REGEX or None,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -99,3 +105,14 @@ app.include_router(passout_students.router, prefix=settings.API_V1_STR)
 @app.get("/")
 async def root():
     return {"message": "Welcome to Shubham Academy Management System API"}
+
+
+@app.get("/health")
+@app.get(f"{settings.API_V1_STR}/health")
+async def health_check():
+    db_status = await ping_db()
+    return {
+        "status": "ok",
+        "service": settings.PROJECT_NAME,
+        "database": db_status,
+    }

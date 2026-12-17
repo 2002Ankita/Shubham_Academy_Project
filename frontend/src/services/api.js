@@ -1,14 +1,16 @@
 import axios from 'axios';
 
 const getBaseURL = () => {
-  const envUrl = import.meta.env.VITE_API_URL;
-  // If running in browser and no external host is forced, use relative /api to leverage Vite proxy
-  if (typeof window !== 'undefined') {
-    if (!envUrl || envUrl === '/api' || envUrl.startsWith('/')) {
-      return '/api';
+  const rawEnvUrl = (import.meta.env.VITE_API_URL || '').trim();
+  // Relative /api (default for local Vite proxy or same-origin reverse proxy)
+  if (!rawEnvUrl || rawEnvUrl === '/api' || rawEnvUrl.startsWith('/')) {
+    if (typeof window !== 'undefined') {
+      return rawEnvUrl ? rawEnvUrl.replace(/\/+$/, '') || '/api' : '/api';
     }
+    return 'http://127.0.0.1:8000/api';
   }
-  return envUrl || 'http://127.0.0.1:8000/api';
+  const normalized = rawEnvUrl.replace(/\/+$/, '');
+  return normalized.endsWith('/api') ? normalized : `${normalized}/api`;
 };
 
 const api = axios.create({

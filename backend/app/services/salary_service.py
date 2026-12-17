@@ -113,6 +113,8 @@ async def _format_salary(s: SalaryPayment) -> dict:
         "yearlySalary": yearly_val,
         "accountType": account_type_val,
         "paymentMode": payment_mode_val,
+        "cashPaidBy": getattr(s, 'cash_paid_by', None) or "",
+        "cashReceivedBy": getattr(s, 'cash_received_by', None) or "",
         "netPayable": s.net_payable,
         "workingHours": working_hours_val,
         "hourlyRate": rate_val,
@@ -128,6 +130,8 @@ async def _format_salary(s: SalaryPayment) -> dict:
                 "date": inst.date.strftime("%Y-%m-%d %H:%M") if inst.date else "",
                 "transactionRef": inst.transaction_ref,
                 "paymentMode": getattr(inst, "payment_mode", None) or payment_mode_val,
+                "cashPaidBy": getattr(inst, "cash_paid_by", None) or "",
+                "cashReceivedBy": getattr(inst, "cash_received_by", None) or "",
                 "firmCode": getattr(inst, "firm_code", None) or firm_code_val,
                 "firmName": getattr(inst, "firm_name", None) or firm_name_val,
                 "branch": getattr(inst, "branch", None) or t_branch_val,
@@ -432,7 +436,10 @@ async def disburse_salary(
     batch: str = None,
     payment_date: datetime = None,
     transaction_ref: str = None,
-    remarks: str = ""
+    remarks: str = "",
+    cash_paid_by: str = None,
+    cash_received_by: str = None,
+    current_user: User = None,
 ) -> dict:
     try:
         from app.core.firms import resolve_firm, normalize_branch_canonical, normalize_payment_category
@@ -483,6 +490,13 @@ async def disburse_salary(
         mode_cat = normalize_payment_category(payment_mode)
         mode_clean = "Cash" if mode_cat == "Cash" else "Online"
         s.payment_mode = mode_clean
+        paid_by_clean = (cash_paid_by or "").strip() if mode_clean == "Cash" else None
+        received_by_clean = (cash_received_by or "").strip() if mode_clean == "Cash" else None
+        if mode_clean == "Cash":
+            if paid_by_clean:
+                s.cash_paid_by = paid_by_clean
+            if received_by_clean:
+                s.cash_received_by = received_by_clean
 
         resolved_branch = (
             (firm_info["branch"] if firm_info else None)
@@ -537,6 +551,8 @@ async def disburse_salary(
             date=pay_dt,
             transaction_ref=txn_ref,
             payment_mode=mode_clean,
+            cash_paid_by=paid_by_clean,
+            cash_received_by=received_by_clean,
             firm_code=firm_info["firm_code"] if firm_info else getattr(s, "firm_code", None),
             firm_name=firm_info["display_name"] if firm_info else getattr(s, "firm_name", None),
             branch=resolved_branch,
@@ -549,34 +565,54 @@ async def disburse_salary(
         # Automatic Salary Disbursement Notification dispatched directly to Super Admin
         try:
             from app.models.notices import Notice
-            from app.models.user import User
 
+            t_obj = None
             teacher_name = "Teacher"
-            teacher_branch = "Academy"
-            if s.teacher:
-                t_obj = await s.teacher.fetch()
-                if t_obj:
-                    teacher_branch = getattr(t_obj, 'branch', 'Academy') or 'Academy'
-                    if hasattr(t_obj, 'user') and t_obj.user:
-                        u_obj = await t_obj.user.fetch()
-                        if u_obj:
-                            teacher_name = getattr(u_obj, 'full_name', None) or getattr(u_obj, 'name', 'Teacher')
-                    if teacher_name == "Teacher":
-                        teacher_name = getattr(t_obj, 'employee_id', 'Faculty')
+            teacher_branch = resolved_branch or "Academy"
+            if isinstance(s.teacher, Teacher):
+                t_obj = s.teacher
+            elif getattr(s, "teacher", None):
+                try:
+                    t_ref_id = getattr(getattr(s.teacher, "ref", None), "id", None) or getattr(s.teacher, "id", None)
+                    t_obj = await Teacher.get(t_ref_id) if t_ref_id else await s.teacher.fetch()
+                except Exception:
+                    t_obj = None
+            if t_obj:
+                teacher_branch = resolved_branch or getattr(t_obj, 'branch', 'Academy') or 'Academy'
+                u_obj = None
+                if isinstance(getattr(t_obj, 'user', None), User):
+                    u_obj = t_obj.user
+                elif getattr(t_obj, 'user', None):
+                    try:
+                        u_ref_id = getattr(getattr(t_obj.user, "ref", None), "id", None) or getattr(t_obj.user, "id", None)
+                        u_obj = await User.get(u_ref_id) if u_ref_id else await t_obj.user.fetch()
+                    except Exception:
+                        u_obj = None
+                if u_obj:
+                    teacher_name = getattr(u_obj, 'full_name', None) or getattr(u_obj, 'name', 'Teacher')
+                if teacher_name == "Teacher":
+                    teacher_name = getattr(t_obj, 'employee_id', None) or 'Faculty'
 
-            teacher_subj = getattr(t_obj, 'subject', None) or getattr(t_obj, 'department', '') if t_obj else ''
+            teacher_subj = (getattr(t_obj, 'subject', None) or getattr(t_obj, 'department', '')) if t_obj else ''
             if not teacher_subj and t_obj and getattr(t_obj, 'subjects', None):
                 teacher_subj = ", ".join(t_obj.subjects)
             if not teacher_subj:
                 teacher_subj = "General"
-            teacher_batch = getattr(t_obj, 'batch', None) or getattr(t_obj, 'assigned_batch', '') or teacher_subj if t_obj else ''
+            teacher_batch = resolved_batch or (getattr(t_obj, 'batch', None) or getattr(t_obj, 'assigned_batch', '') or teacher_subj if t_obj else '')
 
             hrs_val = float(getattr(s, 'working_hours', 0.0) or 0.0)
-            acc_type_val = getattr(s, 'account_type', 'Academy') or 'Academy'
+            firm_label = getattr(s, 'firm_name', None) or getattr(s, 'account_type', 'Academy') or 'Academy'
             net_val = float(getattr(s, 'net_payable', 0.0) or 0.0)
             pending_val = float(getattr(s, 'amount_pending', 0.0) or 0.0)
             total_paid_val = float(getattr(s, 'amount_paid', 0.0) or 0.0)
+            inst_num = len(s.installments or [])
             status_val = "Fully Paid" if s.status in ["Disbursed", "Fully Paid"] or pending_val <= 0 else s.status
+            disbursed_by_name = (
+                getattr(current_user, "full_name", None)
+                or getattr(current_user, "name", None)
+                or paid_by_clean
+                or "Academy Admin"
+            )
 
             super_user = (
                 await User.find_one(User.role == "super_admin")
@@ -585,32 +621,39 @@ async def disburse_salary(
                 or await User.find_one(User.role == "admin")
                 or await User.find_one(User.role == "ADMIN")
             )
-            if super_user:
-                notice = Notice(
-                    title=f"💸 Salary Disbursed: {teacher_name} (₹{payment_amount:,.2f}) • {s.month_name}",
-                    content=(
-                        f"Faculty payroll disbursement summary:\n"
-                        f"• Salary Month: {s.month_name}\n"
-                        f"• Faculty: {teacher_name}\n"
-                        f"• Subject Domain: {teacher_subj}\n"
-                        f"• Working Hours: {hrs_val} hrs (Monthly Logged)\n"
-                        f"• Account & Mode: {acc_type_val} • {mode_clean}\n"
-                        f"• Disbursed Amount: ₹{payment_amount:,.2f}\n"
-                        f"• Net Payable: ₹{net_val:,.2f} (Total Disbursed: ₹{total_paid_val:,.2f})\n"
-                        f"• Pending Balance: ₹{pending_val:,.2f}\n"
-                        f"• Payment Status: {status_val}\n"
-                        f"• Transaction Ref: {txn_ref}\n"
-                        f"• Campus: {teacher_branch}"
-                    ),
-                    target_audiences=["SUPER_ADMIN", "ADMIN"],
-                    category="Salary & Accounts",
-                    priority="High",
-                    branch=teacher_branch,
-                    batch=teacher_batch,
-                    created_by=super_user
-                )
-                await notice.insert()
-                print(f"[Salary Notification] Successfully notified Super Admin of ₹{payment_amount} disbursement with full register details for {teacher_name} ({teacher_branch})")
+            cash_line = ""
+            if mode_clean == "Cash" and (paid_by_clean or received_by_clean):
+                cash_line = f"• Cash Handover: Paid by {paid_by_clean or disbursed_by_name} → Received by {received_by_clean or teacher_name}\n"
+
+            notice = Notice(
+                title=f"💸 Salary Installment #{inst_num} Paid: {teacher_name} (₹{payment_amount:,.2f}) • {s.month_name}",
+                content=(
+                    f"Faculty salary installment disbursement summary:\n"
+                    f"• Salary Month: {s.month_name}\n"
+                    f"• Faculty: {teacher_name}\n"
+                    f"• Subject Domain: {teacher_subj}\n"
+                    f"• Paying Firm: {firm_label}\n"
+                    f"• Payment Mode: {mode_clean} (Installment #{inst_num})\n"
+                    f"{cash_line}"
+                    f"• Working Hours: {hrs_val} hrs (Monthly Logged)\n"
+                    f"• Installment Disbursed: ₹{payment_amount:,.2f}\n"
+                    f"• Net Payable: ₹{net_val:,.2f} (Total Disbursed: ₹{total_paid_val:,.2f})\n"
+                    f"• Pending Balance: ₹{pending_val:,.2f}\n"
+                    f"• Payment Status: {status_val}\n"
+                    f"• Transaction Ref: {txn_ref}\n"
+                    f"• Disbursed By: {disbursed_by_name}\n"
+                    f"• Branch: {teacher_branch}"
+                ),
+                target_audiences=["SUPER_ADMIN", "ADMIN"],
+                category="Salary & Accounts",
+                priority="High",
+                branch=teacher_branch,
+                batch=teacher_batch,
+                created_by=current_user or super_user,
+                created_at=datetime.utcnow(),
+            )
+            await notice.insert()
+            print(f"[Salary Notification] Successfully notified Super Admin of ₹{payment_amount} installment #{inst_num} for {teacher_name} ({teacher_branch})")
         except Exception as notify_err:
             print("Salary disbursement notice dispatch warning:", notify_err)
 
@@ -621,7 +664,7 @@ async def disburse_salary(
         raise HTTPException(status_code=404, detail="Salary not found")
 
 
-async def create_firm_teacher_salary_payment(req) -> dict:
+async def create_firm_teacher_salary_payment(req, current_user: User = None) -> dict:
     """
     Create a dedicated firm-wise teacher salary disbursement record.
     Supports paying the same teacher separately from multiple firms without overwriting
@@ -647,6 +690,8 @@ async def create_firm_teacher_salary_payment(req) -> dict:
 
     mode_cat = normalize_payment_category(req.paymentMode)
     mode_clean = "Cash" if mode_cat == "Cash" else "Online"
+    paid_by_clean = (getattr(req, "cashPaidBy", None) or "").strip() if mode_clean == "Cash" else None
+    received_by_clean = (getattr(req, "cashReceivedBy", None) or "").strip() if mode_clean == "Cash" else None
     raw_ref = (req.transactionRef or "").strip()
 
     if mode_clean == "Online":
@@ -711,6 +756,8 @@ async def create_firm_teacher_salary_payment(req) -> dict:
         standard=std_val,
         batch=batch_val,
         payment_mode=mode_clean,
+        cash_paid_by=paid_by_clean,
+        cash_received_by=received_by_clean,
         net_payable=amount,
         amount_paid=amount,
         amount_pending=0.0,
@@ -726,6 +773,8 @@ async def create_firm_teacher_salary_payment(req) -> dict:
                 date=pay_dt,
                 transaction_ref=txn_ref,
                 payment_mode=mode_clean,
+                cash_paid_by=paid_by_clean,
+                cash_received_by=received_by_clean,
                 firm_code=firm_info["firm_code"],
                 firm_name=firm_info["display_name"],
                 branch=branch_val,
@@ -753,29 +802,40 @@ async def create_firm_teacher_salary_payment(req) -> dict:
             or await User.find_one(User.role == "admin")
             or await User.find_one(User.role == "ADMIN")
         )
-        if super_user:
-            notice = Notice(
-                title=f"💸 Salary Disbursed: {teacher_name} (₹{amount:,.2f}) • {month_label}",
-                content=(
-                    f"Firm-wise teacher salary disbursement summary:\n"
-                    f"• Salary Month: {month_label}\n"
-                    f"• Faculty: {teacher_name} ({emp_id or 'N/A'})\n"
-                    f"• Subject Domain: {teacher_subj}\n"
-                    f"• Paying Firm: {firm_info['display_name']}\n"
-                    f"• Payment Mode: {mode_clean}\n"
-                    f"• Disbursed Amount: ₹{amount:,.2f}\n"
-                    f"• Standard / Batch: {std_val or '--'} / {batch_val or '--'}\n"
-                    f"• Transaction Ref: {txn_ref}\n"
-                    f"• Branch: {branch_val}"
-                ),
-                target_audiences=["SUPER_ADMIN", "ADMIN"],
-                category="Salary & Accounts",
-                priority="High",
-                branch=branch_val,
-                batch=batch_val or "All Batches",
-                created_by=super_user,
-            )
-            await notice.insert()
+        disbursed_by_name = (
+            getattr(current_user, "full_name", None)
+            or getattr(current_user, "name", None)
+            or paid_by_clean
+            or "Academy Admin"
+        )
+        cash_line = ""
+        if mode_clean == "Cash" and (paid_by_clean or received_by_clean):
+            cash_line = f"• Cash Handover: Paid by {paid_by_clean or disbursed_by_name} → Received by {received_by_clean or teacher_name}\n"
+        notice = Notice(
+            title=f"💸 Salary Disbursed: {teacher_name} (₹{amount:,.2f}) • {month_label}",
+            content=(
+                f"Firm-wise teacher salary disbursement summary:\n"
+                f"• Salary Month: {month_label}\n"
+                f"• Faculty: {teacher_name} ({emp_id or 'N/A'})\n"
+                f"• Subject Domain: {teacher_subj}\n"
+                f"• Paying Firm: {firm_info['display_name']}\n"
+                f"• Payment Mode: {mode_clean}\n"
+                f"{cash_line}"
+                f"• Disbursed Amount: ₹{amount:,.2f}\n"
+                f"• Batch: {batch_val or '--'}\n"
+                f"• Transaction Ref: {txn_ref}\n"
+                f"• Disbursed By: {disbursed_by_name}\n"
+                f"• Branch: {branch_val}"
+            ),
+            target_audiences=["SUPER_ADMIN", "ADMIN"],
+            category="Salary & Accounts",
+            priority="High",
+            branch=branch_val,
+            batch=batch_val or "All Batches",
+            created_by=current_user or super_user,
+            created_at=datetime.utcnow(),
+        )
+        await notice.insert()
     except Exception as notify_err:
         print("Firm teacher salary notice dispatch warning:", notify_err)
 

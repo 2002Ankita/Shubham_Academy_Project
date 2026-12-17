@@ -1,5 +1,55 @@
 import api from './api';
 
+const EXCEL_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+async function saveExcelBlobResponse(res, fallbackFilename) {
+  const data = res?.data;
+  const contentType = String(res?.headers?.['content-type'] || data?.type || '').toLowerCase();
+
+  if (data instanceof Blob) {
+    if (contentType.includes('application/json') || contentType.includes('text/html')) {
+      const txt = await data.text().catch(() => '');
+      let msg = 'Failed to export Excel file.';
+      try {
+        const parsed = JSON.parse(txt);
+        if (parsed?.detail) msg = parsed.detail;
+      } catch (_) { }
+      throw new Error(msg);
+    }
+    if (data.size === 0) {
+      throw new Error('Generated Excel file is empty.');
+    }
+  }
+
+  const disposition = res?.headers?.['content-disposition'] || '';
+  const match = disposition.match(/filename\*?=(?:UTF-8''|")?([^";\n]+)/i);
+  const filename = match ? decodeURIComponent(match[1].replace(/["']/g, '').trim()) : fallbackFilename;
+
+  const blob = new Blob([data], { type: EXCEL_MIME });
+  if (typeof window !== 'undefined' && window.navigator && typeof window.navigator.msSaveOrOpenBlob === 'function') {
+    window.navigator.msSaveOrOpenBlob(blob, filename);
+    return filename;
+  }
+
+  const url = window.URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.style.display = 'none';
+  document.body.appendChild(link);
+  link.click();
+
+  // Defer cleanup so Chromium/Edge finishes reading the Blob before URL revocation
+  setTimeout(() => {
+    try {
+      if (link.parentNode) link.parentNode.removeChild(link);
+      window.URL.revokeObjectURL(url);
+    } catch (_) { }
+  }, 10000);
+
+  return filename;
+}
+
 export const reportService = {
   getSummary: async (branch = null) => {
     try {
@@ -41,14 +91,7 @@ export const reportService = {
         params,
         responseType: 'blob'
       });
-      const url = window.URL.createObjectURL(new Blob([res.data]));
-      const link = document.createElement('a');
-      link.href = url;
-      link.setAttribute('download', `Shubham_Classes_Kolhapur_${module.toUpperCase()}_Report.xlsx`);
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.URL.revokeObjectURL(url);
+      await saveExcelBlobResponse(res, `Shubham_Classes_Kolhapur_${module.toUpperCase()}_Report.xlsx`);
       return true;
     } catch (err) {
       console.error('Failed to download backend excel:', err);
@@ -74,18 +117,13 @@ export const reportService = {
       params: cleanParams,
       responseType: 'blob'
     });
-    const disposition = res.headers?.['content-disposition'] || '';
-    const match = disposition.match(/filename=([^;]+)/i);
-    const filename = match ? match[1].replace(/["']/g, '') : `Shubham_Firm_Financial_Report.xlsx`;
-    const url = window.URL.createObjectURL(new Blob([res.data]));
-    const link = document.createElement('a');
-    link.href = url;
-    link.setAttribute('download', filename);
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    window.URL.revokeObjectURL(url);
-    return true;
+    const fallbackName = [
+      'Shubham',
+      cleanParams.firm_code && cleanParams.firm_code !== 'ALL' ? cleanParams.firm_code : null,
+      cleanParams.report_type || 'Financial',
+      cleanParams.report_period || 'Report'
+    ].filter(Boolean).join('_') + '.xlsx';
+    return await saveExcelBlobResponse(res, fallbackName);
   },
 
   downloadReport: (reportId) => {

@@ -92,7 +92,26 @@ async def export_firm_financial_excel(
     safe_period_type = str(data.get("period_type") or report_period or "monthly").title()
     safe_period = str(data["period_label"]).replace(" ", "_")
     safe_type = str(report_type).replace(" ", "_").title()
-    filename = f"Shubham_{safe_period_type}_{safe_type}_{safe_period}.xlsx"
+
+    parts = []
+    if firm_code and str(firm_code).upper() != "ALL" and len(data.get("firms_meta") or []) == 1:
+        f_disp = str(data["firms_meta"][0]["display_name"]).replace("(", "").replace(")", "").replace(" ", "_")
+        parts.append(f_disp)
+    else:
+        parts.append("Shubham")
+        if branch and str(branch).upper() not in ["ALL", "BOTH"]:
+            parts.append(str(branch).replace(" ", "_"))
+    parts.append(safe_type)
+    if standard and str(standard).upper() != "ALL":
+        parts.append(str(standard).replace(" ", "_"))
+    if batch and str(batch).upper() != "ALL":
+        parts.append(str(batch).replace(" ", "_"))
+    if payment_mode and str(payment_mode).upper() != "ALL":
+        parts.append(str(payment_mode).replace(" ", "_"))
+    parts.append(safe_period_type)
+    parts.append(safe_period)
+
+    filename = "_".join(parts) + ".xlsx"
     return StreamingResponse(
         io.BytesIO(excel_bytes),
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

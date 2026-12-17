@@ -2,9 +2,20 @@ from motor.motor_asyncio import AsyncIOMotorClient
 from beanie import init_beanie
 from app.core.config import settings
 
+_mongo_client = None
+
+
 async def init_db():
-    client = AsyncIOMotorClient(settings.MONGODB_URL)
-    database = client[settings.DATABASE_NAME]
+    global _mongo_client
+    client_kwargs = {"serverSelectionTimeoutMS": 10000}
+    if settings.MONGODB_URL.startswith("mongodb+srv://"):
+        try:
+            import certifi
+            client_kwargs["tlsCAFile"] = certifi.where()
+        except ImportError:
+            pass
+    _mongo_client = AsyncIOMotorClient(settings.MONGODB_URL, **client_kwargs)
+    database = _mongo_client[settings.DATABASE_NAME]
     
     from app.models.user import User
     from app.models.student import Student
@@ -36,3 +47,14 @@ async def init_db():
             User, Student, Admission, PassoutStudent, Teacher, Attendance, FeeStructure, FeePayment, BooksFeePayment, BranchUpiScanner, OfflineFeeRequest, Exam, Mark, Notice, SalaryPayment, Material, LeaveRequest, InventoryItem, InventoryDelivery, Batch, ReminderSettings, ReminderHistory, DiscountApproval, NotificationAuditLog, DailyActivity, LectureSchedule, TopicDuration, BranchAccount, StaffMember, StaffSalaryPayment
         ]
     )
+
+
+async def ping_db() -> str:
+    """Return non-sensitive MongoDB connectivity state for /health checks."""
+    if _mongo_client is None:
+        return "disconnected"
+    try:
+        await _mongo_client.admin.command("ping")
+        return "connected"
+    except Exception:
+        return "disconnected"

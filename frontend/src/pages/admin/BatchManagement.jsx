@@ -77,12 +77,12 @@ export default function BatchManagement() {
       const branchParam = isSuperAdmin ? selectedCampus : userBranch;
       const [batchData, teacherData] = await Promise.all([
         batchService.getBatches({ branch: branchParam }),
-        teacherService.getAll()
+        teacherService.getAll().catch(() => [])
       ]);
-      setBatches(batchData || []);
-      setTeachers(teacherData || []);
+      setBatches(Array.isArray(batchData) ? batchData : []);
+      setTeachers(Array.isArray(teacherData) ? teacherData : []);
     } catch (err) {
-      toast.error('Failed to load batches');
+      toast.error('Failed to load batches', { toastId: 'load-batches-error' });
     } finally {
       setLoading(false);
     }
@@ -292,15 +292,15 @@ export default function BatchManagement() {
       {/* Page Header with Clean Unified Branch Selection */}
       <div className="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
         <div>
-          <h3 className="brand-font fw-bold text-sa-charcoal m-0 fs-4">Batch Schedule & Management</h3>
+          <h3 className="brand-font fw-bold text-sa-charcoal m-0 fs-4">Batch Schedule &amp; Management</h3>
           <span className="small text-sa-muted">
             {isSuperAdmin
-              ? 'Manage class batches, sections, schedules, and faculty allocations separately for Manglavar Peth and Tarabai Park'
+              ? 'Manage class batches, sections, schedules, and faculty allocations separately for Mangalvar Peth and Tarabai Park'
               : `Manage class batches, sections, schedules, and faculty allocations for ${effectiveCampus}`}
           </span>
         </div>
 
-        <div className="d-flex flex-column flex-sm-row flex-wrap align-items-stretch align-items-sm-center gap-2.5 w-100 w-md-auto">
+        <div className="d-flex flex-column flex-sm-row flex-wrap align-items-stretch align-items-sm-center justify-content-md-end gap-2.5 w-100 w-md-auto flex-shrink-0">
           {/* Branch context indicator for regular Admin */}
           {!isSuperAdmin && (
             <div
@@ -350,7 +350,7 @@ export default function BatchManagement() {
                 aria-label="Filter by Branch Campus"
               >
                 <option value="All">All Branches ({batches.length} Batches)</option>
-                <option value={CAMPUS.MANGALVAR_PETH}>Manglavar Peth ({mpCount} Batches)</option>
+                <option value={CAMPUS.MANGALVAR_PETH}>Mangalvar Peth ({mpCount} Batches)</option>
                 <option value={CAMPUS.TARABAI_PARK}>Tarabai Park ({tpCount} Batches)</option>
               </select>
             </div>
@@ -435,7 +435,7 @@ export default function BatchManagement() {
                       fontSize: '11px'
                     }}
                   >
-                    {isMP ? 'Manglavar Peth' : 'Tarabai Park'}
+                    {isMP ? 'Mangalvar Peth' : 'Tarabai Park'}
                   </span>
                 );
               }
