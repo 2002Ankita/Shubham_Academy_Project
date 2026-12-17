@@ -45,11 +45,11 @@ async def ensure_default_books():
     """Ensure existing items have total_stock and branch populated, and both branches have their book sets for 11th and 12th."""
     try:
         # 1. Update any existing items with missing branch or total_stock
-        await InventoryItem.get_motor_collection().update_many(
+        await InventoryItem.get_pymongo_collection().update_many(
             {"$or": [{"branch": None}, {"branch": {"$exists": False}}]},
             {"$set": {"branch": BRANCH_TARABAI}}
         )
-        await InventoryItem.get_motor_collection().update_many(
+        await InventoryItem.get_pymongo_collection().update_many(
             {"$or": [{"total_stock": None}, {"total_stock": {"$exists": False}}]},
             [{"$set": {"total_stock": "$in_stock"}}]
         )

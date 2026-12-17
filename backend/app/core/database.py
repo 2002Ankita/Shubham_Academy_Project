@@ -1,4 +1,4 @@
-from motor.motor_asyncio import AsyncIOMotorClient
+from pymongo import AsyncMongoClient
 from beanie import init_beanie
 from app.core.config import settings
 
@@ -14,7 +14,7 @@ async def init_db():
             client_kwargs["tlsCAFile"] = certifi.where()
         except ImportError:
             pass
-    _mongo_client = AsyncIOMotorClient(settings.MONGODB_URL, **client_kwargs)
+    _mongo_client = AsyncMongoClient(settings.MONGODB_URL, **client_kwargs)
     database = _mongo_client[settings.DATABASE_NAME]
     
     from app.models.user import User
