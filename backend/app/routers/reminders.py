@@ -135,3 +135,77 @@ async def run_scheduler(token: str = Depends(oauth2_scheme)):
     from app.services.reminder_service import process_reminders
     await process_reminders()
     return {"message": "Scheduler run triggered explicitly"}
+
+
+@router.post("/whatsapp/test")
+async def send_whatsapp_template_test(payload: dict, token: str = Depends(oauth2_scheme)):
+    """
+    Dispatch a Fast2SMS approved WhatsApp template directly for verification:
+    - template: "test_schedule" (47904), "fee_reminder" (47895), or "absence" (47906)
+    - numbers: comma-separated or list of mobile numbers
+    - variables: optional list of template variables (uses sample defaults if omitted)
+    """
+    from fastapi import HTTPException
+    from app.services.notification_service import notification_service
+
+    user = await get_current_user(token)
+    role = (getattr(user, "role", "") or "").upper().replace("-", "_")
+    if role not in ["ADMIN", "SUPER_ADMIN"]:
+        raise HTTPException(status_code=403, detail="Only Admin or Super Admin can trigger template tests")
+
+    tpl = str(payload.get("template") or payload.get("message_id") or "test_schedule").strip().lower()
+    raw_nums = payload.get("numbers") or payload.get("mobile")
+    if isinstance(raw_nums, str):
+        numbers = [x.strip() for x in raw_nums.split(",") if x.strip()]
+    elif isinstance(raw_nums, list):
+        numbers = raw_nums
+    else:
+        numbers = []
+
+    if not numbers:
+        raise HTTPException(status_code=400, detail="Target mobile number(s) are required")
+
+    custom_vars = payload.get("variables")
+    if tpl in ("47904", "test_schedule", "test_schedule_notification"):
+        if isinstance(custom_vars, list) and len(custom_vars) >= 8:
+            return await notification_service.send_fast2sms_whatsapp_template(numbers, "47904", custom_vars[:8])
+        return await notification_service.send_test_schedule_whatsapp(
+            numbers=numbers,
+            student_name=str(payload.get("student_name") or "Student"),
+            branch=str(payload.get("branch") or "Tarabai Park"),
+            standard=str(payload.get("standard") or "11th Science"),
+            batch=str(payload.get("batch") or "11th PCM"),
+            subject=str(payload.get("subject") or "Physics"),
+            test_date=str(payload.get("test_date") or "20 Dec 2026"),
+            test_time=str(payload.get("test_time") or "10:00 AM - 01:00 PM"),
+            test_duration=str(payload.get("test_duration") or "3 Hours"),
+        )
+    if tpl in ("47895", "fee_reminder", "fee_installment_reminder"):
+        if isinstance(custom_vars, list) and len(custom_vars) >= 9:
+            return await notification_service.send_fast2sms_whatsapp_template(numbers, "47895", custom_vars[:9])
+        return await notification_service.send_fee_installment_reminder_whatsapp(
+            numbers=numbers,
+            student_name=str(payload.get("student_name") or "Student"),
+            branch=str(payload.get("branch") or "Tarabai Park"),
+            standard=str(payload.get("standard") or "11th Science"),
+            batch=str(payload.get("batch") or "11th PCM"),
+            total_fee=payload.get("total_fee") or 55000,
+            amount_paid=payload.get("amount_paid") or 20000,
+            pending_amount=payload.get("pending_amount") or 35000,
+            installment_amount_due=payload.get("installment_amount_due") or 15000,
+            due_date=str(payload.get("due_date") or "25-12-2026"),
+        )
+    if tpl in ("47906", "absence", "student_absence_notification"):
+        if isinstance(custom_vars, list) and len(custom_vars) >= 7:
+            return await notification_service.send_fast2sms_whatsapp_template(numbers, "47906", custom_vars[:7])
+        return await notification_service.send_student_absence_whatsapp(
+            numbers=numbers,
+            student_name=str(payload.get("student_name") or "Student"),
+            branch=str(payload.get("branch") or "Tarabai Park"),
+            standard=str(payload.get("standard") or "11th Science"),
+            batch=str(payload.get("batch") or "11th PCM"),
+            subject_or_lecture=str(payload.get("subject_or_lecture") or "Physics (Lecture 1)"),
+            date_str=str(payload.get("date") or "18-12-2026"),
+            lecture_time=str(payload.get("lecture_time") or "09:00 AM - 11:00 AM"),
+        )
+    raise HTTPException(status_code=400, detail="Unknown template. Use test_schedule (47904), fee_reminder (47895), or absence (47906).")

@@ -7,7 +7,9 @@ import Pagination from '../../components/common/Pagination';
 import BackButton from '../../components/common/BackButton';
 import studentService from '../../services/studentService';
 import feeService from '../../services/feeService';
+import reportService from '../../services/reportService';
 import notificationService from '../../services/notificationService';
+import { getFirmsForBranch, getFirmByCode } from '../../config/firmConfig';
 import Modal from '../../components/common/Modal';
 import {
   UserPlus,
@@ -105,10 +107,32 @@ export default function StudentList() {
 
   // Standardized Branch & Batch Filters
   const [filterBranch, setFilterBranch] = useState(defaultBranch);
+  const [filterFirm, setFilterFirm] = useState('ALL');
   const [filterSession, setFilterSession] = useState('');
   const [filterAcademicBatch, setFilterAcademicBatch] = useState('');
+  const [exportingStudentsExcel, setExportingStudentsExcel] = useState(false);
 
   const effectiveBranch = isSuperAdmin ? filterBranch : (userBranchNormalized || defaultBranch);
+  const availableFirms = useMemo(
+    () => getFirmsForBranch(effectiveBranch || 'ALL'),
+    [effectiveBranch]
+  );
+
+  const getStudentFirmCode = (s) => {
+    if (s.firm_code) return String(s.firm_code).toUpperCase();
+    const brLow = String(s.branch || '').toLowerCase();
+    const fnLow = String(s.firm_name || s.center_type || s.institution_name || '').toLowerCase();
+    const sessLow = String(s.session || '').toLowerCase();
+    const stdStr = String(s.standard || s.academicBatch || s.batch || '').toLowerCase();
+    if (brLow.includes('mangal')) {
+      if (fnLow.includes('tutorial') || sessLow.includes('morning')) return 'SHUBHAM_TUTORIAL_MP';
+      if (fnLow.includes('academy') || sessLow.includes('afternoon')) return 'SHUBHAM_ACADEMY_MP';
+      return 'SHUBHAM_TUTORIAL_MP';
+    }
+    if (fnLow.includes('coaching')) return 'SHUBHAM_COACHING_TP';
+    if (fnLow.includes('academy')) return 'SHUBHAM_ACADEMY_TP';
+    return stdStr.includes('11') ? 'SHUBHAM_COACHING_TP' : 'SHUBHAM_ACADEMY_TP';
+  };
 
   // Complete Student Onboarding & Edit Modal State
   const [showEditModal, setShowEditModal] = useState(false);
@@ -467,23 +491,31 @@ export default function StudentList() {
     }
   };
 
-  // Export students list to CSV
+  // Export students list to CSV (includes Registered Firm)
   const handleExportCSV = () => {
     if (filtered.length === 0) {
       toast.warning('No student records available to export.');
       return;
     }
-    const headers = ['Roll Number', 'Student Name', 'Email', 'Class/Standard', 'Phone', 'Parent Phone', 'Attendance %', 'Fee Status'];
-    const rows = filtered.map(s => [
-      `"${s.rollNumber || ''}"`,
-      `"${s.name || ''}"`,
-      `"${s.email || ''}"`,
-      `"${s.standard || ''}"`,
-      `"${s.phone || ''}"`,
-      `"${s.parentPhone || ''}"`,
-      `"${s.attendancePercent || 0}%"`,
-      `"${s.feesStatus || 'Pending'}"`
-    ]);
+    const headers = ['Roll Number', 'Student Name', 'Registered Firm', 'Branch', 'Class/Standard', 'Batch', 'Phone', 'Parent Phone', 'Total Fees', 'Paid Fees', 'Balance Dues', 'Fee Status'];
+    const rows = filtered.map(s => {
+      const fObj = getFirmByCode(getStudentFirmCode(s));
+      const firmLabel = s.firm_name || fObj?.display_name || s.center_type || '';
+      return [
+        `"${s.rollNumber || ''}"`,
+        `"${s.name || ''}"`,
+        `"${firmLabel}"`,
+        `"${s.branch || ''}"`,
+        `"${s.standard || ''}"`,
+        `"${s.academicBatch || s.batch || ''}"`,
+        `"${s.phone || ''}"`,
+        `"${s.parentPhone || ''}"`,
+        `"${Number(s.totalFees || 0)}"`,
+        `"${Number(s.paidFees || 0)}"`,
+        `"${Number(s.remainingFees || 0)}"`,
+        `"${s.feesStatus || 'Pending'}"`
+      ];
+    });
 
     const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
     const encodedUri = encodeURI(csvContent);
@@ -494,6 +526,39 @@ export default function StudentList() {
     link.click();
     document.body.removeChild(link);
     toast.success(`Exported ${filtered.length} student records to CSV!`);
+  };
+
+  // Export Registered Students Firm-wise Multi-Sheet Excel (.xlsx)
+  const handleExportFirmExcel = async (separatePerFirm = false) => {
+    setExportingStudentsExcel(separatePerFirm ? 'separate' : 'combined');
+    try {
+      const stdVal = filterAcademicBatch?.includes('11') ? '11th' : (filterAcademicBatch?.includes('12') ? '12th' : 'ALL');
+      const batchStream = filterAcademicBatch?.includes('PCMB') ? 'PCMB' : (filterAcademicBatch?.includes('PCB') ? 'PCB' : (filterAcademicBatch?.includes('PCM') ? 'PCM' : 'ALL'));
+      if (separatePerFirm) {
+        const savedName = await reportService.downloadStudentsByFirmZip({
+          branch: effectiveBranch || 'ALL',
+          firm_code: filterFirm || 'ALL',
+          standard: stdVal,
+          batch: batchStream,
+          session: filterSession || 'ALL'
+        });
+        toast.success(`Downloaded ${savedName} (separate .xlsx file per firm inside ZIP)!`);
+      } else {
+        const savedName = await reportService.downloadStudentsByFirmExcel({
+          branch: effectiveBranch || 'ALL',
+          firm_code: filterFirm || 'ALL',
+          standard: stdVal,
+          batch: batchStream,
+          session: filterSession || 'ALL'
+        });
+        toast.success(`Downloaded ${savedName || 'Registered Students Firm-wise Excel (.xlsx)'}!`);
+      }
+    } catch (err) {
+      console.error('Firm student Excel export failed:', err);
+      toast.error(err.response?.data?.detail || err.message || 'Failed to download firm-wise student Excel.');
+    } finally {
+      setExportingStudentsExcel(false);
+    }
   };
 
   // Download Sample Template for import
@@ -654,7 +719,18 @@ export default function StudentList() {
 
   const pendingDiscountsCount = students.filter((s) => s.discountStatus === 'PENDING').length;
 
+  const firmCounts = useMemo(() => {
+    const map = {};
+    availableFirms.forEach((f) => { map[f.firm_code] = 0; });
+    students.forEach((s) => {
+      const fc = getStudentFirmCode(s);
+      if (map[fc] !== undefined) map[fc] += 1;
+    });
+    return map;
+  }, [students, availableFirms]);
+
   const filteredDiscounts = discountStudents.filter((s) => {
+    if (filterFirm !== 'ALL' && getStudentFirmCode(s) !== filterFirm) return false;
     const matchesPlacement = matchesStudentFilters(s, {
       branch: effectiveBranch,
       session: filterSession,
@@ -673,6 +749,7 @@ export default function StudentList() {
   });
 
   const filtered = students.filter(s => {
+    if (filterFirm !== 'ALL' && getStudentFirmCode(s) !== filterFirm) return false;
     const matchesPlacement = matchesStudentFilters(s, {
       branch: effectiveBranch,
       session: filterSession,
@@ -686,7 +763,8 @@ export default function StudentList() {
       (s.rollNumber || '').toLowerCase().includes(q) ||
       (s.standard || '').toLowerCase().includes(q) ||
       (s.branch || '').toLowerCase().includes(q) ||
-      (s.batch || '').toLowerCase().includes(q)
+      (s.batch || '').toLowerCase().includes(q) ||
+      (s.firm_name || s.center_type || '').toLowerCase().includes(q)
     );
   });
 
@@ -730,7 +808,25 @@ export default function StudentList() {
             icon={Download}
             onClick={handleExportCSV}
           >
-            Export
+            Export CSV
+          </Button>
+
+          <Button
+            variant="outline"
+            icon={FileSpreadsheet}
+            onClick={() => handleExportFirmExcel(false)}
+            disabled={Boolean(exportingStudentsExcel)}
+          >
+            {exportingStudentsExcel === 'combined' ? 'Exporting...' : 'Firm-wise Excel (.xlsx)'}
+          </Button>
+
+          <Button
+            variant="outline"
+            icon={FileSpreadsheet}
+            onClick={() => handleExportFirmExcel(true)}
+            disabled={Boolean(exportingStudentsExcel)}
+          >
+            {exportingStudentsExcel === 'separate' ? 'Downloading...' : 'Each Firm Separate (.xlsx)'}
           </Button>
 
           <Button
@@ -805,20 +901,21 @@ export default function StudentList() {
 
       {/* VIEW 1: ALL STUDENTS */}
       {activeTab === 'all' && (
-        <div className="sa-card p-4">
+        <div className="sa-card p-3 p-md-4">
           {/* Standardized Branch & Batch Filters */}
           <div className="mb-3 p-3 bg-light rounded-3 border">
             <div className="d-flex align-items-center justify-content-between mb-2">
               <span className="small fw-bold text-sa-charcoal">
-                Filter by Admission Branch & Batch:
+                Filter by Admission Branch, Firm & Batch:
               </span>
-              {(filterSession || filterAcademicBatch || (isSuperAdmin && filterBranch)) && (
+              {(filterFirm !== 'ALL' || filterSession || filterAcademicBatch || (isSuperAdmin && filterBranch)) && (
                 <button
                   type="button"
                   className="btn btn-xs btn-outline-secondary py-0.5 px-2"
                   style={{ fontSize: '11px' }}
                   onClick={() => {
                     setFilterBranch(isSuperAdmin ? '' : defaultBranch);
+                    setFilterFirm('ALL');
                     setFilterSession('');
                     setFilterAcademicBatch('');
                   }}
@@ -829,7 +926,7 @@ export default function StudentList() {
             </div>
             <BranchBatchSelector
               branch={effectiveBranch}
-              onBranchChange={isSuperAdmin ? setFilterBranch : undefined}
+              onBranchChange={isSuperAdmin ? (val) => { setFilterBranch(val); setFilterFirm('ALL'); } : undefined}
               session={filterSession}
               onSessionChange={setFilterSession}
               academicBatch={filterAcademicBatch}
@@ -839,6 +936,28 @@ export default function StudentList() {
               allowedBranches={!isSuperAdmin && userBranchNormalized ? [userBranchNormalized] : undefined}
               layout="grid"
             />
+            <div className="mt-2.5 pt-2.5 border-top d-flex flex-wrap align-items-center gap-1.5">
+              <span className="small fw-semibold text-sa-muted me-1">Firm:</span>
+              <button
+                type="button"
+                onClick={() => { setFilterFirm('ALL'); setCurrentPage(1); }}
+                className={`btn btn-xs rounded-pill px-2.5 py-1 fw-semibold ${filterFirm === 'ALL' ? 'btn-danger' : 'btn-outline-secondary'}`}
+                style={{ fontSize: '11.5px' }}
+              >
+                All Firms ({students.length})
+              </button>
+              {availableFirms.map((f) => (
+                <button
+                  key={f.firm_code}
+                  type="button"
+                  onClick={() => { setFilterFirm(f.firm_code); setCurrentPage(1); }}
+                  className={`btn btn-xs rounded-pill px-2.5 py-1 fw-semibold ${filterFirm === f.firm_code ? 'btn-danger' : 'btn-outline-secondary'}`}
+                  style={{ fontSize: '11.5px' }}
+                >
+                  {f.display_name} ({firmCounts[f.firm_code] || 0})
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 mb-3">
@@ -881,12 +1000,12 @@ export default function StudentList() {
                       <span className="badge bg-light text-dark border fw-semibold">
                         {row.branch || 'Tarabai Park'}
                       </span>
-                      {(row.center_type || row.institution_name) && (
+                      {(row.firm_name || row.center_type || row.institution_name) && (
                         <span
                           className="badge text-primary border"
                           style={{ fontSize: '10px', backgroundColor: '#EFF6FF', borderColor: '#BFDBFE' }}
                         >
-                          {row.center_type || row.institution_name}
+                          {row.firm_name || row.center_type || row.institution_name}
                         </span>
                       )}
                     </div>
@@ -1028,7 +1147,7 @@ export default function StudentList() {
       {activeTab === 'discounts' && (
         <div className="d-flex flex-column gap-3">
           {/* Policy Banner */}
-          <div className="p-3.5 rounded-3 border bg-white shadow-sm d-flex align-items-start gap-3">
+          <div className="p-3 p-md-3.5 rounded-3 border bg-white shadow-sm d-flex flex-column flex-md-row align-items-start gap-3">
             <div
               className="rounded-circle d-flex align-items-center justify-content-center text-white flex-shrink-0"
               style={{ width: '38px', height: '38px', backgroundColor: '#8B1216' }}
@@ -1050,10 +1169,10 @@ export default function StudentList() {
             )}
           </div>
 
-          <div className="sa-card p-4">
+          <div className="sa-card p-3 p-md-4">
             {/* Filter buttons & Search */}
             <div className="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 mb-3">
-              <div className="d-flex align-items-center gap-1.5">
+              <div className="d-flex flex-wrap align-items-center gap-1.5">
                 {['ALL', 'PENDING', 'APPROVED', 'REJECTED'].map((st) => (
                   <button
                     key={st}

@@ -12,6 +12,7 @@ from typing import Optional, Any, List
 from datetime import datetime
 
 from app.models.discount import DiscountApproval
+from app.core.firms import resolve_firm
 from app.core.branch_config import (
     parse_student_branch_batch,
     validate_branch_batch_selection,
@@ -117,6 +118,18 @@ async def _format_student(student: Student) -> dict:
     raw_se = getattr(student, "session", None)
     norm_br, norm_ab, norm_se, norm_std = parse_student_branch_batch(raw_br, raw_ba, raw_ab, raw_se)
 
+    initial_fee_firm_code = getattr(payments[0], "firm_code", None) if payments else None
+    center_type_val = getattr(student, "center_type", None) or getattr(student, "institution_name", None) or normalize_center_type(None, norm_br)
+    firm_info = resolve_firm(
+        firm_code=initial_fee_firm_code,
+        firm_name=center_type_val or initial_fee_firm_name,
+        branch=norm_br,
+        standard=norm_std,
+        session=norm_se,
+        account_type=center_type_val,
+        allow_fallback=True,
+    )
+
     return {
         "id": str(student.id),
         "student_id": student.student_id,
@@ -146,9 +159,11 @@ async def _format_student(student: Student) -> dict:
         "academicBatch": norm_ab,
         "session": norm_se,
         "branch": norm_br,
-        "center_type": getattr(student, "center_type", None) or getattr(student, "institution_name", None) or normalize_center_type(None, norm_br),
-        "institution_name": getattr(student, "institution_name", None) or getattr(student, "center_type", None) or normalize_center_type(None, norm_br),
-        "sub_branch": getattr(student, "sub_branch", None) or getattr(student, "center_type", None) or normalize_center_type(None, norm_br),
+        "firm_code": firm_info["firm_code"] if firm_info else None,
+        "firm_name": firm_info["display_name"] if firm_info else center_type_val,
+        "center_type": center_type_val,
+        "institution_name": getattr(student, "institution_name", None) or center_type_val,
+        "sub_branch": getattr(student, "sub_branch", None) or center_type_val,
         "academic_year": student.academic_year or "2025-2026",
         "previous_school": getattr(student, "previous_school", None) or "",
         "rfid_tag": student.rfid_tag or "",

@@ -825,6 +825,8 @@ export default function StudentRegistration() {
         const item = detail[0];
         const fieldName = Array.isArray(item.loc) ? item.loc.filter(l => l !== 'body' && l !== 'response').join(' ') : '';
         errMsg = fieldName ? `${fieldName}: ${item.msg}` : (item.msg || 'Validation error');
+      } else if (error.response?.status >= 500 && !detail) {
+        errMsg = 'Cannot reach backend API server (HTTP 500). Please verify the backend server is running on port 8000 (or Render is awake) and MongoDB is connected.';
       } else if (error.message === 'Network Error') {
         errMsg = 'Network Error: Cannot reach backend server. Please verify backend is active at port 8000.';
       } else if (error.message) {

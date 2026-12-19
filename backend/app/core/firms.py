@@ -10,9 +10,36 @@ B. Tarabai Park Branch:
    4. Shubham Academy                        - 12th        | PCM, PCB, PCMB
 """
 
-from datetime import datetime
+from datetime import datetime, timezone, timedelta
+from decimal import Decimal, ROUND_HALF_UP
 from typing import Optional, Dict, Any, List, Tuple
 import calendar
+
+IST_TZ = timezone(timedelta(hours=5, minutes=30))
+
+
+def to_ist_naive(dt: Optional[datetime]) -> Optional[datetime]:
+    """Convert a UTC-stored or timezone-aware datetime to naive Asia/Kolkata (IST)."""
+    if not dt or not isinstance(dt, datetime):
+        return None
+    if dt.tzinfo is not None:
+        return dt.astimezone(IST_TZ).replace(tzinfo=None)
+    # MongoDB / datetime.utcnow() stores naive UTC datetimes
+    return dt.replace(tzinfo=timezone.utc).astimezone(IST_TZ).replace(tzinfo=None)
+
+
+def money_dec(val: Any) -> Decimal:
+    """Convert numeric input to exact 2-decimal Decimal to avoid floating-point errors."""
+    if val is None or val == "":
+        return Decimal("0.00")
+    try:
+        return Decimal(str(val)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    except Exception:
+        return Decimal("0.00")
+
+
+def money_float(val: Any) -> float:
+    return float(money_dec(val))
 
 FIRMS: List[Dict[str, Any]] = [
     {
@@ -109,12 +136,30 @@ def normalize_stream_batch(raw_batch: Optional[str]) -> str:
     return (raw_batch or "General").strip()
 
 
-def normalize_payment_category(raw_mode: Optional[str]) -> str:
-    """Distinguish cleanly between Cash and Online payments across all records."""
-    m = str(raw_mode or "Cash").strip().lower()
-    if "cash" in m:
+def normalize_payment_category(raw_mode: Optional[str], strict: bool = False) -> str:
+    """Distinguish cleanly between Cash, Online, and Unknown payment modes."""
+    if raw_mode is None or str(raw_mode).strip() == "":
+        return "Unknown" if strict else "Cash"
+    m = str(raw_mode).strip().lower()
+    if any(k in m for k in ("cash", "counter", "hand")):
         return "Cash"
-    return "Online"
+    if any(k in m for k in ("upi", "neft", "rtgs", "imps", "bank", "online", "card", "debit", "credit", "gpay", "phonepe", "paytm", "razorpay", "netbanking", "net banking", "cheque", "check", "dd")):
+        return "Online"
+    return "Unknown" if strict else "Online"
+
+
+def classify_tx_status(raw_status: Optional[str]) -> str:
+    """Classify transaction status: 'SUCCESS', 'REFUND', 'REVERSED', 'CANCELLED', or 'PENDING'."""
+    s = str(raw_status or "SUCCESS").strip().upper()
+    if s in ("REFUND", "REFUNDED"):
+        return "REFUND"
+    if s in ("REVERSED", "REVERSAL"):
+        return "REVERSED"
+    if s in ("CANCELLED", "CANCELED", "VOID", "FAILED", "REJECTED"):
+        return "CANCELLED"
+    if s in ("PENDING", "PROCESSING", "DRAFT"):
+        return "PENDING"
+    return "SUCCESS"
 
 
 def get_firm(firm_code: Optional[str]) -> Optional[Dict[str, Any]]:

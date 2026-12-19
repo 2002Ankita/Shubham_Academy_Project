@@ -50,6 +50,39 @@ async function saveExcelBlobResponse(res, fallbackFilename) {
   return filename;
 }
 
+async function triggerTicketDownload(kind, params = {}) {
+  const cleanParams = {};
+  Object.entries(params || {}).forEach(([k, v]) => {
+    if (v !== undefined && v !== null && v !== '') cleanParams[k] = v;
+  });
+  const res = await api.post('/reports/export-ticket', { kind, params: cleanParams });
+  const { ticket, filename, download_path } = res.data || {};
+  if (!ticket || !download_path) {
+    throw new Error('Server did not return a download link.');
+  }
+  const baseUrl = (api.defaults.baseURL || '/api').replace(/\/+$/, '');
+  const fullUrl = `${baseUrl}${download_path}`;
+
+  // Publish last download link so UI can show a manual clickable anchor fallback
+  try {
+    window.dispatchEvent(new CustomEvent('sa:last-download', { detail: { filename, url: fullUrl } }));
+  } catch (_) {}
+
+  // Genuine native Content-Disposition: attachment navigation — stays on the current
+  // page and bypasses Edge/Chrome blob: URL & user-gesture download restrictions.
+  const iframe = document.createElement('iframe');
+  iframe.style.display = 'none';
+  iframe.src = fullUrl;
+  document.body.appendChild(iframe);
+  setTimeout(() => {
+    try {
+      if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+    } catch (_) {}
+  }, 30000);
+
+  return filename;
+}
+
 export const reportService = {
   getSummary: async (branch = null) => {
     try {
@@ -109,32 +142,39 @@ export const reportService = {
   },
 
   downloadFirmFinancialExcel: async (params = {}) => {
+    return await triggerTicketDownload('financial', params);
+  },
+
+  downloadFirmFinancialZip: async (params = {}) => {
+    return await triggerTicketDownload('financial_zip', params);
+  },
+
+  getStudentsByFirmReport: async (params = {}) => {
     const cleanParams = {};
     Object.entries(params || {}).forEach(([k, v]) => {
       if (v !== undefined && v !== null && v !== '') cleanParams[k] = v;
     });
-    const res = await api.get('/reports/financial/export', {
-      params: cleanParams,
-      responseType: 'blob'
-    });
-    const fallbackName = [
-      'Shubham',
-      cleanParams.firm_code && cleanParams.firm_code !== 'ALL' ? cleanParams.firm_code : null,
-      cleanParams.report_type || 'Financial',
-      cleanParams.report_period || 'Report'
-    ].filter(Boolean).join('_') + '.xlsx';
-    return await saveExcelBlobResponse(res, fallbackName);
+    const res = await api.get('/reports/students-by-firm', { params: cleanParams });
+    return res.data;
   },
 
-  downloadReport: (reportId) => {
-    const sampleText = `SHUBHAM CLASSES - KOLHAPUR\nOFFICIAL ACADEMY AUDIT REPORT\nReport ID: ${reportId}\nGenerated At: ${new Date().toISOString()}\n\n-- Official Confidential Academy Record --`;
-    const blob = new Blob([sampleText], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `Shubham_Classes_${reportId}.txt`;
-    link.click();
-    URL.revokeObjectURL(url);
+  downloadStudentsByFirmExcel: async (params = {}) => {
+    return await triggerTicketDownload('students_by_firm', params);
+  },
+
+  downloadStudentsByFirmZip: async (params = {}) => {
+    return await triggerTicketDownload('students_by_firm_zip', params);
+  },
+
+  downloadReport: async (reportId, fallbackParams = {}) => {
+    // Download a real formatted Excel (.xlsx) workbook instead of plain .txt
+    return await reportService.downloadFirmFinancialExcel({
+      report_period: fallbackParams.report_period || 'monthly',
+      month: fallbackParams.month,
+      year: fallbackParams.year || new Date().getFullYear(),
+      branch: fallbackParams.branch || 'ALL',
+      report_type: fallbackParams.report_type || 'consolidated'
+    });
   }
 };
 

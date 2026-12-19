@@ -72,7 +72,7 @@ export default function CreateExam() {
   const handleCreate = async (formData) => {
     setCreateLoading(true);
     try {
-      await examService.create(formData);
+      const createdExam = await examService.create(formData);
 
       // Send portal notifications strictly to selected batch/campus (or particular student) and particular teacher
       try {
@@ -114,10 +114,17 @@ export default function CreateExam() {
       const channelLabel = (formData.channels && formData.channels.length > 0)
         ? formData.channels.join(' & ')
         : 'SMS & WhatsApp';
+      const waStatus = createdExam?.whatsapp_status || 'Pending';
+      const waSent = Number(createdExam?.whatsapp_sent_count || 0);
+      const waNote = waStatus === 'Delivered'
+        ? ` — WhatsApp Delivered (${waSent})`
+        : (waStatus === 'Partial'
+          ? ` — WhatsApp Delivered (${waSent}/${createdExam?.whatsapp_attempted_count || waSent})`
+          : (waStatus === 'Disabled' ? '' : ` — WhatsApp Pending${createdExam?.whatsapp_last_error ? ` (${createdExam.whatsapp_last_error})` : ''}`));
 
       toast.success(
         formData.notify_parents !== false
-          ? `Test '${formData.title}' scheduled! Parents of batch '${formData.batch}' automatically notified via ${channelLabel}.`
+          ? `Test '${formData.title}' scheduled! Parents alert (${channelLabel})${waNote}.`
           : 'Assessment scheduled successfully!'
       );
       setShowCreateForm(false);
@@ -378,13 +385,56 @@ export default function CreateExam() {
             { key: 'roomNo', title: 'Hall / Room', render: (val) => val || 'Hall A' },
             { key: 'maxMarks', title: 'Max Marks', render: (val, row) => `${val || row.max_marks || 100} M` },
             {
-              key: 'parentNotification',
+              key: 'whatsapp_status',
               title: 'Parent Alert',
-              render: () => (
-                <span className="badge bg-success-subtle text-success border border-success-subtle d-inline-flex align-items-center gap-1" style={{ fontSize: '11px' }}>
-                  <span>✓</span> SMS Delivered
-                </span>
-              )
+              render: (val, row) => {
+                const status = val || row.whatsapp_status || 'Pending';
+                const sent = Number(row.whatsapp_sent_count || 0);
+                const attempted = Number(row.whatsapp_attempted_count || 0);
+                const errHint = row.whatsapp_last_error || '';
+
+                if (status === 'Delivered') {
+                  return (
+                    <span
+                      className="badge bg-success-subtle text-success border border-success-subtle d-inline-flex align-items-center gap-1"
+                      style={{ fontSize: '11px' }}
+                      title={sent > 0 ? `Delivered via WhatsApp to ${sent} parent(s)` : 'WhatsApp message delivered'}
+                    >
+                      <span>✓</span> WhatsApp Delivered{sent > 0 ? ` (${sent})` : ''}
+                    </span>
+                  );
+                }
+                if (status === 'Partial') {
+                  return (
+                    <span
+                      className="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle d-inline-flex align-items-center gap-1"
+                      style={{ fontSize: '11px' }}
+                      title={errHint || `Delivered to ${sent} of ${attempted}`}
+                    >
+                      <span>✓</span> WhatsApp {sent}/{attempted}
+                    </span>
+                  );
+                }
+                if (status === 'Disabled') {
+                  return (
+                    <span
+                      className="badge bg-light text-secondary border d-inline-flex align-items-center gap-1"
+                      style={{ fontSize: '11px' }}
+                    >
+                      WhatsApp Off
+                    </span>
+                  );
+                }
+                return (
+                  <span
+                    className="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle d-inline-flex align-items-center gap-1"
+                    style={{ fontSize: '11px' }}
+                    title={errHint || 'WhatsApp delivery is pending'}
+                  >
+                    <span>⏳</span> WhatsApp Pending
+                  </span>
+                );
+              }
             },
             {
               key: 'status',

@@ -47,7 +47,8 @@ import {
   ShieldCheck,
   Lock,
   Unlock,
-  AlertCircle
+  AlertCircle,
+  X
 } from 'lucide-react';
 
 // Custom Teacher Icon with bust and pen matching reference screenshot for Super Admin
@@ -528,12 +529,17 @@ export default function Sidebar({ isOpen, onClose, width, isStudent: propIsStude
       )}
 
       <aside
-        className={`d-flex flex-column text-white transition-all ${isOpen ? 'position-fixed top-0 start-0 h-100 shadow-lg' : 'd-none d-md-flex position-sticky top-0'
+        className={`d-flex flex-column text-white transition-all ${isOpen ? 'position-fixed top-0 start-0 h-100 shadow-lg' : 'd-none d-md-flex position-fixed top-0 start-0'
           }`}
         style={{
           width: sidebarWidth,
-          minWidth: sidebarWidth,
+          minWidth: isOpen ? 'min(265px, 85vw)' : sidebarWidth,
+          maxWidth: '85vw',
           height: '100vh',
+          maxHeight: '100vh',
+          bottom: 0,
+          overflowY: 'hidden',
+          overflowX: 'hidden',
           background: usesPearlNavigation
             ? 'linear-gradient(180deg, rgba(139, 18, 22, 0.76) 0%, rgba(98, 11, 14, 0.84) 40%, rgba(45, 6, 8, 0.92) 100%)'
             : 'var(--sa-primary-red)',
@@ -552,12 +558,23 @@ export default function Sidebar({ isOpen, onClose, width, isStudent: propIsStude
         {/* BRAND HEADER: Actual shubham-logo.png from assets for Admin, Super Admin, Student & Teacher */}
         {(isAdmin || isSuperAdmin || isStudent || isTeacher) ? (
           <div
-            className="d-flex flex-column align-items-center text-center px-3 pt-4 pb-3 flex-shrink-0"
+            className="d-flex flex-column align-items-center text-center px-3 pt-4 pb-3 flex-shrink-0 position-relative"
             style={usesPearlNavigation ? {
               background: 'radial-gradient(ellipse at 50% 15%, rgba(255, 255, 255, 0.14), transparent 70%)',
               borderBottom: '1px solid rgba(255, 255, 255, 0.12)'
             } : {}}
           >
+            {isOpen && (
+              <button
+                type="button"
+                className="btn btn-sm d-md-none position-absolute top-0 end-0 mt-2 me-2 text-white border-0 p-1.5 rounded-circle"
+                style={{ backgroundColor: 'rgba(255, 255, 255, 0.16)', zIndex: 5 }}
+                onClick={onClose}
+                aria-label="Close navigation menu"
+              >
+                <X size={18} />
+              </button>
+            )}
             <div
               className="d-flex align-items-center justify-content-center p-2 rounded-3 shadow-sm bg-white"
               style={{
@@ -589,10 +606,11 @@ export default function Sidebar({ isOpen, onClose, width, isStudent: propIsStude
             {/* Role Badge for Super Admin */}
             {isSuperAdmin && (
               <div
-                className="d-flex align-items-center justify-content-center gap-1.5 mt-2.5 px-3 py-1.5 rounded-pill fw-bold text-uppercase w-100"
+                className="d-flex flex-wrap align-items-center justify-content-center gap-1 mt-2.5 px-2.5 py-1.5 rounded-pill fw-bold text-uppercase text-center w-100"
                 style={{
-                  fontSize: '0.74rem',
-                  letterSpacing: '0.08em',
+                  fontSize: '0.67rem',
+                  lineHeight: 1.25,
+                  letterSpacing: '0.04em',
                   background: 'linear-gradient(135deg, rgba(217, 155, 38, 0.32) 0%, rgba(180, 83, 9, 0.40) 100%)',
                   border: '1px solid rgba(245, 169, 0, 0.50)',
                   color: '#FDE047',
@@ -600,8 +618,8 @@ export default function Sidebar({ isOpen, onClose, width, isStudent: propIsStude
                   borderRadius: '9999px'
                 }}
               >
-                <Crown size={14} style={{ color: '#FDE047' }} />
-                <span>SUPER ADMIN • BOTH BRANCHES (MP & TP)</span>
+                <Crown size={13} className="flex-shrink-0" style={{ color: '#FDE047' }} />
+                <span>SUPER ADMIN • MP &amp; TP</span>
               </div>
             )}
 
@@ -695,7 +713,7 @@ export default function Sidebar({ isOpen, onClose, width, isStudent: propIsStude
           /* Admin, Super Admin, Student & Teacher Nav Links matching reference design */
           <div
             className="flex-grow-1 overflow-y-auto no-scrollbar px-3 py-2 d-flex flex-column"
-            style={{ gap: usesPearlNavigation ? '9px' : '8px' }}
+            style={{ gap: usesPearlNavigation ? '9px' : '8px', minHeight: 0 }}
           >
             {navLinks.map((item) => {
               const Icon = item.icon;
@@ -1053,7 +1071,7 @@ export default function Sidebar({ isOpen, onClose, width, isStudent: propIsStude
 
         {/* BOTTOM AREA */}
         {(isAdmin || isSuperAdmin || isStudent || isTeacher) ? (
-          <div className="flex-shrink-0 mt-auto">
+          <div className="flex-shrink-0 mt-auto border-top border-white border-opacity-10">
             {/* Logout Button placed above the divider */}
             <div className="px-3 pt-2 pb-2">
               <button

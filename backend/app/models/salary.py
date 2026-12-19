@@ -13,6 +13,8 @@ class Installment(BaseModel):
     cash_received_by: Optional[str] = None
     firm_code: Optional[str] = None
     firm_name: Optional[str] = None
+    assigned_firm_code: Optional[str] = None
+    assigned_firm_name: Optional[str] = None
     branch: Optional[str] = None
     standard: Optional[str] = None
     batch: Optional[str] = None
@@ -30,6 +32,8 @@ class SalaryPayment(Document):
     account_type: str = "Academy"  # "Tutorial", "Coaching Classes", or "Academy"
     firm_code: Optional[str] = None
     firm_name: Optional[str] = None
+    assigned_firm_code: Optional[str] = None
+    assigned_firm_name: Optional[str] = None
     branch: Optional[str] = None
     standard: Optional[str] = None
     batch: Optional[str] = None

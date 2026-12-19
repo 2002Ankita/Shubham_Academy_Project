@@ -61,9 +61,9 @@ export default function DashboardLayout() {
 
         {/* Main Content Area */}
         <div
-          className="d-flex flex-column flex-grow-1 min-vw-0"
+          className="d-flex flex-column flex-grow-1"
           id="main-content-wrapper"
-          style={{ minWidth: 0, overflowX: 'hidden' }}
+          style={{ marginLeft: sidebarWidth, minWidth: 0, overflowX: 'clip' }}
         >
           <Header
             onToggleSidebar={() => setSidebarOpen(!sidebarOpen)}

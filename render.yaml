@@ -26,3 +26,19 @@ services:
         sync: false
       - key: ALLOWED_ORIGIN_REGEX
         value: ^https://[a-zA-Z0-9-]+\.vercel\.app$
+      - key: FAST2SMS_API_KEY
+        sync: false
+      - key: FAST2SMS_WHATSAPP_URL
+        value: https://www.fast2sms.com/dev/whatsapp
+      - key: FAST2SMS_BULK_URL
+        value: https://www.fast2sms.com/dev/bulkV2
+      - key: FAST2SMS_SENDER_PHONE
+        value: "+919527605805"
+      - key: FAST2SMS_PHONE_NUMBER_ID
+        sync: false
+      - key: FAST2SMS_TEMPLATE_TEST_SCHEDULE_ID
+        value: "47904"
+      - key: FAST2SMS_TEMPLATE_FEE_REMINDER_ID
+        value: "47895"
+      - key: FAST2SMS_TEMPLATE_ABSENCE_ID
+        value: "47906"

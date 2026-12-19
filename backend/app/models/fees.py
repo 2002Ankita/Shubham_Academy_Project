@@ -35,6 +35,11 @@ class FeePayment(Document):
     parent_name: Optional[str] = None
     firm_code: Optional[str] = None
     firm_name: Optional[str] = None
+    registered_firm_code: Optional[str] = None
+    registered_firm_name: Optional[str] = None
+    installment_number: Optional[int] = None
+    payment_status: str = "SUCCESS"  # "SUCCESS", "REFUNDED", "REVERSED", "CANCELLED"
+    transaction_type: str = "FEE_COLLECTION"  # "FEE_COLLECTION", "FEE_REFUND", "REVERSAL"
     collected_by: Optional[str] = None
     cash_paid_by: Optional[str] = None
     cash_received_by: Optional[str] = None

@@ -237,6 +237,7 @@ export default function StaffSalary() {
         remarks: ''
       }));
       loadData();
+      window.dispatchEvent(new CustomEvent('sa:financial-updated', { detail: { type: 'staff_salary' } }));
     } catch (err) {
       toast.error(err.response?.data?.detail || 'Failed to record staff salary.');
     } finally {
@@ -312,7 +313,7 @@ export default function StaffSalary() {
 
       {/* Filters & View Switcher */}
       <div className="sa-card p-3 d-flex flex-column flex-lg-row align-items-stretch align-items-lg-center justify-content-between gap-3">
-        <div className="btn-group btn-group-sm" role="group">
+        <div className="btn-group btn-group-sm sa-mobile-btn-wrap" role="group">
           <button
             type="button"
             className={`btn fw-semibold ${activeTab === 'ledger' ? 'btn-dark' : 'btn-outline-secondary'}`}
@@ -332,7 +333,7 @@ export default function StaffSalary() {
         <div className="d-flex flex-wrap gap-2 align-items-center">
           <select
             className="form-select form-select-sm fw-semibold"
-            style={{ width: '240px', fontSize: '12px' }}
+            style={{ width: '100%', maxWidth: '280px', fontSize: '12px' }}
             value={firmFilter}
             onChange={(e) => setFirmFilter(e.target.value)}
           >

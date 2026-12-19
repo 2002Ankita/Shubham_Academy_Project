@@ -579,6 +579,34 @@ async def add_fee_payment(payment_in: FeePaymentCreate, current_user=None) -> di
             getattr(current_user, "full_name", None) if current_user else None
         ) or "Academy Admin"
 
+    student_reg_firm = resolve_firm(
+        firm_name=getattr(student, "center_type", None) or getattr(student, "institution_name", None),
+        branch=getattr(student, "branch", None),
+        standard=getattr(student, "standard", None),
+        session=getattr(student, "session", None),
+        account_type=getattr(student, "center_type", None) or getattr(student, "institution_name", None),
+        allow_fallback=True,
+    )
+    existing_stu_payments = await FeePayment.find(FeePayment.student.id == student.id).to_list()
+    tx_ref_clean = str(payment_in.transaction_reference or "").strip()
+    if (
+        not is_cash
+        and tx_ref_clean
+        and tx_ref_clean.upper() not in ("N/A", "NA", "NONE", "--", "-", "ONLINE", "UPI", "CASH")
+    ):
+        dup = await FeePayment.find_one(FeePayment.transaction_reference == tx_ref_clean)
+        if dup and str(getattr(dup, "payment_status", "SUCCESS") or "SUCCESS").upper() == "SUCCESS":
+            raise HTTPException(
+                status_code=409,
+                detail=f"Duplicate payment prevented: Transaction reference '{tx_ref_clean}' is already recorded (Receipt: {getattr(dup, 'receipt_number', '')})."
+            )
+
+    installment_no = len([
+        ep for ep in existing_stu_payments
+        if str(getattr(ep, "payment_status", "SUCCESS") or "SUCCESS").upper() == "SUCCESS"
+        and str(getattr(ep, "transaction_type", "FEE_COLLECTION") or "FEE_COLLECTION").upper() == "FEE_COLLECTION"
+    ]) + 1
+
     payment = FeePayment(
         student=student,
         amount_paid=payment_in.amount_paid,
@@ -594,6 +622,11 @@ async def add_fee_payment(payment_in: FeePaymentCreate, current_user=None) -> di
         parent_name=actual_parent,
         firm_code=resolved_firm["firm_code"] if resolved_firm else None,
         firm_name=resolved_firm["display_name"] if resolved_firm else None,
+        registered_firm_code=student_reg_firm["firm_code"] if student_reg_firm else None,
+        registered_firm_name=student_reg_firm["display_name"] if student_reg_firm else None,
+        installment_number=installment_no,
+        payment_status="SUCCESS",
+        transaction_type="FEE_COLLECTION",
         collected_by=cash_received_by_val or getattr(payment_in, "collected_by", None) or "Academy Admin",
         cash_paid_by=cash_paid_by_val,
         cash_received_by=cash_received_by_val,
@@ -604,7 +637,16 @@ async def add_fee_payment(payment_in: FeePaymentCreate, current_user=None) -> di
     res = await _format_fee_payment(payment)
     
     all_payments = await FeePayment.find(FeePayment.student.id == student.id).to_list()
-    new_total_paid = sum(p.amount_paid for p in all_payments)
+    def _net_payment_amt(p_doc):
+        st = str(getattr(p_doc, "payment_status", "SUCCESS") or "SUCCESS").upper()
+        tt = str(getattr(p_doc, "transaction_type", "FEE_COLLECTION") or "FEE_COLLECTION").upper()
+        amt_v = float(getattr(p_doc, "amount_paid", 0.0) or 0.0)
+        if st in ("CANCELLED", "CANCELED", "VOID", "FAILED", "REJECTED", "PENDING"):
+            return 0.0
+        if st in ("REFUND", "REFUNDED", "REVERSED", "REVERSAL") or tt in ("FEE_REFUND", "REFUND", "REVERSAL"):
+            return -abs(amt_v)
+        return amt_v
+    new_total_paid = max(0.0, sum(_net_payment_amt(p) for p in all_payments))
     new_pending = max(0.0, total_fees - new_total_paid)
     
     # Sync student record paid_fees and remaining_fees

@@ -211,9 +211,30 @@ export default function FeeForm({
       const paidSoFar = Number(details?.amount_paid != null ? details.amount_paid : (studentObj?.paidFees || studentObj?.paid_fees || 0));
       const balanceRemaining = details?.pending_fees != null ? Number(details.pending_fees) : Math.max(0, totalApplicableFees - paidSoFar);
 
+      const resolvedStudentFirmCode = (() => {
+        if (studentObj?.firm_code && branchFirms.some((f) => f.firm_code === studentObj.firm_code)) {
+          return studentObj.firm_code;
+        }
+        const ctLow = String(studentObj?.firm_name || studentObj?.center_type || studentObj?.institution_name || '').toLowerCase();
+        const brLow = String(studentObj?.branch || selectedBranch || '').toLowerCase();
+        const sessLow = String(studentObj?.session || '').toLowerCase();
+        const stdStr = String(studentObj?.standard || selectedStandard || '').toLowerCase();
+        if (brLow.includes('mangal')) {
+          if (ctLow.includes('tutorial') || (!ctLow.includes('academy') && sessLow.includes('morning'))) return 'SHUBHAM_TUTORIAL_MP';
+          if (ctLow.includes('academy') || sessLow.includes('afternoon')) return 'SHUBHAM_ACADEMY_MP';
+        } else {
+          if (ctLow.includes('coaching') || (!ctLow.includes('academy') && stdStr.includes('11'))) return 'SHUBHAM_COACHING_TP';
+          if (ctLow.includes('academy') || stdStr.includes('12')) return 'SHUBHAM_ACADEMY_TP';
+        }
+        return '';
+      })();
+
       setFormData((prev) => ({
         ...prev,
         studentId,
+        firmCode: resolvedStudentFirmCode && branchFirms.some((f) => f.firm_code === resolvedStudentFirmCode)
+          ? resolvedStudentFirmCode
+          : prev.firmCode,
         amountPaid: '',
         cashPaidBy: studentObj?.parentName || studentObj?.fatherName || studentObj?.name || '',
         cashReceivedBy: prev.cashReceivedBy || user?.full_name || user?.name || '',
@@ -339,6 +360,7 @@ export default function FeeForm({
         batch: selectedAcademicBatch || selectedStudent.batch || `${selectedAcademicBatch} ${selectedBranch}`,
         collectedBy: (isCashMode ? formData.cashReceivedBy.trim() : '') || user?.full_name || user?.name || user?.username || 'Academy Admin'
       });
+      window.dispatchEvent(new CustomEvent('sa:financial-updated', { detail: { type: 'fee_payment', studentId: selectedStudent.id } }));
     } finally {
       setSubmitting(false);
     }
@@ -403,6 +425,11 @@ export default function FeeForm({
           <div className="d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-2 mb-2">
             <label className="form-label fw-bold small text-sa-charcoal m-0">
               Receiving Firm ({selectedBranch} Branch Only) <span className="text-danger">*</span>
+              {selectedStudent && (selectedStudent.firm_name || selectedStudent.center_type) && (
+                <span className="badge bg-info-subtle text-info-emphasis border border-info-subtle ms-2 fw-semibold" style={{ fontSize: '10.5px' }}>
+                  Registered: {selectedStudent.firm_name || selectedStudent.center_type}
+                </span>
+              )}
             </label>
             <span className="text-muted" style={{ fontSize: '11.5px' }}>
               Strictly select the firm receiving this student&apos;s fee payment

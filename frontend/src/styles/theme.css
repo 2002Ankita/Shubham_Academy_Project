@@ -799,18 +799,21 @@
 .sa-kpi-glass-card.theme-red::after {
   background: rgba(220, 38, 38, 0.28);
 }
+
 .sa-kpi-glass-card.theme-green::after {
   background: rgba(22, 133, 84, 0.28);
 }
+
 .sa-kpi-glass-card.theme-blue::after {
   background: rgba(37, 99, 235, 0.28);
 }
+
 .sa-kpi-glass-card.theme-amber::after {
   background: rgba(245, 158, 11, 0.28);
 }
 
 /* Card inner content stack */
-.sa-kpi-glass-card > * {
+.sa-kpi-glass-card>* {
   position: relative;
   z-index: 1;
 }
@@ -1208,7 +1211,7 @@
   gap: 1.25rem !important;
 }
 
-.teacher-dashboard-page > div:first-of-type h1 {
+.teacher-dashboard-page>div:first-of-type h1 {
   font-size: clamp(1.35rem, 2vw, 1.7rem) !important;
 }
 
@@ -1224,7 +1227,7 @@
   padding: 1rem !important;
 }
 
-.teacher-dashboard-page .teacher-kpi-grid .teacher-grid-card > div:first-child {
+.teacher-dashboard-page .teacher-kpi-grid .teacher-grid-card>div:first-child {
   width: 44px !important;
   height: 44px !important;
 }
@@ -1263,7 +1266,7 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .teacher-dashboard-page .teacher-main-grid > :first-child {
+  .teacher-dashboard-page .teacher-main-grid> :first-child {
     grid-column: 1 / -1;
   }
 }
@@ -1282,24 +1285,24 @@
     padding-bottom: 0.75rem;
   }
 
-  .teacher-header > div:first-child {
+  .teacher-header>div:first-child {
     grid-area: brand;
   }
 
-  .teacher-header > div:nth-child(2) {
+  .teacher-header>div:nth-child(2) {
     grid-area: search;
     width: 100%;
     max-width: none !important;
     margin: 0 !important;
   }
 
-  .teacher-header > div:last-child {
+  .teacher-header>div:last-child {
     grid-area: controls;
     gap: 0.5rem !important;
     padding-right: 0 !important;
   }
 
-  .teacher-header .teacher-date-picker > div {
+  .teacher-header .teacher-date-picker>div {
     width: 170px !important;
     padding-right: 0.55rem !important;
     padding-left: 0.55rem !important;
@@ -1330,15 +1333,15 @@
     padding-bottom: 0.5rem;
   }
 
-  .teacher-header > div:first-child {
+  .teacher-header>div:first-child {
     grid-area: brand;
   }
 
-  .teacher-header > div:nth-child(2) {
+  .teacher-header>div:nth-child(2) {
     display: none !important;
   }
 
-  .teacher-header > div:last-child {
+  .teacher-header>div:last-child {
     display: contents !important;
   }
 
@@ -1347,7 +1350,7 @@
     width: 100%;
   }
 
-  .teacher-header .teacher-date-picker > div {
+  .teacher-header .teacher-date-picker>div {
     width: 100% !important;
   }
 
@@ -1360,7 +1363,7 @@
     width: 72px !important;
   }
 
-  .teacher-header .teacher-header-profile > div:first-child {
+  .teacher-header .teacher-header-profile>div:first-child {
     justify-content: center !important;
     padding-right: 0.5rem !important;
     padding-left: 0.5rem !important;
@@ -1390,7 +1393,7 @@
     grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
   }
 }
- 
+
 /* ==========================================================================
    MOBILE RESPONSIVE REFINEMENTS (HEADER, PROFILE, TOUCH TARGETS)
    ========================================================================== */
@@ -1402,6 +1405,7 @@
   .sa-header-profile-wrapper {
     width: 205px;
   }
+
   .sa-header-profile-wrapper.teacher-header-profile {
     width: 195px;
   }
@@ -1411,29 +1415,61 @@
   .sa-header-profile-wrapper {
     width: auto !important;
   }
-  .sa-header-profile-wrapper > div {
+
+  .sa-header-profile-wrapper>div {
     padding-left: 0.5rem !important;
     padding-right: 0.5rem !important;
     gap: 0.35rem !important;
   }
+
   .sa-header-profile-wrapper .position-absolute.shadow-lg {
     left: auto !important;
     right: 0 !important;
     min-width: 215px !important;
-    max-width: calc(100vw - 20px) !important;
+    max-width: calc(100vw - 16px) !important;
     border-top-left-radius: 14px !important;
+  }
+
+  /* Fix notifications popover clipping off the left edge on mobile phones */
+  .sa-notifications-dropdown {
+    position: fixed !important;
+    top: 66px !important;
+    left: 8px !important;
+    right: 8px !important;
+    width: auto !important;
+    max-width: none !important;
+    max-height: calc(100vh - 82px) !important;
+    overflow-y: auto !important;
+    z-index: 1065 !important;
   }
 
   /* Mobile touch target and wrapping for buttons */
   .btn {
     min-height: 36px;
   }
+
+  .sa-mobile-btn-wrap {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    width: 100%;
+  }
+
+  .sa-mobile-btn-wrap>.btn {
+    flex: 1 1 auto;
+    border-radius: 0.5rem !important;
+  }
 }
 
 /* Mobile Responsive Enhancements for Student Portal & Layout */
 @media (max-width: 767.98px) {
+
+  /* Avoid mobile Safari/Chrome repaint & scroll jitter on fixed backgrounds */
+  .super-admin-pearl-glass {
+    background-attachment: scroll !important;
+  }
+
   .sa-card {
-    padding: 1rem !important;
+    padding: 0.95rem !important;
   }
 
   .table-responsive {
@@ -1443,11 +1479,11 @@
 
   /* Compact typography on small mobile screens */
   .brand-font.fs-4 {
-    font-size: 1.35rem !important;
+    font-size: 1.25rem !important;
   }
 
   .brand-font.fs-3 {
-    font-size: 1.55rem !important;
+    font-size: 1.45rem !important;
   }
 }
 
@@ -1530,5 +1566,3 @@
 .btn-save-publish:active:not(:disabled) {
   transform: translateY(0);
 }
-
-

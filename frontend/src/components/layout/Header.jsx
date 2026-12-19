@@ -694,7 +694,7 @@ export default function Header({ onToggleSidebar, globalDateFilter, setGlobalDat
 
           {showNotifications && (
             <div
-              className="position-absolute end-0 mt-2 bg-white border shadow-lg p-3"
+              className="position-absolute end-0 mt-2 bg-white border shadow-lg p-3 sa-notifications-dropdown"
               style={{
                 width: '390px',
                 maxWidth: 'calc(100vw - 20px)',
@@ -1441,6 +1441,7 @@ export default function Header({ onToggleSidebar, globalDateFilter, setGlobalDat
                 top: 'calc(100% + 6px)',
                 right: 0,
                 minWidth: '205px',
+                maxWidth: 'calc(100vw - 16px)',
                 zIndex: 1060,
                 borderColor: '#E2E8F0',
                 borderRadius: '12px',

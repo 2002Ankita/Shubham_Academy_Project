@@ -25,6 +25,11 @@ class Exam(Document):
     teacher_name: Optional[str] = ""
     target_student_id: Optional[str] = ""
     target_student_name: Optional[str] = ""
+    whatsapp_status: Optional[str] = "Pending"
+    whatsapp_sent_count: int = 0
+    whatsapp_attempted_count: int = 0
+    whatsapp_last_error: Optional[str] = None
+    sms_status: Optional[str] = "Pending"
     status: str = "Scheduled"
     created_at: datetime = datetime.utcnow()
 

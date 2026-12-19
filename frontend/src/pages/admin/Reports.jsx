@@ -58,6 +58,18 @@ export default function AdminReports() {
   const [modalOpen, setModalOpen] = useState(false);
   const [newReport, setNewReport] = useState({ name: '', type: 'Attendance', fileFormat: 'PDF' });
   const [summaryData, setSummaryData] = useState(null);
+  const [studentsByFirmData, setStudentsByFirmData] = useState(null);
+  const [lastDownload, setLastDownload] = useState(null);
+
+  useEffect(() => {
+    const onLastDownload = (ev) => {
+      if (ev?.detail?.url && ev?.detail?.filename) {
+        setLastDownload(ev.detail);
+      }
+    };
+    window.addEventListener('sa:last-download', onLastDownload);
+    return () => window.removeEventListener('sa:last-download', onLastDownload);
+  }, []);
 
   const nowDate = new Date();
   const [instantPeriod, setInstantPeriod] = useState({
@@ -267,12 +279,19 @@ export default function AdminReports() {
   const fetchReports = async () => {
     setLoading(true);
     try {
-      const [list, summary] = await Promise.all([
+      const [list, summary, firmStudents] = await Promise.all([
         reportService.getAll().catch(() => []),
-        reportService.getSummary(isSuper && campusFilter !== 'ALL' ? campusFilter : null).catch(() => null)
+        reportService.getSummary(isSuper && campusFilter !== 'ALL' ? campusFilter : null).catch(() => null),
+        reportService.getStudentsByFirmReport({
+          branch: isSuper ? campusFilter : (userBranch || 'Tarabai Park'),
+          firm_code: instantFilters.firmCode || 'ALL',
+          standard: instantFilters.standard || 'ALL',
+          batch: instantFilters.batch || 'ALL'
+        }).catch(() => null)
       ]);
       setReports(list);
       setSummaryData(summary);
+      setStudentsByFirmData(firmStudents);
     } finally {
       setLoading(false);
     }
@@ -280,7 +299,7 @@ export default function AdminReports() {
 
   useEffect(() => {
     fetchReports();
-  }, [campusFilter]);
+  }, [campusFilter, instantFilters.firmCode, instantFilters.standard, instantFilters.batch]);
 
   const handleGenerate = async (e) => {
     e.preventDefault();
@@ -295,9 +314,19 @@ export default function AdminReports() {
     fetchReports();
   };
 
-  const handleDownload = (id) => {
-    reportService.downloadReport(id);
-    toast.info('Downloading official report document...');
+  const handleDownload = async (id) => {
+    try {
+      const savedName = await reportService.downloadReport(id, {
+        report_period: instantPeriod.reportPeriod === 'yearly' ? 'yearly' : 'monthly',
+        month: instantPeriod.month,
+        year: Number(instantPeriod.year),
+        branch: campusFilter,
+        report_type: 'consolidated'
+      });
+      toast.success(`Downloaded ${savedName || 'report.xlsx'}!`);
+    } catch (err) {
+      toast.error(err.response?.data?.detail || err.message || 'Failed to download report Excel file.');
+    }
   };
 
   const matchesSelectedCampus = (itemBranch, fallbackText = '') => {
@@ -313,21 +342,46 @@ export default function AdminReports() {
   const handleExportStudents = async () => {
     setExportingModule('students');
     try {
-      toast.info(`Fetching ${activeInstantPeriodLabel} students dataset for Excel export...`);
-      const students = await studentService.getAll().catch(() => []);
-      let filtered = students || [];
-      if (campusFilter !== 'ALL') {
-        filtered = filtered.filter(s => matchesSelectedCampus(s.branch, s.batch || s.rollNumber));
-      }
-      filtered = filtered.filter(s =>
-        matchesInstantPeriod(s.admission_date || s.admissionDate || s.created_at, s.academic_year || s.academicYear) &&
-        matchesDimensionFilters(s, { checkMode: false, checkFirm: true })
-      );
-      exportStudentsToExcel(filtered, activeCampusName, activeInstantPeriodLabel);
-      toast.success(`Exported ${filtered.length} ${activeInstantPeriodLabel} student records to Excel (.xlsx)!`);
+      toast.info('Generating Firm-wise Registered Students Excel (.xlsx)...');
+      const savedName = await reportService.downloadStudentsByFirmExcel({
+        branch: campusFilter,
+        firm_code: instantFilters.firmCode || 'ALL',
+        standard: instantFilters.standard || 'ALL',
+        batch: instantFilters.batch || 'ALL'
+      });
+      toast.success(`Downloaded ${savedName || 'Registered Students Firm-wise Excel (.xlsx)'}!`);
     } catch (err) {
       console.error(err);
-      toast.error('Failed to export students report');
+      toast.error(err.response?.data?.detail || 'Failed to export students report');
+    } finally {
+      setExportingModule(null);
+    }
+  };
+
+  const handleExportSeparateStudentsPerFirm = async (singleFirm = null) => {
+    const key = singleFirm ? `stu_firm_${singleFirm.firm_code}` : 'students_separate_firms';
+    setExportingModule(key);
+    try {
+      if (singleFirm) {
+        const savedName = await reportService.downloadStudentsByFirmExcel({
+          branch: singleFirm.branch,
+          firm_code: singleFirm.firm_code,
+          standard: instantFilters.standard || 'ALL',
+          batch: instantFilters.batch || 'ALL'
+        });
+        toast.success(`Downloaded ${savedName || `${singleFirm.display_name} Registered Students (.xlsx)`}!`);
+      } else {
+        const savedName = await reportService.downloadStudentsByFirmZip({
+          branch: campusFilter,
+          firm_code: instantFilters.firmCode || 'ALL',
+          standard: instantFilters.standard || 'ALL',
+          batch: instantFilters.batch || 'ALL'
+        });
+        toast.success(`Downloaded ${savedName} (separate .xlsx file per firm inside ZIP)!`);
+      }
+    } catch (err) {
+      console.error(err);
+      toast.error(err.response?.data?.detail || 'Failed to export separate firm student Excel files.');
     } finally {
       setExportingModule(null);
     }
@@ -369,8 +423,25 @@ export default function AdminReports() {
         matchesInstantPeriod(p.paymentDate || p.payment_date || p.date || p.created_at, p.academicYear || p.academic_year) &&
         matchesDimensionFilters(p, { checkMode: true, checkFirm: true })
       );
-      exportFeesToExcel(filtered, activeCampusName, activeInstantPeriodLabel);
-      toast.success(`Exported ${filtered.length} ${activeInstantPeriodLabel} fee receipts to Excel (.xlsx)!`);
+      if (instantPeriod.reportPeriod !== 'all') {
+        const savedName = await reportService.downloadFirmFinancialExcel({
+          report_period: instantPeriod.reportPeriod,
+          month: instantPeriod.reportPeriod === 'monthly' ? instantPeriod.month : undefined,
+          year: Number(instantPeriod.year),
+          year_mode: instantPeriod.reportPeriod === 'yearly' ? instantPeriod.yearMode : 'calendar',
+          financial_year: instantPeriod.reportPeriod === 'yearly' && instantPeriod.yearMode === 'financial' ? instantPeriod.financialYear : undefined,
+          branch: campusFilter,
+          firm_code: instantFilters.firmCode || 'ALL',
+          standard: instantFilters.standard || 'ALL',
+          batch: instantFilters.batch || 'ALL',
+          payment_mode: instantFilters.paymentMode || 'ALL',
+          report_type: 'student_fees'
+        });
+        toast.success(`Downloaded ${savedName}!`);
+      } else {
+        const savedName = exportFeesToExcel(filtered, activeCampusName, activeInstantPeriodLabel);
+        toast.success(`Downloaded ${savedName} (${filtered.length} receipt(s))!`);
+      }
     } catch (err) {
       console.error(err);
       toast.error('Failed to export fees report');
@@ -423,8 +494,25 @@ export default function AdminReports() {
         matchesDimensionFilters(s, { checkMode: true, checkFirm: true })
       );
 
-      exportSalariesToExcel(filtered, activeCampusName, activeInstantPeriodLabel);
-      toast.success(`Exported ${filtered.length} ${activeInstantPeriodLabel} salary records to Excel (.xlsx)!`);
+      if (instantPeriod.reportPeriod !== 'all') {
+        const savedName = await reportService.downloadFirmFinancialExcel({
+          report_period: instantPeriod.reportPeriod,
+          month: instantPeriod.reportPeriod === 'monthly' ? instantPeriod.month : undefined,
+          year: Number(instantPeriod.year),
+          year_mode: instantPeriod.reportPeriod === 'yearly' ? instantPeriod.yearMode : 'calendar',
+          financial_year: instantPeriod.reportPeriod === 'yearly' && instantPeriod.yearMode === 'financial' ? instantPeriod.financialYear : undefined,
+          branch: campusFilter,
+          firm_code: instantFilters.firmCode || 'ALL',
+          standard: instantFilters.standard || 'ALL',
+          batch: instantFilters.batch || 'ALL',
+          payment_mode: instantFilters.paymentMode || 'ALL',
+          report_type: 'teacher_salary'
+        });
+        toast.success(`Downloaded ${savedName}!`);
+      } else {
+        const savedName = exportSalariesToExcel(filtered, activeCampusName, activeInstantPeriodLabel);
+        toast.success(`Downloaded ${savedName} (${filtered.length} salary record(s))!`);
+      }
     } catch (err) {
       console.error(err);
       toast.error('Failed to export salary report');
@@ -462,28 +550,20 @@ export default function AdminReports() {
     const key = `sep_all_firms_${periodOverride}`;
     setExportingModule(key);
     try {
-      const targetFirms = instantAvailableFirms;
-      toast.info(`Generating ${targetFirms.length} separate ${periodOverride} Excel files (1 per firm)...`);
-      for (let i = 0; i < targetFirms.length; i++) {
-        const f = targetFirms[i];
-        await reportService.downloadFirmFinancialExcel({
-          report_period: periodOverride,
-          month: periodOverride === 'monthly' ? instantPeriod.month : undefined,
-          year: Number(instantPeriod.year),
-          year_mode: periodOverride === 'yearly' ? instantPeriod.yearMode : 'calendar',
-          financial_year: periodOverride === 'yearly' && instantPeriod.yearMode === 'financial' ? instantPeriod.financialYear : undefined,
-          branch: f.branch,
-          firm_code: f.firm_code,
-          standard: instantFilters.standard,
-          batch: instantFilters.batch,
-          payment_mode: instantFilters.paymentMode,
-          report_type: 'firm_wise'
-        });
-        if (i < targetFirms.length - 1) {
-          await new Promise((r) => setTimeout(r, 450));
-        }
-      }
-      toast.success(`Downloaded ${targetFirms.length} separate firm ${periodOverride} Excel workbooks!`);
+      const savedName = await reportService.downloadFirmFinancialZip({
+        report_period: periodOverride,
+        month: periodOverride === 'monthly' ? instantPeriod.month : undefined,
+        year: Number(instantPeriod.year),
+        year_mode: periodOverride === 'yearly' ? instantPeriod.yearMode : 'calendar',
+        financial_year: periodOverride === 'yearly' && instantPeriod.yearMode === 'financial' ? instantPeriod.financialYear : undefined,
+        branch: campusFilter,
+        firm_code: instantFilters.firmCode || 'ALL',
+        standard: instantFilters.standard,
+        batch: instantFilters.batch,
+        payment_mode: instantFilters.paymentMode,
+        report_type: 'firm_wise'
+      });
+      toast.success(`Downloaded ${savedName} (separate ${periodOverride} .xlsx file per firm inside ZIP)!`);
     } catch (err) {
       toast.error(err.response?.data?.detail || 'Failed to download separate firm Excel files');
     } finally {
@@ -507,8 +587,8 @@ export default function AdminReports() {
         ) &&
         matchesDimensionFilters(s, { checkMode: false, checkFirm: true })
       );
-      exportDiscountsToExcel(withDisc, activeCampusName, activeInstantPeriodLabel);
-      toast.success(`Exported ${withDisc.length} ${activeInstantPeriodLabel} concession audit records to Excel (.xlsx)!`);
+      const savedName = exportDiscountsToExcel(withDisc, activeCampusName, activeInstantPeriodLabel);
+      toast.success(`Downloaded ${savedName} (${withDisc.length} concession record(s))!`);
     } catch (err) {
       console.error(err);
       toast.error('Failed to export concessions report');
@@ -544,7 +624,7 @@ export default function AdminReports() {
       ]);
 
       const safePeriod = activeInstantPeriodLabel.replace(/[^a-zA-Z0-9]+/g, '_');
-      exportToExcel({
+      const savedName = exportToExcel({
         filename: `Shubham_Classes_Kolhapur_Passout_Students_${safePeriod}_${new Date().toISOString().slice(0, 10)}`,
         sheetName: 'Passout Students',
         title: 'SHUBHAM CLASSES - KOLHAPUR',
@@ -553,7 +633,7 @@ export default function AdminReports() {
         headers,
         rows
       });
-      toast.success(`Exported ${filtered.length} ${activeInstantPeriodLabel} passout student records to Excel (.xlsx)!`);
+      toast.success(`Downloaded ${savedName} (${filtered.length} passout record(s))!`);
     } catch (err) {
       console.error(err);
       toast.error('Failed to export passout report');
@@ -572,8 +652,8 @@ export default function AdminReports() {
         matchesInstantPeriod(p.paymentDate || p.payment_date || p.created_at, p.academicYear || p.academic_year) &&
         matchesDimensionFilters(p, { checkMode: true, checkFirm: false })
       );
-      exportBooksFeesToExcel(filtered, activeCampusName, activeInstantPeriodLabel);
-      toast.success(`Exported ${filtered.length} ${activeInstantPeriodLabel} Books Fee records to Excel (.xlsx)!`);
+      const savedName = exportBooksFeesToExcel(filtered, activeCampusName, activeInstantPeriodLabel);
+      toast.success(`Downloaded ${savedName} (${filtered.length} Books Fee record(s))!`);
     } catch (err) {
       console.error(err);
       toast.error('Failed to export Books Fee report');
@@ -596,8 +676,8 @@ export default function AdminReports() {
         matchesInstantPeriod(r.date || r.exam_date || r.created_at) &&
         matchesDimensionFilters(r, { checkMode: false, checkFirm: false })
       );
-      exportStudentTestsToExcel(filtered, activeCampusName, activeInstantPeriodLabel);
-      toast.success(`Exported ${filtered.length} ${activeInstantPeriodLabel} student test records to Excel (.xlsx)!`);
+      const savedName = exportStudentTestsToExcel(filtered, activeCampusName, activeInstantPeriodLabel);
+      toast.success(`Downloaded ${savedName} (${filtered.length} test record(s))!`);
     } catch (err) {
       console.error(err);
       toast.error('Failed to export student test records');
@@ -610,29 +690,29 @@ export default function AdminReports() {
     <div className="d-flex flex-column gap-4">
       {/* Header Banner with Official Branding */}
       <div
-        className="p-4 rounded-4 shadow-sm text-white position-relative overflow-hidden"
+        className="p-3 p-md-4 rounded-4 shadow-sm text-white position-relative overflow-hidden"
         style={{
           background: 'linear-gradient(135deg, #8B1216 0%, #600B0E 60%, #3D0406 100%)',
           border: '1px solid rgba(255, 255, 255, 0.15)'
         }}
       >
         <div className="d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-3 position-relative" style={{ zIndex: 1 }}>
-          <div className="d-flex align-items-center gap-3">
+          <div className="d-flex flex-column flex-sm-row align-items-start align-items-sm-center gap-2.5 gap-sm-3">
             <div
               className="d-flex align-items-center justify-content-center p-2 rounded-3 shadow-sm bg-white flex-shrink-0"
-              style={{ maxHeight: '68px' }}
+              style={{ maxHeight: '64px' }}
             >
               <img
                 src="/assets/shubham-logo.png"
                 alt="Shubham Academy"
                 style={{
-                  maxHeight: '52px',
+                  maxHeight: '46px',
                   width: 'auto',
                   objectFit: 'contain'
                 }}
               />
             </div>
-            <div>
+            <div style={{ minWidth: 0 }}>
               <div className="d-flex align-items-center gap-2 flex-wrap mb-1">
                 <span className="badge rounded-pill bg-white text-danger fw-bold px-2.5 py-0.5" style={{ fontSize: '0.72rem' }}>
                   🎓 SHUBHAM ACADEMY
@@ -641,7 +721,7 @@ export default function AdminReports() {
                   {isSuper ? '👑 SUPER ADMIN AUDIT' : '🏛️ CAMPUS ADMIN ACCESS'}
                 </span>
               </div>
-              <h2 className="m-0 fw-bold text-white" style={{ fontSize: '1.45rem', letterSpacing: '-0.02em' }}>
+              <h2 className="m-0 fw-bold text-white" style={{ fontSize: 'clamp(1.15rem, 2.6vw, 1.45rem)', letterSpacing: '-0.02em' }}>
                 Official Academy Audit &amp; Reports Center
               </h2>
               <span className="text-white text-opacity-80 d-block mt-0.5" style={{ fontSize: '0.82rem' }}>
@@ -652,7 +732,7 @@ export default function AdminReports() {
 
           {/* Campus Switcher for Super Admin */}
           {isSuper && (
-            <div className="d-inline-flex align-items-center p-1.5 rounded-pill bg-white bg-opacity-15 border border-white border-opacity-25" style={{ gap: '4px' }}>
+            <div className="d-flex flex-wrap justify-content-center align-items-center p-1.5 rounded-4 bg-white bg-opacity-15 border border-white border-opacity-25 w-100 w-lg-auto" style={{ gap: '4px' }}>
               <button
                 type="button"
                 onClick={() => setCampusFilter('ALL')}
@@ -694,6 +774,28 @@ export default function AdminReports() {
         </div>
       </div>
 
+      {/* Direct Clickable Download Fallback Banner */}
+      {lastDownload && (
+        <div className="p-3 bg-success-subtle border border-success rounded-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+          <div className="small text-success-emphasis fw-semibold d-flex align-items-center gap-2">
+            <FileSpreadsheet size={16} />
+            <span>Ready: <strong>{lastDownload.filename}</strong></span>
+          </div>
+          <div className="d-flex align-items-center gap-2">
+            <a
+              href={lastDownload.url}
+              download={lastDownload.filename}
+              className="btn btn-sm btn-success fw-semibold d-inline-flex align-items-center gap-1.5"
+            >
+              <Download size={14} /> Click Here to Save File
+            </a>
+            <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => setLastDownload(null)}>
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Firm-wise Financial Management & Reports Section */}
       <FirmFinancialReportsPanel
         fixedBranch={!isSuper ? userBranch : null}
@@ -705,6 +807,98 @@ export default function AdminReports() {
         sharedFilters={instantFilters}
         onFiltersChange={setInstantFilters}
       />
+
+      {/* Registered Students by Different Firms & Firm-wise Excel Export */}
+      {studentsByFirmData?.by_firm?.length > 0 && (
+        <div className="sa-card p-3.5 bg-white border rounded-4 shadow-xs">
+          <div className="d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-2 mb-3">
+            <div>
+              <h4 className="fw-bold text-sa-charcoal m-0 fs-5 d-flex align-items-center gap-2">
+                <Users size={19} className="text-primary" />
+                <span>Registered Students by Firm ({studentsByFirmData.summary?.total_students || 0} Total)</span>
+              </h4>
+              <span className="text-muted small d-block mt-0.5">
+                Live breakdown of registered students across {studentsByFirmData.by_firm.length} firm(s) with individual and combined Excel (.xlsx) reports.
+              </span>
+            </div>
+            <div className="d-flex flex-wrap gap-2">
+              <button
+                type="button"
+                className="btn btn-sm btn-outline-success fw-semibold d-inline-flex align-items-center gap-1.5"
+                disabled={Boolean(exportingModule)}
+                onClick={handleExportStudents}
+              >
+                <FileSpreadsheet size={14} />
+                <span>{exportingModule === 'students' ? 'Exporting...' : 'All Firms Combined (.xlsx)'}</span>
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm btn-primary fw-semibold d-inline-flex align-items-center gap-1.5"
+                disabled={Boolean(exportingModule)}
+                onClick={() => handleExportSeparateStudentsPerFirm(null)}
+              >
+                <FileSpreadsheet size={14} />
+                <span>
+                  {exportingModule === 'students_separate_firms'
+                    ? 'Downloading...'
+                    : `All ${studentsByFirmData.by_firm.length} Firms Separate (.xlsx)`}
+                </span>
+              </button>
+            </div>
+          </div>
+
+          <div className="row g-2.5">
+            {studentsByFirmData.by_firm.map((fb) => {
+              const btnKey = `stu_firm_${fb.firm_code}`;
+              return (
+                <div key={fb.firm_code} className="col-12 col-md-6 col-xl-3">
+                  <div className="p-3 border rounded-3 bg-light-subtle h-100 d-flex flex-column justify-content-between gap-2">
+                    <div>
+                      <div className="d-flex justify-content-between align-items-start gap-2 mb-1">
+                        <div className="fw-bold text-sa-charcoal" style={{ fontSize: '12.8px' }}>{fb.firm_name}</div>
+                        <span className="badge bg-primary-subtle text-primary border border-primary-subtle fw-bold" style={{ fontSize: '11px' }}>
+                          {fb.student_count} Student{fb.student_count === 1 ? '' : 's'}
+                        </span>
+                      </div>
+                      <div className="text-muted mb-2" style={{ fontSize: '11px' }}>
+                        {fb.branch} • {fb.timing}
+                      </div>
+                      <div className="p-2 rounded-2 bg-white border" style={{ fontSize: '11.2px' }}>
+                        <div className="d-flex justify-content-between">
+                          <span className="text-muted">Net Tuition:</span>
+                          <strong>₹ {Number(fb.total_fees || 0).toLocaleString('en-IN')}</strong>
+                        </div>
+                        <div className="d-flex justify-content-between">
+                          <span className="text-muted">Tuition Paid:</span>
+                          <strong className="text-success">₹ {Number(fb.paid_fees || 0).toLocaleString('en-IN')}</strong>
+                        </div>
+                        <div className="d-flex justify-content-between">
+                          <span className="text-muted">Tuition Dues:</span>
+                          <strong className="text-danger">₹ {Number(fb.pending_fees || 0).toLocaleString('en-IN')}</strong>
+                        </div>
+                        <div className="d-flex justify-content-between">
+                          <span className="text-muted">Books Paid:</span>
+                          <strong className="text-primary">₹ {Number(fb.books_fee_paid || 0).toLocaleString('en-IN')}</strong>
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-xs btn-outline-success fw-semibold w-100 d-inline-flex align-items-center justify-content-center gap-1"
+                      style={{ fontSize: '11.5px', padding: '5px 8px' }}
+                      disabled={Boolean(exportingModule)}
+                      onClick={() => handleExportSeparateStudentsPerFirm(fb)}
+                    >
+                      <FileSpreadsheet size={12} />
+                      <span>{exportingModule === btnKey ? 'Exporting...' : 'Download Firm Students (.xlsx)'}</span>
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Row 1: Excel Generation Suite (Requirement 36) */}
       <div>
@@ -863,19 +1057,75 @@ export default function AdminReports() {
                   </div>
                   <span className="badge bg-light text-primary border small fw-bold">Students Module</span>
                 </div>
-                <h6 className="fw-bold text-sa-charcoal mb-1 fs-6">Student Roster &amp; Fee Ledger</h6>
+                <h6 className="fw-bold text-sa-charcoal mb-1 fs-6">Registered Students (Firm-wise Roster)</h6>
                 <p className="text-muted small mb-3" style={{ fontSize: '12px', lineHeight: 1.4 }}>
-                  Complete roll numbers, parent mobiles, standard, batches, total fees, collected amount, and outstanding dues.
+                  Complete firm-wise directory with separate firm tabs, roll numbers, parent contacts, tuition &amp; books fees, and dues.
                 </p>
+              </div>
+              <div className="d-flex flex-column gap-1.5">
+                <button
+                  type="button"
+                  className="btn btn-sm btn-outline-success w-100 d-flex align-items-center justify-content-center gap-1.5 fw-semibold py-2 rounded-2"
+                  onClick={handleExportStudents}
+                  disabled={Boolean(exportingModule)}
+                >
+                  <FileSpreadsheet size={15} />
+                  <span>{exportingModule === 'students' ? 'Exporting...' : 'Download Firm-wise Excel (.xlsx)'}</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-outline-primary w-100 d-flex align-items-center justify-content-center gap-1.5 fw-semibold py-1.5 rounded-2"
+                  onClick={() => handleExportSeparateStudentsPerFirm(null)}
+                  disabled={Boolean(exportingModule)}
+                >
+                  <FileSpreadsheet size={14} />
+                  <span>{exportingModule === 'students_separate_firms' ? 'Downloading...' : `Separate Excel Per Firm (${instantAvailableFirms.length} files)`}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Dedicated Card: Separate Students Data Registered in Separate Firms */}
+          <div className="col-12 col-md-6 col-xl-4">
+            <div className="sa-card p-3.5 bg-white border rounded-3 h-100 d-flex flex-column justify-content-between shadow-2xs hover-lift transition-all" style={{ borderColor: '#BFDBFE' }}>
+              <div>
+                <div className="d-flex align-items-center justify-content-between mb-2">
+                  <div className="p-2 rounded-2 bg-primary-subtle text-primary">
+                    <Building2 size={18} />
+                  </div>
+                  <span className="badge bg-primary-subtle text-primary border border-primary-subtle small fw-bold">Separate Firms</span>
+                </div>
+                <h6 className="fw-bold text-sa-charcoal mb-1 fs-6">Separate Students Data by Firm</h6>
+                <p className="text-muted small mb-2.5" style={{ fontSize: '12px', lineHeight: 1.4 }}>
+                  Download a dedicated Excel (.xlsx) report for students registered under each individual firm.
+                </p>
+                <div className="d-flex flex-column gap-1.5 mb-2">
+                  {instantAvailableFirms.map((f) => {
+                    const btnKey = `stu_firm_${f.firm_code}`;
+                    return (
+                      <button
+                        key={f.firm_code}
+                        type="button"
+                        className="btn btn-xs btn-outline-primary w-100 d-flex align-items-center justify-content-between px-2.5 py-1.5 fw-semibold rounded-2"
+                        style={{ fontSize: '11.5px' }}
+                        onClick={() => handleExportSeparateStudentsPerFirm(f)}
+                        disabled={Boolean(exportingModule)}
+                      >
+                        <span className="text-truncate">{f.display_name}</span>
+                        <span className="ms-1 flex-shrink-0">{exportingModule === btnKey ? '...' : '.xlsx'}</span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
               <button
                 type="button"
-                className="btn btn-sm btn-outline-success w-100 d-flex align-items-center justify-content-center gap-1.5 fw-semibold py-2 rounded-2"
-                onClick={handleExportStudents}
-                disabled={exportingModule === 'students'}
+                className="btn btn-sm btn-primary w-100 d-flex align-items-center justify-content-center gap-1.5 fw-semibold py-2 rounded-2"
+                onClick={() => handleExportSeparateStudentsPerFirm(null)}
+                disabled={Boolean(exportingModule)}
               >
                 <FileSpreadsheet size={15} />
-                <span>{exportingModule === 'students' ? 'Exporting...' : 'Download Students Excel (.xlsx)'}</span>
+                <span>{exportingModule === 'students_separate_firms' ? 'Downloading...' : `Download All ${instantAvailableFirms.length} Firm Files (.xlsx)`}</span>
               </button>
             </div>
           </div>
@@ -1152,7 +1402,7 @@ export default function AdminReports() {
       </div>
 
       {/* Row 2: Archived Report Documents Table */}
-      <div className="sa-card p-4 bg-white border rounded-3 shadow-2xs">
+      <div className="sa-card p-3 p-md-4 bg-white border rounded-3 shadow-2xs">
         <div className="d-flex align-items-center justify-content-between mb-3 pb-2 border-bottom flex-wrap gap-2">
           <div>
             <h5 className="fw-bold text-sa-charcoal m-0 fs-6">Official Archived Report Documents</h5>

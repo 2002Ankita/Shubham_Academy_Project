@@ -26,6 +26,16 @@ class Settings(BaseSettings):
         r"|^https://[a-zA-Z0-9-]+\.vercel\.app$"
     )
     UPLOAD_DIR: str = "uploads/materials"
+
+    # Fast2SMS WhatsApp & Bulk SMS Integration
+    FAST2SMS_API_KEY: str = ""
+    FAST2SMS_WHATSAPP_URL: str = "https://www.fast2sms.com/dev/whatsapp"
+    FAST2SMS_BULK_URL: str = "https://www.fast2sms.com/dev/bulkV2"
+    FAST2SMS_SENDER_PHONE: str = "+919527605805"
+    FAST2SMS_PHONE_NUMBER_ID: str = ""
+    FAST2SMS_TEMPLATE_TEST_SCHEDULE_ID: str = "47904"
+    FAST2SMS_TEMPLATE_FEE_REMINDER_ID: str = "47895"
+    FAST2SMS_TEMPLATE_ABSENCE_ID: str = "47906"
     
     model_config = SettingsConfigDict(
         env_file=str(ENV_FILE_PATH), 

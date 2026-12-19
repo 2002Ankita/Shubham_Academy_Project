@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import reportService from '../../services/reportService';
 import { FIRMS } from '../../config/firmConfig';
 import {
@@ -13,7 +13,15 @@ import {
   Briefcase,
   TrendingDown,
   Building2,
-  Filter
+  Filter,
+  AlertTriangle,
+  Search,
+  Eye,
+  X,
+  ArrowDownLeft,
+  ArrowUpRight,
+  RotateCcw,
+  History
 } from 'lucide-react';
 import { toast } from 'react-toastify';
 
@@ -35,12 +43,28 @@ const MONTHS = [
 const REPORT_CATEGORIES = [
   { id: 'consolidated', label: 'Consolidated Financial Report' },
   { id: 'firm_wise', label: 'Firm-wise Reports' },
+  { id: 'student_fees', label: 'Student Fee Collection Reports' },
   { id: 'teacher_salary', label: 'Teacher Salary Reports' },
   { id: 'staff_salary', label: 'Staff Salary Reports' },
-  { id: 'student_fees', label: 'Student Fee Collection Reports' }
+  { id: 'transaction_history', label: 'Transaction History' }
 ];
 
-const fmtINR = (val) => `₹ ${Number(val || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+const fmtINR = (val) => {
+  const n = Number(val || 0);
+  const abs = Math.abs(n).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+  return n < 0 ? `-₹ ${abs}` : `₹ ${abs}`;
+};
+
+const statusBadgeClass = (status) => {
+  const s = String(status || '').toLowerCase();
+  if (s === 'fully paid' || s === 'success' || s === 'disbursed') {
+    return 'bg-success-subtle text-success border border-success-subtle';
+  }
+  if (s === 'partially paid' || s === 'partial') {
+    return 'bg-warning-subtle text-warning-emphasis border border-warning-subtle';
+  }
+  return 'bg-danger-subtle text-danger border border-danger-subtle';
+};
 
 export default function FirmFinancialReportsPanel({
   fixedBranch = null,
@@ -53,14 +77,15 @@ export default function FirmFinancialReportsPanel({
   onFiltersChange = null
 }) {
   const now = new Date();
-  const [reportPeriod, setReportPeriod] = useState(sharedPeriod?.reportPeriod || 'monthly'); // 'monthly' | 'yearly'
+  const [reportPeriod, setReportPeriod] = useState(sharedPeriod?.reportPeriod || 'monthly');
   const [month, setMonth] = useState(sharedPeriod?.month || String(now.getMonth() + 1));
   const [year, setYear] = useState(sharedPeriod?.year || String(now.getFullYear()));
-  const [yearMode, setYearMode] = useState(sharedPeriod?.yearMode || 'calendar'); // 'calendar' | 'financial'
+  const [yearMode, setYearMode] = useState(sharedPeriod?.yearMode || 'calendar');
   const [financialYear, setFinancialYear] = useState(
     sharedPeriod?.financialYear || `${now.getFullYear()}-${String(now.getFullYear() + 1).slice(-2)}`
   );
 
+  const defaultBranch = !isSuperAdmin && fixedBranch ? fixedBranch : 'ALL';
   const [branchFilter, setBranchFilter] = useState(
     !isSuperAdmin && fixedBranch ? fixedBranch : (sharedBranch || 'ALL')
   );
@@ -68,31 +93,34 @@ export default function FirmFinancialReportsPanel({
   const [standardFilter, setStandardFilter] = useState(sharedFilters?.standard || 'ALL');
   const [batchFilter, setBatchFilter] = useState(sharedFilters?.batch || 'ALL');
   const [paymentMode, setPaymentMode] = useState(sharedFilters?.paymentMode || 'ALL');
+  const [studentFeeStatus, setStudentFeeStatus] = useState('ALL');
+  const [teacherSalaryStatus, setTeacherSalaryStatus] = useState('ALL');
+  const [staffSalaryStatus, setStaffSalaryStatus] = useState('ALL');
+  const [searchText, setSearchText] = useState('');
   const [reportType, setReportType] = useState('consolidated');
 
-  // Sync upward whenever period filter changes
+  const [reportData, setReportData] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [apiError, setApiError] = useState('');
+  const [downloadingExcel, setDownloadingExcel] = useState(false);
+  const [downloadingKey, setDownloadingKey] = useState(null);
+  const [showDiscrepancies, setShowDiscrepancies] = useState(false);
+
+  // Detail modal state (student installment history / employee salary history)
+  const [detailModal, setDetailModal] = useState(null);
+
   useEffect(() => {
-    if (onPeriodChange) {
-      onPeriodChange({ reportPeriod, month, year, yearMode, financialYear });
-    }
+    if (onPeriodChange) onPeriodChange({ reportPeriod, month, year, yearMode, financialYear });
   }, [reportPeriod, month, year, yearMode, financialYear]);
 
-  // Sync upward whenever dimension filters change
   useEffect(() => {
     if (onFiltersChange) {
-      onFiltersChange({
-        firmCode,
-        standard: standardFilter,
-        batch: batchFilter,
-        paymentMode
-      });
+      onFiltersChange({ firmCode, standard: standardFilter, batch: batchFilter, paymentMode });
     }
   }, [firmCode, standardFilter, batchFilter, paymentMode]);
 
   useEffect(() => {
-    if (onBranchChange && isSuperAdmin) {
-      onBranchChange(branchFilter);
-    }
+    if (onBranchChange && isSuperAdmin) onBranchChange(branchFilter);
   }, [branchFilter]);
 
   useEffect(() => {
@@ -102,7 +130,6 @@ export default function FirmFinancialReportsPanel({
     }
   }, [sharedBranch]);
 
-  // Sync downward if parent sharedPeriod or sharedFilters is updated externally
   useEffect(() => {
     if (!sharedPeriod) return;
     if (sharedPeriod.reportPeriod && sharedPeriod.reportPeriod !== reportPeriod && sharedPeriod.reportPeriod !== 'all') {
@@ -111,16 +138,8 @@ export default function FirmFinancialReportsPanel({
     if (sharedPeriod.month && sharedPeriod.month !== month) setMonth(sharedPeriod.month);
     if (sharedPeriod.year && sharedPeriod.year !== year) setYear(sharedPeriod.year);
     if (sharedPeriod.yearMode && sharedPeriod.yearMode !== yearMode) setYearMode(sharedPeriod.yearMode);
-    if (sharedPeriod.financialYear && sharedPeriod.financialYear !== financialYear) {
-      setFinancialYear(sharedPeriod.financialYear);
-    }
-  }, [
-    sharedPeriod?.reportPeriod,
-    sharedPeriod?.month,
-    sharedPeriod?.year,
-    sharedPeriod?.yearMode,
-    sharedPeriod?.financialYear
-  ]);
+    if (sharedPeriod.financialYear && sharedPeriod.financialYear !== financialYear) setFinancialYear(sharedPeriod.financialYear);
+  }, [sharedPeriod?.reportPeriod, sharedPeriod?.month, sharedPeriod?.year, sharedPeriod?.yearMode, sharedPeriod?.financialYear]);
 
   useEffect(() => {
     if (!sharedFilters) return;
@@ -128,45 +147,38 @@ export default function FirmFinancialReportsPanel({
     if (sharedFilters.standard !== undefined && sharedFilters.standard !== standardFilter) setStandardFilter(sharedFilters.standard);
     if (sharedFilters.batch !== undefined && sharedFilters.batch !== batchFilter) setBatchFilter(sharedFilters.batch);
     if (sharedFilters.paymentMode !== undefined && sharedFilters.paymentMode !== paymentMode) setPaymentMode(sharedFilters.paymentMode);
-  }, [
-    sharedFilters?.firmCode,
-    sharedFilters?.standard,
-    sharedFilters?.batch,
-    sharedFilters?.paymentMode
-  ]);
-
-  const [reportData, setReportData] = useState(null);
-  const [loading, setLoading] = useState(false);
-  const [downloadingExcel, setDownloadingExcel] = useState(false);
-  const [downloadingKey, setDownloadingKey] = useState(null);
+  }, [sharedFilters?.firmCode, sharedFilters?.standard, sharedFilters?.batch, sharedFilters?.paymentMode]);
 
   const yearOptions = useMemo(() => {
     const startYear = Math.min(2024, now.getFullYear() - 2);
-    const endYear = now.getFullYear() + 15;
+    const endYear = now.getFullYear() + 10;
     const years = [];
-    for (let y = startYear; y <= endYear; y++) {
-      years.push(String(y));
-    }
+    for (let y = startYear; y <= endYear; y++) years.push(String(y));
     return years;
   }, []);
 
   const financialYearOptions = useMemo(() => {
     const startYear = Math.min(2024, now.getFullYear() - 2);
-    const endYear = now.getFullYear() + 15;
+    const endYear = now.getFullYear() + 10;
     const fys = [];
-    for (let y = startYear; y <= endYear; y++) {
-      fys.push(`${y}-${String(y + 1).slice(-2)}`);
-    }
+    for (let y = startYear; y <= endYear; y++) fys.push(`${y}-${String(y + 1).slice(-2)}`);
     return fys;
   }, []);
 
   const availableFirms = useMemo(() => {
     if (branchFilter === 'ALL') return FIRMS;
     const low = branchFilter.toLowerCase();
-    return FIRMS.filter((f) =>
-      low.includes('mangal') ? f.branch === 'Mangalvar Peth' : f.branch === 'Tarabai Park'
-    );
+    return FIRMS.filter((f) => (low.includes('mangal') ? f.branch === 'Mangalvar Peth' : f.branch === 'Tarabai Park'));
   }, [branchFilter]);
+
+  // Dependent Standard options based on selected Firm
+  const availableStandards = useMemo(() => {
+    if (firmCode !== 'ALL') {
+      const f = FIRMS.find((x) => x.firm_code === firmCode);
+      if (f?.standards?.length) return f.standards;
+    }
+    return ['11th', '12th'];
+  }, [firmCode]);
 
   const displayedFirms = useMemo(() => {
     if (firmCode !== 'ALL') {
@@ -176,7 +188,7 @@ export default function FirmFinancialReportsPanel({
     return availableFirms;
   }, [availableFirms, firmCode]);
 
-  const buildQueryParams = () => ({
+  const buildQueryParams = useCallback(() => ({
     report_period: reportPeriod,
     month: reportPeriod === 'monthly' ? month : undefined,
     year: Number(year),
@@ -187,38 +199,61 @@ export default function FirmFinancialReportsPanel({
     standard: standardFilter,
     batch: batchFilter,
     payment_mode: paymentMode,
+    student_fee_status: studentFeeStatus,
+    teacher_salary_status: teacherSalaryStatus,
+    staff_salary_status: staffSalaryStatus,
+    search: searchText.trim() || undefined,
     report_type: reportType
-  });
+  }), [
+    reportPeriod, month, year, yearMode, financialYear,
+    branchFilter, firmCode, standardFilter, batchFilter, paymentMode,
+    studentFeeStatus, teacherSalaryStatus, staffSalaryStatus, searchText, reportType
+  ]);
 
-  const handleGenerateReport = async (silent = false) => {
+  const handleGenerateReport = useCallback(async (silent = false) => {
     setLoading(true);
+    setApiError('');
     try {
       const data = await reportService.getFirmFinancialReport(buildQueryParams());
       setReportData(data);
-      if (!silent) {
-        toast.success(`Generated ${data.period_label} Financial Report from live database records.`);
-      }
+      if (!silent) toast.success(`Refreshed ${data.period_label} financial report from live database.`);
     } catch (err) {
+      const msg = err.response?.data?.detail || err.message || 'Failed to load financial report from server.';
+      setApiError(msg);
       console.error('Failed to generate financial report:', err);
-      if (!silent) {
-        toast.error(err.response?.data?.detail || 'Failed to generate firm financial report.');
-      }
+      if (!silent) toast.error(msg);
     } finally {
       setLoading(false);
     }
-  };
+  }, [buildQueryParams]);
 
-  const handleDownloadExcel = async () => {
-    setDownloadingExcel(true);
-    try {
-      await reportService.downloadFirmFinancialExcel(buildQueryParams());
-      toast.success('Multi-sheet Firm Financial Excel workbook (.xlsx) downloaded!');
-    } catch (err) {
-      console.error('Excel export failed:', err);
-      toast.error(err.response?.data?.detail || 'Failed to download financial Excel report.');
-    } finally {
-      setDownloadingExcel(false);
-    }
+  useEffect(() => {
+    handleGenerateReport(true);
+  }, [
+    reportPeriod, month, year, yearMode, financialYear,
+    branchFilter, firmCode, standardFilter, batchFilter, paymentMode,
+    studentFeeStatus, teacherSalaryStatus, staffSalaryStatus, reportType
+  ]);
+
+  // Live auto-synchronization whenever fees, discounts, registrations, or salaries change anywhere in the app
+  useEffect(() => {
+    const onFinancialUpdate = () => {
+      handleGenerateReport(true);
+    };
+    window.addEventListener('sa:financial-updated', onFinancialUpdate);
+    return () => window.removeEventListener('sa:financial-updated', onFinancialUpdate);
+  }, [handleGenerateReport]);
+
+  const handleResetFilters = () => {
+    setBranchFilter(defaultBranch);
+    setFirmCode('ALL');
+    setStandardFilter('ALL');
+    setBatchFilter('ALL');
+    setPaymentMode('ALL');
+    setStudentFeeStatus('ALL');
+    setTeacherSalaryStatus('ALL');
+    setStaffSalaryStatus('ALL');
+    setSearchText('');
   };
 
   const handleDownloadSpecificExcel = async (targetType, targetPeriod) => {
@@ -234,18 +269,23 @@ export default function FirmFinancialReportsPanel({
         financial_year: targetPeriod === 'yearly' && yearMode === 'financial' ? financialYear : undefined
       };
       const savedName = await reportService.downloadFirmFinancialExcel(params);
-      const labelMap = {
-        teacher_salary: 'Teacher Salary',
-        staff_salary: 'Staff Salary',
-        student_fees: 'Student Fee Collection',
-        consolidated: 'Consolidated Financial'
-      };
-      toast.success(`Downloaded ${savedName || `${targetPeriod === 'monthly' ? 'Monthly' : 'Yearly'} ${labelMap[targetType] || ''} Excel (.xlsx)`}!`);
+      toast.success(`Downloaded ${savedName || `${targetPeriod} ${targetType} Excel (.xlsx)`}!`);
     } catch (err) {
-      console.error('Specific Excel export failed:', err);
-      toast.error(err.response?.data?.detail || 'Failed to download Excel report.');
+      toast.error(err.response?.data?.detail || err.message || 'Failed to download Excel report.');
     } finally {
       setDownloadingKey(null);
+    }
+  };
+
+  const handleDownloadExcel = async () => {
+    setDownloadingExcel(true);
+    try {
+      const savedName = await reportService.downloadFirmFinancialExcel(buildQueryParams());
+      toast.success(`Downloaded ${savedName || 'Financial Excel Report (.xlsx)'}!`);
+    } catch (err) {
+      toast.error(err.response?.data?.detail || err.message || 'Failed to download Excel report.');
+    } finally {
+      setDownloadingExcel(false);
     }
   };
 
@@ -253,7 +293,7 @@ export default function FirmFinancialReportsPanel({
     const key = `firm_${targetFirmObj.firm_code}_${targetPeriod}`;
     setDownloadingKey(key);
     try {
-      const params = {
+      const savedName = await reportService.downloadFirmFinancialExcel({
         ...buildQueryParams(),
         firm_code: targetFirmObj.firm_code,
         branch: targetFirmObj.branch,
@@ -262,14 +302,10 @@ export default function FirmFinancialReportsPanel({
         month: targetPeriod === 'monthly' ? month : undefined,
         year_mode: targetPeriod === 'yearly' ? yearMode : 'calendar',
         financial_year: targetPeriod === 'yearly' && yearMode === 'financial' ? financialYear : undefined
-      };
-      const savedName = await reportService.downloadFirmFinancialExcel(params);
-      toast.success(
-        `Downloaded ${savedName || `${targetPeriod === 'monthly' ? 'Monthly' : 'Yearly'} Excel for ${targetFirmObj.display_name}`}!`
-      );
+      });
+      toast.success(`Downloaded ${savedName || targetFirmObj.display_name}!`);
     } catch (err) {
-      console.error('Firm separate Excel export failed:', err);
-      toast.error(err.response?.data?.detail || `Failed to export Excel for ${targetFirmObj.display_name}.`);
+      toast.error(err.response?.data?.detail || err.message || `Failed to export Excel for ${targetFirmObj.display_name}.`);
     } finally {
       setDownloadingKey(null);
     }
@@ -279,170 +315,130 @@ export default function FirmFinancialReportsPanel({
     const key = `all_firms_separate_${targetPeriod}`;
     setDownloadingKey(key);
     try {
-      const targetFirms = availableFirms;
-      toast.info(`Preparing ${targetFirms.length} separate ${targetPeriod} Excel files (1 per firm)...`);
-      for (let i = 0; i < targetFirms.length; i++) {
-        const f = targetFirms[i];
-        const params = {
-          ...buildQueryParams(),
-          firm_code: f.firm_code,
-          branch: f.branch,
-          report_period: targetPeriod,
-          report_type: 'firm_wise',
-          month: targetPeriod === 'monthly' ? month : undefined,
-          year_mode: targetPeriod === 'yearly' ? yearMode : 'calendar',
-          financial_year: targetPeriod === 'yearly' && yearMode === 'financial' ? financialYear : undefined
-        };
-        await reportService.downloadFirmFinancialExcel(params);
-        if (i < targetFirms.length - 1) {
-          await new Promise((r) => setTimeout(r, 450));
-        }
-      }
-      toast.success(`Downloaded ${targetFirms.length} separate ${targetPeriod} Excel workbooks!`);
+      const savedName = await reportService.downloadFirmFinancialZip({
+        ...buildQueryParams(),
+        branch: branchFilter,
+        firm_code: firmCode,
+        report_period: targetPeriod,
+        report_type: 'firm_wise',
+        month: targetPeriod === 'monthly' ? month : undefined,
+        year_mode: targetPeriod === 'yearly' ? yearMode : 'calendar',
+        financial_year: targetPeriod === 'yearly' && yearMode === 'financial' ? financialYear : undefined
+      });
+      toast.success(`Downloaded ${savedName} (separate ${targetPeriod} .xlsx file per firm inside ZIP)!`);
     } catch (err) {
-      console.error('Batch separate firm Excel export failed:', err);
       toast.error(err.response?.data?.detail || err.message || 'Failed to download separate firm Excel files.');
     } finally {
       setDownloadingKey(null);
     }
   };
 
-  const handleDownloadSeparateByFilter = async (dimension) => {
-    const key = `split_filter_${dimension}`;
-    setDownloadingKey(key);
-    try {
-      const base = buildQueryParams();
-      let slices = [];
+  const summary = reportData?.summary || {};
+  const discrepancies = reportData?.discrepancies || [];
 
-      if (dimension === 'branch') {
-        const branches = isSuperAdmin && (!fixedBranch || fixedBranch === 'ALL')
-          ? ['Mangalvar Peth', 'Tarabai Park']
-          : [branchFilter !== 'ALL' ? branchFilter : (fixedBranch || 'Tarabai Park')];
-        slices = branches.map((br) => ({ ...base, branch: br, firm_code: 'ALL' }));
-      } else if (dimension === 'firm') {
-        slices = availableFirms.map((f) => ({ ...base, branch: f.branch, firm_code: f.firm_code }));
-      } else if (dimension === 'standard') {
-        slices = ['11th', '12th'].map((std) => ({ ...base, standard: std }));
-      } else if (dimension === 'batch') {
-        slices = ['PCM', 'PCB', 'PCMB'].map((bt) => ({ ...base, batch: bt }));
-      } else if (dimension === 'mode') {
-        slices = ['Cash', 'Online'].map((md) => ({ ...base, payment_mode: md }));
-      } else if (dimension === 'category') {
-        slices = ['teacher_salary', 'staff_salary', 'student_fees', 'consolidated'].map((rt) => ({
-          ...base,
-          report_type: rt
-        }));
-      }
-
-      if (slices.length === 0) return;
-      toast.info(`Preparing ${slices.length} separate Excel files by ${dimension}...`);
-      for (let i = 0; i < slices.length; i++) {
-        await reportService.downloadFirmFinancialExcel(slices[i]);
-        if (i < slices.length - 1) {
-          await new Promise((r) => setTimeout(r, 450));
-        }
-      }
-      toast.success(`Downloaded ${slices.length} separate Excel files (split by ${dimension})!`);
-    } catch (err) {
-      console.error(`Split export by ${dimension} failed:`, err);
-      toast.error(err.response?.data?.detail || err.message || `Failed to export separate Excel files by ${dimension}.`);
-    } finally {
-      setDownloadingKey(null);
+  // Group student/teacher/staff lists cleanly by firm when All Firms selected
+  const groupByFirm = (rows = [], keyField = 'firm_code') => {
+    if (firmCode !== 'ALL') {
+      const target = displayedFirms[0];
+      return target ? [{ firm: target, rows }] : [];
     }
+    return displayedFirms.map((f) => ({
+      firm: f,
+      rows: rows.filter((r) => r[keyField] === f.firm_code || (keyField === 'firm_code' && r.paying_firm && r.paying_firm.includes(f.display_name)))
+    }));
   };
 
-  useEffect(() => {
-    handleGenerateReport(true);
-  }, [
-    reportPeriod,
-    month,
-    year,
-    yearMode,
-    financialYear,
-    branchFilter,
-    firmCode,
-    standardFilter,
-    batchFilter,
-    paymentMode,
-    reportType
-  ]);
+  const studentGroups = useMemo(() => {
+    const allStu = reportData?.student_fees?.student_wise || [];
+    if (firmCode !== 'ALL') return displayedFirms[0] ? [{ firm: displayedFirms[0], rows: allStu }] : [];
+    return displayedFirms.map((f) => ({ firm: f, rows: allStu.filter((r) => r.firm_code === f.firm_code) }));
+  }, [reportData, displayedFirms, firmCode]);
 
-  const summary = reportData?.summary || {
-    total_fees_collected: 0,
-    total_cash_collection: 0,
-    total_online_collection: 0,
-    total_teacher_salary_paid: 0,
-    total_staff_salary_paid: 0,
-    total_salary_expenses: 0,
-    net_surplus: 0
-  };
+  const teacherGroups = useMemo(() => groupByFirm(reportData?.teacher_salary?.teacher_wise || [], 'firm_code'), [reportData, displayedFirms, firmCode]);
+  const staffGroups = useMemo(() => groupByFirm(reportData?.staff_salary?.staff_wise || [], 'firm_code'), [reportData, displayedFirms, firmCode]);
+
+  const showStudentSection = reportType === 'consolidated' || reportType === 'firm_wise' || reportType === 'student_fees';
+  const showTeacherSection = reportType === 'consolidated' || reportType === 'firm_wise' || reportType === 'teacher_salary';
+  const showStaffSection = reportType === 'consolidated' || reportType === 'firm_wise' || reportType === 'staff_salary';
+  const showSummarySection = reportType === 'consolidated' || reportType === 'firm_wise' || reportType === 'transaction_history';
 
   return (
     <div className="d-flex flex-column gap-4">
-      {/* Section Header */}
-      <div className="sa-card p-4 bg-white border rounded-4 shadow-xs">
+      {/* Error Banner (never silently show zeros on API failure) */}
+      {apiError && (
+        <div className="alert alert-danger d-flex align-items-center justify-content-between gap-2 mb-0 rounded-3 shadow-xs">
+          <div className="d-flex align-items-center gap-2">
+            <AlertTriangle size={18} />
+            <span className="fw-semibold small">{apiError}</span>
+          </div>
+          <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => handleGenerateReport(false)}>
+            Retry
+          </button>
+        </div>
+      )}
+
+      {/* Header, Period Switcher, Category Pills & Dependent Filters */}
+      <div className="sa-card p-3 p-md-4 bg-white border rounded-4 shadow-xs">
         <div className="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3 mb-3 pb-3 border-bottom">
           <div>
             <div className="d-flex align-items-center gap-2 flex-wrap">
               <Building2 size={20} className="text-sa-primary" />
-              <h4 className="fw-bold text-sa-charcoal m-0 fs-5">
-                Firm-wise Financial Management &amp; Reports
-              </h4>
+              <h4 className="fw-bold text-sa-charcoal m-0 fs-5">Firm-wise Financial Management &amp; Reports</h4>
               {reportData?.period_label && (
                 <span className="badge rounded-pill bg-danger-subtle text-danger border border-danger-subtle fw-semibold">
                   {reportData.period_label}
                 </span>
               )}
+              <span className="badge rounded-pill bg-light text-secondary border" style={{ fontSize: '10.5px' }}>
+                IST (Asia/Kolkata)
+              </span>
             </div>
             <span className="text-muted small d-block mt-1">
               {branchFilter !== 'ALL'
-                ? `${branchFilter} branch firms (${displayedFirms.map((f) => f.firm_name).join(' & ')}) — live database ledgers & Excel exports`
-                : 'Four independent accounting firms across Mangalwar Peth & Tarabai Park — live database ledgers & 5-sheet Excel exports'}
+                ? `${branchFilter} branch (${displayedFirms.map((f) => f.firm_name).join(' & ')}) — real MongoDB transactions, auto-synced`
+                : 'Four independent firms across Mangalwar Peth & Tarabai Park — centralized real-time ledger & Excel exports'}
             </span>
           </div>
-
           <div className="d-flex flex-wrap gap-2">
             <button
               type="button"
-              className="btn btn-sm btn-primary fw-semibold px-3 py-2 d-inline-flex align-items-center gap-1.5 shadow-xs"
+              className="btn btn-sm btn-primary fw-semibold px-3 py-2 d-inline-flex align-items-center gap-1.5"
               style={{ backgroundColor: '#8B1216', borderColor: '#8B1216' }}
               onClick={() => handleGenerateReport(false)}
               disabled={loading}
             >
               <RefreshCw size={14} className={loading ? 'spinner-border spinner-border-sm p-0 m-0 border-2' : ''} />
-              <span>{loading ? 'Generating...' : 'Generate Report'}</span>
+              <span>{loading ? 'Refreshing...' : 'Refresh Data'}</span>
             </button>
             <button
               type="button"
-              className="btn btn-sm btn-success fw-semibold px-3 py-2 d-inline-flex align-items-center gap-1.5 shadow-xs"
+              className="btn btn-sm btn-success fw-semibold px-3 py-2 d-inline-flex align-items-center gap-1.5"
               onClick={handleDownloadExcel}
               disabled={downloadingExcel}
             >
               <FileSpreadsheet size={15} />
-              <span>{downloadingExcel ? 'Preparing Excel...' : 'Download Excel (.xlsx)'}</span>
+              <span>{downloadingExcel ? 'Generating...' : 'Download Current Excel (.xlsx)'}</span>
             </button>
           </div>
         </div>
 
-        {/* Monthly Reports vs Yearly Reports Switcher Cards */}
+        {/* Monthly vs Yearly Switcher */}
         <div className="row g-3 mb-3">
           <div className="col-12 col-md-6">
             <button
               type="button"
               onClick={() => setReportPeriod('monthly')}
-              className="w-100 text-start p-3 rounded-3 border transition-all d-flex align-items-start gap-3"
+              className="w-100 text-start p-3 rounded-3 border d-flex align-items-start gap-3"
               style={{
                 backgroundColor: reportPeriod === 'monthly' ? '#EFF6FF' : '#F8FAFC',
                 borderColor: reportPeriod === 'monthly' ? '#2563EB' : '#E2E8F0',
                 borderWidth: reportPeriod === 'monthly' ? '2px' : '1px'
               }}
             >
-              <div className="p-2 rounded-2 bg-primary-subtle text-primary">
-                <Calendar size={18} />
-              </div>
+              <div className="p-2 rounded-2 bg-primary-subtle text-primary"><Calendar size={18} /></div>
               <div>
                 <div className="fw-bold text-sa-charcoal">Monthly Reports</div>
-                <div className="small text-muted">Select month, year and firm for monthly fee &amp; salary breakdown</div>
+                <div className="small text-muted">Actual transactions in the selected month &amp; year</div>
               </div>
             </button>
           </div>
@@ -450,183 +446,138 @@ export default function FirmFinancialReportsPanel({
             <button
               type="button"
               onClick={() => setReportPeriod('yearly')}
-              className="w-100 text-start p-3 rounded-3 border transition-all d-flex align-items-start gap-3"
+              className="w-100 text-start p-3 rounded-3 border d-flex align-items-start gap-3"
               style={{
                 backgroundColor: reportPeriod === 'yearly' ? '#ECFDF5' : '#F8FAFC',
                 borderColor: reportPeriod === 'yearly' ? '#16A34A' : '#E2E8F0',
                 borderWidth: reportPeriod === 'yearly' ? '2px' : '1px'
               }}
             >
-              <div className="p-2 rounded-2 bg-success-subtle text-success">
-                <CalendarRange size={18} />
-              </div>
+              <div className="p-2 rounded-2 bg-success-subtle text-success"><CalendarRange size={18} /></div>
               <div>
                 <div className="fw-bold text-sa-charcoal">Yearly Reports</div>
-                <div className="small text-muted">Select Financial Year or Calendar Year and firm for annual audit</div>
+                <div className="small text-muted">Calendar Year (Jan–Dec) or Financial Year (Apr–Mar)</div>
               </div>
             </button>
           </div>
         </div>
 
-        {/* Report Categories Pills */}
-        <div className="mb-3">
-          <div className="small fw-bold text-muted text-uppercase mb-2" style={{ fontSize: '11px', letterSpacing: '0.04em' }}>
-            Report Categories
-          </div>
-          <div className="d-flex flex-wrap gap-2">
-            {REPORT_CATEGORIES.map((cat) => {
-              const active = reportType === cat.id;
-              return (
-                <button
-                  key={cat.id}
-                  type="button"
-                  onClick={() => setReportType(cat.id)}
-                  className="btn btn-sm rounded-pill px-3 py-1.5 fw-semibold"
-                  style={{
-                    fontSize: '12px',
-                    backgroundColor: active ? '#8B1216' : '#FFFFFF',
-                    color: active ? '#FFFFFF' : '#334155',
-                    border: active ? '1px solid #8B1216' : '1px solid #CBD5E1'
-                  }}
-                >
-                  {cat.label}
-                </button>
-              );
-            })}
-          </div>
+        {/* Report Category Pills */}
+        <div className="mb-3 d-flex flex-wrap gap-2">
+          {REPORT_CATEGORIES.map((cat) => {
+            const active = reportType === cat.id;
+            return (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => setReportType(cat.id)}
+                className="btn btn-sm rounded-pill px-3 py-1.5 fw-semibold"
+                style={{
+                  fontSize: '12px',
+                  backgroundColor: active ? '#8B1216' : '#FFFFFF',
+                  color: active ? '#FFFFFF' : '#334155',
+                  border: active ? '1px solid #8B1216' : '1px solid #CBD5E1'
+                }}
+              >
+                {cat.label}
+              </button>
+            );
+          })}
         </div>
 
-        {/* Comprehensive Filters Grid */}
+        {/* Dependent Filters Bar */}
         <div className="p-3 rounded-3 border bg-light-subtle">
           <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
             <div className="d-flex align-items-center gap-1.5 small fw-bold text-sa-charcoal">
               <Filter size={14} className="text-sa-primary" />
-              <span>Report Filters</span>
+              <span>Report Filters (Backend Applied)</span>
             </div>
-            {(firmCode !== 'ALL' || standardFilter !== 'ALL' || batchFilter !== 'ALL' || paymentMode !== 'ALL') && (
-              <div className="d-flex align-items-center gap-1.5 flex-wrap">
-                <span className="badge bg-danger-subtle text-danger border border-danger-subtle" style={{ fontSize: '11px' }}>
-                  Active:{' '}
-                  {[
-                    firmCode !== 'ALL' ? availableFirms.find((f) => f.firm_code === firmCode)?.firm_name || firmCode : null,
-                    standardFilter !== 'ALL' ? standardFilter : null,
-                    batchFilter !== 'ALL' ? batchFilter : null,
-                    paymentMode !== 'ALL' ? paymentMode : null
-                  ]
-                    .filter(Boolean)
-                    .join(' • ')}
-                </span>
-                <button
-                  type="button"
-                  className="btn btn-link btn-sm p-0 text-decoration-none text-muted fw-semibold"
-                  style={{ fontSize: '11px' }}
-                  onClick={() => {
-                    setFirmCode('ALL');
-                    setStandardFilter('ALL');
-                    setBatchFilter('ALL');
-                    setPaymentMode('ALL');
-                  }}
-                >
-                  Reset
-                </button>
-              </div>
-            )}
+            <button type="button" className="btn btn-xs btn-outline-secondary d-inline-flex align-items-center gap-1" style={{ fontSize: '11px' }} onClick={handleResetFilters}>
+              <RotateCcw size={12} /> Reset Filters
+            </button>
           </div>
-          <div className="d-flex flex-wrap gap-2.5 align-items-end">
+
+          <div className="row g-2 align-items-end">
             {reportPeriod === 'monthly' ? (
               <>
-                <div style={{ flex: '1 1 130px', minWidth: '120px' }}>
+                <div className="col-6 col-sm-4 col-md-4 col-lg-3 col-xl-2" style={{ minWidth: '132px' }}>
                   <label className="form-label small fw-semibold mb-1">Month</label>
                   <select className="form-select form-select-sm" value={month} onChange={(e) => setMonth(e.target.value)}>
-                    {MONTHS.map((m) => (
-                      <option key={m.value} value={m.value}>{m.label}</option>
-                    ))}
+                    {MONTHS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
                   </select>
                 </div>
-                <div style={{ flex: '1 1 105px', minWidth: '100px' }}>
+                <div className="col-6 col-sm-4 col-md-2 col-lg-2 col-xl-2" style={{ minWidth: '96px' }}>
                   <label className="form-label small fw-semibold mb-1">Year</label>
                   <select className="form-select form-select-sm" value={year} onChange={(e) => setYear(e.target.value)}>
-                    {yearOptions.map((y) => (
-                      <option key={y} value={y}>{y}</option>
-                    ))}
+                    {yearOptions.map((y) => <option key={y} value={y}>{y}</option>)}
                   </select>
                 </div>
               </>
             ) : (
               <>
-                <div style={{ flex: '1.2 1 150px', minWidth: '140px' }}>
+                <div className="col-6 col-sm-4 col-md-3 col-lg-2">
                   <label className="form-label small fw-semibold mb-1">Year Type</label>
                   <select className="form-select form-select-sm" value={yearMode} onChange={(e) => setYearMode(e.target.value)}>
                     <option value="calendar">Calendar Year</option>
-                    <option value="financial">Financial Year (Apr–Mar)</option>
+                    <option value="financial">Financial Year</option>
                   </select>
                 </div>
-                <div style={{ flex: '1 1 125px', minWidth: '115px' }}>
-                  <label className="form-label small fw-semibold mb-1">
-                    {yearMode === 'financial' ? 'Financial Year' : 'Calendar Year'}
-                  </label>
+                <div className="col-6 col-sm-4 col-md-2 col-lg-2">
+                  <label className="form-label small fw-semibold mb-1">{yearMode === 'financial' ? 'FY' : 'Year'}</label>
                   {yearMode === 'financial' ? (
                     <select className="form-select form-select-sm" value={financialYear} onChange={(e) => setFinancialYear(e.target.value)}>
-                      {financialYearOptions.map((fy) => (
-                        <option key={fy} value={fy}>FY {fy}</option>
-                      ))}
+                      {financialYearOptions.map((fy) => <option key={fy} value={fy}>FY {fy}</option>)}
                     </select>
                   ) : (
                     <select className="form-select form-select-sm" value={year} onChange={(e) => setYear(e.target.value)}>
-                      {yearOptions.map((y) => (
-                        <option key={y} value={y}>{y}</option>
-                      ))}
+                      {yearOptions.map((y) => <option key={y} value={y}>{y}</option>)}
                     </select>
                   )}
                 </div>
               </>
             )}
 
-            <div style={{ flex: '1.2 1 150px', minWidth: '140px' }}>
+            <div className="col-12 col-sm-4 col-md-3 col-lg-3">
               <label className="form-label small fw-semibold mb-1">Branch</label>
               <select
                 className="form-select form-select-sm"
                 value={branchFilter}
                 disabled={!isSuperAdmin && Boolean(fixedBranch)}
-                onChange={(e) => {
-                  setBranchFilter(e.target.value);
-                  setFirmCode('ALL');
-                }}
+                onChange={(e) => { setBranchFilter(e.target.value); setFirmCode('ALL'); setStandardFilter('ALL'); }}
               >
                 {!isSuperAdmin && fixedBranch ? (
                   <option value={fixedBranch}>{fixedBranch}</option>
                 ) : (
                   <>
                     <option value="ALL">All Branches</option>
-                    <option value="Mangalvar Peth">Mangalvar Peth</option>
+                    <option value="Mangalvar Peth">Mangalwar Peth</option>
                     <option value="Tarabai Park">Tarabai Park</option>
                   </>
                 )}
               </select>
             </div>
 
-            <div style={{ flex: '1.8 1 210px', minWidth: '190px' }}>
+            <div className="col-12 col-md-4 col-lg-5">
               <label className="form-label small fw-semibold mb-1">Firm Selection</label>
-              <select className="form-select form-select-sm" value={firmCode} onChange={(e) => setFirmCode(e.target.value)}>
-                <option value="ALL">
-                  {branchFilter !== 'ALL' ? `All ${branchFilter} Firms` : 'All Firms'}
-                </option>
+              <select className="form-select form-select-sm" value={firmCode} onChange={(e) => { setFirmCode(e.target.value); setStandardFilter('ALL'); }}>
+                <option value="ALL">{branchFilter !== 'ALL' ? `All ${branchFilter} Firms` : 'All 4 Firms'}</option>
                 {availableFirms.map((f) => (
-                  <option key={f.firm_code} value={f.firm_code}>{f.display_name}</option>
+                  <option key={f.firm_code} value={f.firm_code}>
+                    {f.firm_name} — {f.branch === 'Mangalvar Peth' ? f.timing : f.standards.join(', ')}
+                  </option>
                 ))}
               </select>
             </div>
 
-            <div style={{ flex: '0.8 1 95px', minWidth: '92px' }}>
+            <div className="col-6 col-sm-4 col-md-2">
               <label className="form-label small fw-semibold mb-1">Std</label>
               <select className="form-select form-select-sm" value={standardFilter} onChange={(e) => setStandardFilter(e.target.value)}>
                 <option value="ALL">All</option>
-                <option value="11th">11th</option>
-                <option value="12th">12th</option>
+                {availableStandards.map((std) => <option key={std} value={std}>{std}</option>)}
               </select>
             </div>
 
-            <div style={{ flex: '0.9 1 105px', minWidth: '100px' }}>
+            <div className="col-6 col-sm-4 col-md-2">
               <label className="form-label small fw-semibold mb-1">Batch</label>
               <select className="form-select form-select-sm" value={batchFilter} onChange={(e) => setBatchFilter(e.target.value)}>
                 <option value="ALL">All</option>
@@ -636,7 +587,7 @@ export default function FirmFinancialReportsPanel({
               </select>
             </div>
 
-            <div style={{ flex: '0.9 1 105px', minWidth: '100px' }}>
+            <div className="col-12 col-sm-4 col-md-2">
               <label className="form-label small fw-semibold mb-1">Mode</label>
               <select className="form-select form-select-sm" value={paymentMode} onChange={(e) => setPaymentMode(e.target.value)}>
                 <option value="ALL">All</option>
@@ -644,28 +595,99 @@ export default function FirmFinancialReportsPanel({
                 <option value="Online">Online</option>
               </select>
             </div>
+
+            {reportType === 'student_fees' && (
+              <div className="col-6 col-md-2">
+                <label className="form-label small fw-semibold mb-1">Fee Status</label>
+                <select className="form-select form-select-sm" value={studentFeeStatus} onChange={(e) => setStudentFeeStatus(e.target.value)}>
+                  <option value="ALL">All Statuses</option>
+                  <option value="Fully Paid">Fully Paid</option>
+                  <option value="Partially Paid">Partially Paid</option>
+                  <option value="Unpaid">Unpaid</option>
+                </select>
+              </div>
+            )}
+
+            {reportType === 'teacher_salary' && (
+              <div className="col-6 col-md-2">
+                <label className="form-label small fw-semibold mb-1">Salary Status</label>
+                <select className="form-select form-select-sm" value={teacherSalaryStatus} onChange={(e) => setTeacherSalaryStatus(e.target.value)}>
+                  <option value="ALL">All Statuses</option>
+                  <option value="Fully Paid">Fully Paid</option>
+                  <option value="Partially Paid">Partially Paid</option>
+                  <option value="Unpaid">Unpaid</option>
+                </select>
+              </div>
+            )}
+
+            {reportType === 'staff_salary' && (
+              <div className="col-6 col-md-2">
+                <label className="form-label small fw-semibold mb-1">Salary Status</label>
+                <select className="form-select form-select-sm" value={staffSalaryStatus} onChange={(e) => setStaffSalaryStatus(e.target.value)}>
+                  <option value="ALL">All Statuses</option>
+                  <option value="Fully Paid">Fully Paid</option>
+                  <option value="Partially Paid">Partially Paid</option>
+                  <option value="Unpaid">Unpaid</option>
+                </select>
+              </div>
+            )}
+
+            <div className={`col-12 ${(reportType === 'student_fees' || reportType === 'teacher_salary' || reportType === 'staff_salary') ? 'col-md-4' : 'col-md-6'}`}>
+              <label className="form-label small fw-semibold mb-1">Search Name / ID / Receipt</label>
+              <div className="input-group input-group-sm">
+                <input
+                  type="text"
+                  className="form-control"
+                  placeholder="Name, ID, REC..."
+                  value={searchText}
+                  onChange={(e) => setSearchText(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') handleGenerateReport(true); }}
+                />
+                <button type="button" className="btn btn-outline-secondary" onClick={() => handleGenerateReport(true)} title="Apply search">
+                  <Search size={13} />
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       </div>
 
-      {/* Dedicated Separate Excel Exports Bar (Monthly & Yearly across All Categories) */}
+      {/* Historical Data Reconciliation Alert */}
+      {discrepancies.length > 0 && (
+        <div className="p-3 bg-warning-subtle border border-warning rounded-3">
+          <div className="d-flex align-items-center justify-content-between flex-wrap gap-2">
+            <div className="d-flex align-items-center gap-2 text-warning-emphasis fw-semibold small">
+              <AlertTriangle size={16} />
+              <span>{discrepancies.length} Historical Data Reconciliation Notice(s) detected (verified receipts only are counted in totals).</span>
+            </div>
+            <button type="button" className="btn btn-xs btn-outline-warning text-dark fw-semibold" onClick={() => setShowDiscrepancies((v) => !v)}>
+              {showDiscrepancies ? 'Hide Details' : 'Review Notices'}
+            </button>
+          </div>
+          {showDiscrepancies && (
+            <ul className="mb-0 mt-2 small text-dark ps-3">
+              {discrepancies.map((d, i) => (
+                <li key={i}><strong>[{d.type}] {d.entity}:</strong> {d.message}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
+      {/* Separate Excel Workbooks Bar (Monthly & Yearly) */}
       <div className="sa-card p-3.5 bg-white border rounded-4 shadow-xs">
         <div className="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-2 mb-2.5">
           <div className="d-flex align-items-center gap-2">
             <FileSpreadsheet size={17} className="text-success" />
-            <span className="fw-bold text-sa-charcoal" style={{ fontSize: '13.5px' }}>
-              Separate Excel Workbooks — Monthly &amp; Yearly
-            </span>
+            <span className="fw-bold text-sa-charcoal" style={{ fontSize: '13.5px' }}>Separate Excel Workbooks — Monthly &amp; Yearly</span>
           </div>
-          <span className="text-muted small">
-            Each workbook includes Consolidated Summary, Monthly Breakdown, dedicated category sheets &amp; {branchFilter !== 'ALL' ? branchFilter : 'all scoped'} firm sheets
-          </span>
+          <span className="text-muted small">Pre-computed INR totals (Protected-View safe) • Strict category isolation • Firm tabs included</span>
         </div>
         <div className="row g-2">
           {[
+            { id: 'student_fees', title: 'Student Fee Collection Report' },
             { id: 'teacher_salary', title: 'Teacher Salary Report' },
             { id: 'staff_salary', title: 'Staff Salary Report' },
-            { id: 'student_fees', title: 'Student Fee Collection Report' },
             { id: 'consolidated', title: 'Consolidated Financial Report' }
           ].map((item) => (
             <div key={item.id} className="col-12 col-sm-6 col-xl-3">
@@ -674,8 +696,7 @@ export default function FirmFinancialReportsPanel({
                 <div className="d-flex gap-1.5">
                   <button
                     type="button"
-                    className={`btn btn-xs flex-fill fw-semibold d-inline-flex align-items-center justify-content-center gap-1 ${reportPeriod === 'monthly' ? 'btn-outline-danger' : 'btn-outline-secondary'
-                      }`}
+                    className={`btn btn-xs flex-fill fw-semibold d-inline-flex align-items-center justify-content-center gap-1 ${reportPeriod === 'monthly' ? 'btn-outline-danger' : 'btn-outline-secondary'}`}
                     style={{ fontSize: '11.5px', padding: '4px 8px' }}
                     disabled={Boolean(downloadingKey)}
                     onClick={() => handleDownloadSpecificExcel(item.id, 'monthly')}
@@ -685,8 +706,7 @@ export default function FirmFinancialReportsPanel({
                   </button>
                   <button
                     type="button"
-                    className={`btn btn-xs flex-fill fw-semibold d-inline-flex align-items-center justify-content-center gap-1 ${reportPeriod === 'yearly' ? 'btn-outline-success' : 'btn-outline-secondary'
-                      }`}
+                    className={`btn btn-xs flex-fill fw-semibold d-inline-flex align-items-center justify-content-center gap-1 ${reportPeriod === 'yearly' ? 'btn-outline-success' : 'btn-outline-secondary'}`}
                     style={{ fontSize: '11.5px', padding: '4px 8px' }}
                     disabled={Boolean(downloadingKey)}
                     onClick={() => handleDownloadSpecificExcel(item.id, 'yearly')}
@@ -699,245 +719,161 @@ export default function FirmFinancialReportsPanel({
             </div>
           ))}
         </div>
-
-        {/* Download Separate Excel Files By Every Filter Dimension */}
-        <div className="mt-3 pt-3 border-top">
-          <div className="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-2 mb-2">
-            <span className="fw-bold text-sa-charcoal" style={{ fontSize: '12.5px' }}>
-              Download Separate Excel Files By Filter ({reportPeriod === 'monthly' ? 'Monthly' : 'Yearly'} • {REPORT_CATEGORIES.find((c) => c.id === reportType)?.label || reportType}):
-            </span>
-            <span className="text-muted" style={{ fontSize: '11px' }}>
-              Generates individual .xlsx files for each value in the chosen filter
-            </span>
-          </div>
-          <div className="d-flex flex-wrap gap-2">
-            {[
-              { id: 'firm', label: `Each Firm Separately (${availableFirms.length} files)` },
-              ...(isSuperAdmin && (!fixedBranch || fixedBranch === 'ALL')
-                ? [{ id: 'branch', label: 'Each Branch Separately (MP & TP)' }]
-                : []),
-              { id: 'standard', label: 'Each Std Separately (11th & 12th)' },
-              { id: 'batch', label: 'Each Batch Separately (PCM, PCB, PCMB)' },
-              { id: 'mode', label: 'Each Mode Separately (Cash & Online)' },
-              { id: 'category', label: 'All 4 Categories Separately' }
-            ].map((btn) => (
-              <button
-                key={btn.id}
-                type="button"
-                className="btn btn-xs btn-outline-primary fw-semibold d-inline-flex align-items-center gap-1.5"
-                style={{ fontSize: '11.5px', padding: '5px 10px' }}
-                disabled={Boolean(downloadingKey)}
-                onClick={() => handleDownloadSeparateByFilter(btn.id)}
-              >
-                <FileSpreadsheet size={12} />
-                <span>{downloadingKey === `split_filter_${btn.id}` ? 'Downloading...' : btn.label}</span>
-              </button>
-            ))}
-          </div>
-        </div>
       </div>
 
-      {/* Dedicated Separate Excel Files Per Firm (Fees Collected vs Salary Disbursed — Monthly & Yearly) */}
-      <div className="sa-card p-3.5 bg-white border rounded-4 shadow-xs">
-        <div className="d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-2 mb-3">
-          <div>
-            <div className="d-flex align-items-center gap-2">
-              <Building2 size={17} className="text-sa-primary" />
-              <span className="fw-bold text-sa-charcoal" style={{ fontSize: '13.8px' }}>
-                Separate Firm-wise Excel Files — Monthly &amp; Yearly (Fee Collected vs Salary Disbursed)
-              </span>
-            </div>
-            <span className="text-muted small d-block mt-0.5">
-              Download an individual sophisticated Excel (.xlsx) file per firm with Period &amp; Yearly Total Collected, Salary Disbursed from that firm, Monthly Ledger, and Cash Handover details.
-            </span>
+      {/* Organized KPI Card Sections */}
+      {showStudentSection && (
+        <div>
+          <div className="small fw-bold text-muted text-uppercase mb-2" style={{ fontSize: '11px', letterSpacing: '0.04em' }}>
+            Student Fee Collection KPIs
           </div>
-          <div className="d-flex flex-wrap gap-2">
-            <button
-              type="button"
-              className="btn btn-sm btn-outline-danger fw-semibold d-inline-flex align-items-center gap-1.5"
-              disabled={Boolean(downloadingKey)}
-              onClick={() => handleDownloadAllFirmsSeparately('monthly')}
-            >
-              <FileSpreadsheet size={14} />
-              <span>
-                {downloadingKey === 'all_firms_separate_monthly'
-                  ? 'Downloading Monthly...'
-                  : `All ${availableFirms.length} Firms Monthly (.xlsx)`}
-              </span>
-            </button>
-            <button
-              type="button"
-              className="btn btn-sm btn-success fw-semibold d-inline-flex align-items-center gap-1.5"
-              disabled={Boolean(downloadingKey)}
-              onClick={() => handleDownloadAllFirmsSeparately('yearly')}
-            >
-              <FileSpreadsheet size={14} />
-              <span>
-                {downloadingKey === 'all_firms_separate_yearly'
-                  ? 'Downloading Yearly...'
-                  : `All ${availableFirms.length} Firms Yearly (.xlsx)`}
-              </span>
-            </button>
-          </div>
-        </div>
-
-        <div className="row g-2.5">
-          {availableFirms.map((f) => {
-            const bPeriod = reportData?.by_firm?.[f.firm_code] || {};
-            const bYearly = reportData?.yearly_by_firm?.[f.firm_code] || bPeriod;
-            const periodFees = Number(bPeriod.fee_total || 0);
-            const periodSal = Number(bPeriod.total_salary_expense || 0);
-            const yearlyFees = Number(bYearly.fee_total || 0);
-            const yearlySal = Number(bYearly.total_salary_expense || 0);
-            const mKey = `firm_${f.firm_code}_monthly`;
-            const yKey = `firm_${f.firm_code}_yearly`;
-
-            return (
-              <div key={f.firm_code} className="col-12 col-md-6 col-xl-3">
-                <div className="p-3 border rounded-3 bg-light-subtle h-100 d-flex flex-column justify-content-between gap-2">
-                  <div>
-                    <div className="fw-bold text-sa-charcoal" style={{ fontSize: '12.8px' }}>
-                      {f.firm_name}
-                    </div>
-                    <div className="text-muted mb-2" style={{ fontSize: '11px' }}>
-                      {f.branch} • {f.timing}
-                    </div>
-                    <div className="p-2 rounded-2 bg-white border mb-1.5" style={{ fontSize: '11.2px' }}>
-                      <div className="d-flex justify-content-between">
-                        <span className="text-muted">Period Collected:</span>
-                        <strong className="text-success">{fmtINR(periodFees)}</strong>
-                      </div>
-                      <div className="d-flex justify-content-between">
-                        <span className="text-muted">Period Salary Paid:</span>
-                        <strong className="text-danger">{fmtINR(periodSal)}</strong>
-                      </div>
-                    </div>
-                    <div className="p-2 rounded-2 bg-white border" style={{ fontSize: '11.2px' }}>
-                      <div className="fw-semibold text-sa-charcoal mb-0.5" style={{ fontSize: '10.5px' }}>
-                        Yearly Total ({reportData?.year_label || year}):
-                      </div>
-                      <div className="d-flex justify-content-between">
-                        <span className="text-muted">Yearly Collected:</span>
-                        <strong className="text-success">{fmtINR(yearlyFees)}</strong>
-                      </div>
-                      <div className="d-flex justify-content-between">
-                        <span className="text-muted">Yearly Disbursed:</span>
-                        <strong className="text-danger">{fmtINR(yearlySal)}</strong>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="d-flex gap-1.5 mt-1">
-                    <button
-                      type="button"
-                      className="btn btn-xs flex-fill fw-semibold btn-outline-danger d-inline-flex align-items-center justify-content-center gap-1"
-                      style={{ fontSize: '11.2px', padding: '5px 8px' }}
-                      disabled={Boolean(downloadingKey)}
-                      onClick={() => handleDownloadFirmSeparateExcel(f, 'monthly')}
-                    >
-                      <FileSpreadsheet size={12} />
-                      <span>{downloadingKey === mKey ? 'Exporting...' : 'Monthly .xlsx'}</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-xs flex-fill fw-semibold btn-outline-success d-inline-flex align-items-center justify-content-center gap-1"
-                      style={{ fontSize: '11.2px', padding: '5px 8px' }}
-                      disabled={Boolean(downloadingKey)}
-                      onClick={() => handleDownloadFirmSeparateExcel(f, 'yearly')}
-                    >
-                      <FileSpreadsheet size={12} />
-                      <span>{downloadingKey === yKey ? 'Exporting...' : 'Yearly .xlsx'}</span>
-                    </button>
+          <div className="row g-2.5">
+            {[
+              { label: 'Registered Students', val: summary.total_students || 0, color: '#334155', isInt: true },
+              { label: 'Fully Paid', val: summary.fully_paid_students || 0, color: '#16A34A', isInt: true },
+              { label: 'Partially Paid', val: summary.partially_paid_students || 0, color: '#D97706', isInt: true },
+              { label: 'Unpaid Students', val: summary.unpaid_students || 0, color: '#DC2626', isInt: true },
+              { label: 'Total Assigned Fees', val: summary.total_assigned_fees || 0, color: '#334155' },
+              { label: 'Approved Discounts', val: summary.total_approved_discounts || 0, color: '#7C3AED' },
+              { label: 'Final Payable Fees', val: summary.total_payable_fees || 0, color: '#1D4ED8' },
+              { label: 'Total Fees Collected', val: summary.total_fees_collected || 0, color: '#16A34A' },
+              { label: 'Cash Collection', val: summary.total_cash_collection || 0, color: '#D97706' },
+              { label: 'Online Collection', val: summary.total_online_collection || 0, color: '#2563EB' },
+              { label: 'Total Pending Fees', val: summary.total_pending_fees || 0, color: '#DC2626' }
+            ].map((k) => (
+              <div key={k.label} className="col-6 col-sm-4 col-lg-3 col-xl-2">
+                <div className="p-2.5 bg-white border rounded-3 shadow-2xs h-100 overflow-hidden position-relative">
+                  <div className="position-absolute top-0 start-0 end-0" style={{ height: '3px', backgroundColor: k.color }} />
+                  <div className="text-muted fw-semibold mt-0.5" style={{ fontSize: '10.8px' }}>{k.label}</div>
+                  <div className="fw-extrabold fs-6 mt-0.5" style={{ color: k.color }}>
+                    {k.isInt ? Number(k.val).toLocaleString('en-IN') : fmtINR(k.val)}
                   </div>
                 </div>
               </div>
-            );
-          })}
+            ))}
+          </div>
         </div>
-      </div>
+      )}
 
-      {/* 6 Financial Summary KPI Cards */}
-      <div className="row g-3">
-        <div className="col-12 col-sm-6 col-lg-4 col-xl-2">
-          <div className="p-3 bg-white border rounded-3 shadow-2xs h-100" style={{ borderTop: '3px solid #16A34A' }}>
-            <div className="d-flex justify-content-between align-items-center mb-1">
-              <span className="text-muted fw-semibold" style={{ fontSize: '11.5px' }}>Total Fees Collected</span>
-              <IndianRupee size={15} className="text-success" />
-            </div>
-            <div className="fw-extrabold fs-5 text-success">{fmtINR(summary.total_fees_collected)}</div>
+      {showTeacherSection && (
+        <div>
+          <div className="small fw-bold text-muted text-uppercase mb-2" style={{ fontSize: '11px', letterSpacing: '0.04em' }}>
+            Teacher Salary KPIs
+          </div>
+          <div className="row g-2.5">
+            {[
+              { label: 'Total Teachers', val: summary.total_teachers || 0, color: '#334155', isInt: true },
+              { label: 'Salary Payable', val: summary.total_teacher_salary_payable || 0, color: '#1D4ED8' },
+              { label: 'Salary Paid (Total)', val: summary.total_teacher_salary_paid || 0, color: '#8B1216' },
+              { label: 'Paid in Cash', val: summary.total_teacher_salary_cash || 0, color: '#D97706' },
+              { label: 'Paid Online', val: summary.total_teacher_salary_online || 0, color: '#2563EB' },
+              { label: 'Pending Teacher Salary', val: summary.total_pending_teacher_salary || 0, color: '#DC2626' }
+            ].map((k) => (
+              <div key={k.label} className="col-6 col-sm-4 col-xl-2">
+                <div className="p-2.5 bg-white border rounded-3 shadow-2xs h-100 overflow-hidden position-relative">
+                  <div className="position-absolute top-0 start-0 end-0" style={{ height: '3px', backgroundColor: k.color }} />
+                  <div className="text-muted fw-semibold mt-0.5" style={{ fontSize: '10.8px' }}>{k.label}</div>
+                  <div className="fw-extrabold fs-6 mt-0.5" style={{ color: k.color }}>
+                    {k.isInt ? Number(k.val).toLocaleString('en-IN') : fmtINR(k.val)}
+                  </div>
+                </div>
+              </div>
+            ))}
           </div>
         </div>
-        <div className="col-12 col-sm-6 col-lg-4 col-xl-2">
-          <div className="p-3 bg-white border rounded-3 shadow-2xs h-100" style={{ borderTop: '3px solid #D97706' }}>
-            <div className="d-flex justify-content-between align-items-center mb-1">
-              <span className="text-muted fw-semibold" style={{ fontSize: '11.5px' }}>Total Cash Collection</span>
-              <Wallet size={15} className="text-warning" />
-            </div>
-            <div className="fw-extrabold fs-5 text-warning-emphasis">{fmtINR(summary.total_cash_collection)}</div>
-          </div>
-        </div>
-        <div className="col-12 col-sm-6 col-lg-4 col-xl-2">
-          <div className="p-3 bg-white border rounded-3 shadow-2xs h-100" style={{ borderTop: '3px solid #2563EB' }}>
-            <div className="d-flex justify-content-between align-items-center mb-1">
-              <span className="text-muted fw-semibold" style={{ fontSize: '11.5px' }}>Total Online Collection</span>
-              <CreditCard size={15} className="text-primary" />
-            </div>
-            <div className="fw-extrabold fs-5 text-primary">{fmtINR(summary.total_online_collection)}</div>
-          </div>
-        </div>
-        <div className="col-12 col-sm-6 col-lg-4 col-xl-2">
-          <div className="p-3 bg-white border rounded-3 shadow-2xs h-100" style={{ borderTop: '3px solid #8B1216' }}>
-            <div className="d-flex justify-content-between align-items-center mb-1">
-              <span className="text-muted fw-semibold" style={{ fontSize: '11.5px' }}>Teacher Salary Paid</span>
-              <Users size={15} style={{ color: '#8B1216' }} />
-            </div>
-            <div className="fw-extrabold fs-5" style={{ color: '#8B1216' }}>{fmtINR(summary.total_teacher_salary_paid)}</div>
-          </div>
-        </div>
-        <div className="col-12 col-sm-6 col-lg-4 col-xl-2">
-          <div className="p-3 bg-white border rounded-3 shadow-2xs h-100" style={{ borderTop: '3px solid #7C3AED' }}>
-            <div className="d-flex justify-content-between align-items-center mb-1">
-              <span className="text-muted fw-semibold" style={{ fontSize: '11.5px' }}>Staff Salary Paid</span>
-              <Briefcase size={15} style={{ color: '#7C3AED' }} />
-            </div>
-            <div className="fw-extrabold fs-5" style={{ color: '#7C3AED' }}>{fmtINR(summary.total_staff_salary_paid)}</div>
-          </div>
-        </div>
-        <div className="col-12 col-sm-6 col-lg-4 col-xl-2">
-          <div className="p-3 bg-white border rounded-3 shadow-2xs h-100" style={{ borderTop: '3px solid #DC2626' }}>
-            <div className="d-flex justify-content-between align-items-center mb-1">
-              <span className="text-muted fw-semibold" style={{ fontSize: '11.5px' }}>Total Salary Expenses</span>
-              <TrendingDown size={15} className="text-danger" />
-            </div>
-            <div className="fw-extrabold fs-5 text-danger">{fmtINR(summary.total_salary_expenses)}</div>
-          </div>
-        </div>
-      </div>
+      )}
 
-      {/* Category Data Views */}
+      {showStaffSection && (
+        <div>
+          <div className="small fw-bold text-muted text-uppercase mb-2" style={{ fontSize: '11px', letterSpacing: '0.04em' }}>
+            Non-Teaching Staff Salary KPIs
+          </div>
+          <div className="row g-2.5">
+            {[
+              { label: 'Total Staff Members', val: summary.total_staff || 0, color: '#334155', isInt: true },
+              { label: 'Salary Payable', val: summary.total_staff_salary_payable || 0, color: '#1D4ED8' },
+              { label: 'Salary Paid (Total)', val: summary.total_staff_salary_paid || 0, color: '#7C3AED' },
+              { label: 'Paid in Cash', val: summary.total_staff_salary_cash || 0, color: '#D97706' },
+              { label: 'Paid Online', val: summary.total_staff_salary_online || 0, color: '#2563EB' },
+              { label: 'Pending Staff Salary', val: summary.total_pending_staff_salary || 0, color: '#DC2626' }
+            ].map((k) => (
+              <div key={k.label} className="col-6 col-sm-4 col-xl-2">
+                <div className="p-2.5 bg-white border rounded-3 shadow-2xs h-100 overflow-hidden position-relative">
+                  <div className="position-absolute top-0 start-0 end-0" style={{ height: '3px', backgroundColor: k.color }} />
+                  <div className="text-muted fw-semibold mt-0.5" style={{ fontSize: '10.8px' }}>{k.label}</div>
+                  <div className="fw-extrabold fs-6 mt-0.5" style={{ color: k.color }}>
+                    {k.isInt ? Number(k.val).toLocaleString('en-IN') : fmtINR(k.val)}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {showSummarySection && (
+        <div>
+          <div className="small fw-bold text-muted text-uppercase mb-2" style={{ fontSize: '11px', letterSpacing: '0.04em' }}>
+            Firm Financial Summary ({reportData?.balance_label || 'Net Fee Collection After Salary Expenses'})
+          </div>
+          <div className="row g-2.5">
+            {[
+              { label: 'Total Income Received', val: summary.total_income || 0, color: '#16A34A' },
+              { label: 'Cash Income / Expenses', val: `${fmtINR(summary.total_cash_collection)} / ${fmtINR(summary.total_cash_expenses)}`, color: '#D97706', raw: true },
+              { label: 'Online Income / Expenses', val: `${fmtINR(summary.total_online_collection)} / ${fmtINR(summary.total_online_expenses)}`, color: '#2563EB', raw: true },
+              { label: 'Total Salary Expenses', val: summary.total_salary_expenses || 0, color: '#DC2626' },
+              { label: 'Total Pending Salary', val: summary.total_pending_salary || 0, color: '#B45309' },
+              { label: 'Net Fee Collection After Salary', val: summary.net_surplus || 0, color: (summary.net_surplus || 0) >= 0 ? '#059669' : '#DC2626' },
+              { label: 'Expected After Pending Salary', val: summary.expected_surplus_after_pending_salary || 0, color: (summary.expected_surplus_after_pending_salary || 0) >= 0 ? '#0D9488' : '#DC2626' },
+              { label: 'Net Cash Movement', val: summary.net_cash_movement || 0, color: '#334155' },
+              { label: 'Net Online Movement', val: summary.net_online_movement || 0, color: '#334155' }
+            ].map((k) => (
+              <div key={k.label} className="col-6 col-sm-4 col-lg-3 col-xl-2">
+                <div className="p-2.5 bg-white border rounded-3 shadow-2xs h-100 overflow-hidden position-relative">
+                  <div className="position-absolute top-0 start-0 end-0" style={{ height: '3px', backgroundColor: k.color }} />
+                  <div className="text-muted fw-semibold mt-0.5" style={{ fontSize: '10.6px' }}>{k.label}</div>
+                  <div className="fw-extrabold mt-0.5" style={{ color: k.color, fontSize: k.raw ? '12px' : '15px' }}>
+                    {k.raw ? k.val : fmtINR(k.val)}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+          {(summary.unallocated_teacher_salary_pending > 0 || summary.unallocated_staff_salary_pending > 0) && (
+            <div className="small text-warning-emphasis mt-2">
+              <strong>Note:</strong> Unallocated pending salary obligations (no assigned firm): Teacher {fmtINR(summary.unallocated_teacher_salary_pending)}, Staff {fmtINR(summary.unallocated_staff_salary_pending)}.
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* VIEW 1 & 2: Complete 24-Row Consolidated Financial Matrix + Firm Cards */}
       {reportData && (reportType === 'consolidated' || reportType === 'firm_wise') && (
-        <div className="sa-card p-4 bg-white border rounded-4 shadow-xs">
-          <h5 className="fw-bold text-sa-charcoal mb-3 fs-6">
-            {displayedFirms.length === 4
-              ? 'Consolidated Four-Firm Financial Matrix'
-              : branchFilter !== 'ALL'
-                ? `Consolidated ${branchFilter} Financial Matrix`
-                : 'Consolidated Financial Matrix'}{' '}
-            ({reportData.period_label})
-          </h5>
+        <div className="sa-card p-3 p-md-4 bg-white border rounded-4 shadow-xs">
+          <div className="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-3">
+            <h5 className="fw-bold text-sa-charcoal m-0 fs-6">
+              Consolidated Firm-Wise Financial Matrix ({reportData.period_label})
+            </h5>
+            <div className="d-flex flex-wrap gap-2">
+              <button type="button" className="btn btn-xs btn-outline-danger fw-semibold" disabled={Boolean(downloadingKey)} onClick={() => handleDownloadAllFirmsSeparately('monthly')}>
+                All Firms Monthly (.xlsx)
+              </button>
+              <button type="button" className="btn btn-xs btn-success fw-semibold" disabled={Boolean(downloadingKey)} onClick={() => handleDownloadAllFirmsSeparately('yearly')}>
+                All Firms Yearly (.xlsx)
+              </button>
+            </div>
+          </div>
           <div className="table-responsive">
-            <table className="table table-bordered table-hover align-middle mb-0" style={{ fontSize: '13px' }}>
+            <table className="table table-bordered table-hover table-sm align-middle mb-0" style={{ fontSize: '12.5px' }}>
               <thead className="table-light">
                 <tr>
                   <th className="fw-bold">Financial Category</th>
                   {displayedFirms.map((f) => (
                     <th key={f.firm_code} className="text-end fw-bold">
                       {f.firm_name}
-                      <br />
-                      <span className="text-muted fw-normal small">
-                        {f.branch === 'Mangalvar Peth'
-                          ? `(Mangalwar • ${f.timing.replace(' Batch', '')})`
-                          : `(Tarabai • ${f.standards.join(', ')})`}
-                      </span>
+                      <div className="text-muted fw-normal" style={{ fontSize: '10.5px' }}>
+                        {f.branch === 'Mangalvar Peth' ? f.timing : `${f.branch} • ${f.standards.join(', ')}`}
+                      </div>
                     </th>
                   ))}
                   <th className="text-end fw-bold bg-warning-subtle">Combined Total</th>
@@ -945,15 +881,23 @@ export default function FirmFinancialReportsPanel({
               </thead>
               <tbody>
                 {(reportData.consolidated_rows || []).map((row) => {
-                  const isHighlight = row.category === 'Total Salary Expense' || row.category === 'Student Fee Collection';
-                  const rowTotal = displayedFirms.reduce((acc, f) => acc + Number(row[f.firm_code] || 0), 0);
+                  const isNet = row.category.includes('Net Financial Surplus') || row.category.includes('Expected Surplus');
+                  const isSubtotal = ['Final Payable Fees', 'Total Fees Collected', 'Total Teacher Salary Paid', 'Total Staff Salary Paid', 'Total Salary Expenses', 'Total Income', 'Total Actual Expenses'].includes(row.category);
+                  const rowClass = isNet ? 'table-success fw-bold' : (isSubtotal ? 'table-warning fw-bold' : '');
                   return (
-                    <tr key={row.category} className={isHighlight ? 'table-warning fw-bold' : ''}>
-                      <td className="fw-semibold">{row.category}</td>
-                      {displayedFirms.map((f) => (
-                        <td key={f.firm_code} className="text-end">{fmtINR(row[f.firm_code])}</td>
-                      ))}
-                      <td className="text-end fw-bold bg-warning-subtle">{fmtINR(rowTotal)}</td>
+                    <tr key={row.category} className={rowClass}>
+                      <td className={isNet || isSubtotal ? 'fw-bold' : 'fw-semibold'}>{row.category}</td>
+                      {displayedFirms.map((f) => {
+                        const val = row[f.firm_code] ?? 0;
+                        return (
+                          <td key={f.firm_code} className={`text-end ${val < 0 ? 'text-danger' : ''}`}>
+                            {row.is_currency === false ? Number(val).toLocaleString('en-IN') : fmtINR(val)}
+                          </td>
+                        );
+                      })}
+                      <td className={`text-end fw-bold bg-warning-subtle ${row.combined_total < 0 ? 'text-danger' : ''}`}>
+                        {row.is_currency === false ? Number(row.combined_total).toLocaleString('en-IN') : fmtINR(row.combined_total)}
+                      </td>
                     </tr>
                   );
                 })}
@@ -965,24 +909,36 @@ export default function FirmFinancialReportsPanel({
             <div className="row g-3 mt-3">
               {displayedFirms.map((f) => {
                 const b = reportData.by_firm?.[f.firm_code] || {};
-                const netBal = Number(b.fee_total || 0) - Number(b.total_salary_expense || 0);
+                const y = reportData.yearly_by_firm?.[f.firm_code] || b;
                 return (
                   <div key={f.firm_code} className="col-12 col-md-6">
-                    <div className="p-3.5 border rounded-3 bg-light-subtle h-100">
-                      <div className="d-flex justify-content-between align-items-start mb-2 pb-2 border-bottom">
-                        <div>
-                          <h6 className="fw-bold text-sa-charcoal m-0">{f.display_name}</h6>
-                          <span className="small text-muted">{f.timing} • Standards: {f.standards.join(', ')}</span>
+                    <div className="p-3.5 border rounded-3 bg-light-subtle h-100 d-flex flex-column justify-content-between gap-2">
+                      <div>
+                        <div className="d-flex justify-content-between align-items-start mb-2 pb-2 border-bottom">
+                          <div>
+                            <h6 className="fw-bold text-sa-charcoal m-0">{f.display_name}</h6>
+                            <span className="small text-muted">{f.timing} • {b.student_count || 0} Students</span>
+                          </div>
+                          <span className={`badge ${b.net_surplus >= 0 ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger'}`}>
+                            Net: {fmtINR(b.net_surplus)}
+                          </span>
                         </div>
-                        <span className={`badge ${netBal >= 0 ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger'}`}>
-                          Net: {fmtINR(netBal)}
-                        </span>
+                        <div className="row g-1.5 small">
+                          <div className="col-12 col-sm-6">Income (Cash / Online): <strong className="text-success">{fmtINR(b.fee_cash)} / {fmtINR(b.fee_online)}</strong></div>
+                          <div className="col-12 col-sm-6">Pending Fees: <strong className="text-danger">{fmtINR(b.student_pending_fees)}</strong></div>
+                          <div className="col-12 col-sm-6">Teacher Paid / Pending: <strong>{fmtINR(b.teacher_salary_total)} / {fmtINR(b.teacher_salary_pending)}</strong></div>
+                          <div className="col-12 col-sm-6">Staff Paid / Pending: <strong>{fmtINR(b.staff_salary_total)} / {fmtINR(b.staff_salary_pending)}</strong></div>
+                          <div className="col-12 col-sm-6">Expected After Pending: <strong>{fmtINR(b.expected_surplus_after_pending_salary)}</strong></div>
+                          <div className="col-12 col-sm-6">Yearly Income / Exp: <strong>{fmtINR(y.fee_total)} / {fmtINR(y.total_salary_expense)}</strong></div>
+                        </div>
                       </div>
-                      <div className="row g-2 small">
-                        <div className="col-6">Fee Collection: <strong className="text-success">{fmtINR(b.fee_total)}</strong> ({b.fee_count || 0} txns)</div>
-                        <div className="col-6">Cash / Online: <strong>{fmtINR(b.fee_cash)}</strong> / <strong>{fmtINR(b.fee_online)}</strong></div>
-                        <div className="col-6">Teacher Salary: <strong className="text-danger">{fmtINR(b.teacher_salary_total)}</strong></div>
-                        <div className="col-6">Staff Salary: <strong className="text-danger">{fmtINR(b.staff_salary_total)}</strong></div>
+                      <div className="d-flex gap-2 mt-2">
+                        <button type="button" className="btn btn-xs btn-outline-danger flex-fill fw-semibold" disabled={Boolean(downloadingKey)} onClick={() => handleDownloadFirmSeparateExcel(f, 'monthly')}>
+                          Monthly .xlsx
+                        </button>
+                        <button type="button" className="btn btn-xs btn-outline-success flex-fill fw-semibold" disabled={Boolean(downloadingKey)} onClick={() => handleDownloadFirmSeparateExcel(f, 'yearly')}>
+                          Yearly .xlsx
+                        </button>
                       </div>
                     </div>
                   </div>
@@ -993,420 +949,300 @@ export default function FirmFinancialReportsPanel({
         </div>
       )}
 
-      {reportData && reportType === 'teacher_salary' && (
-        <div className="sa-card p-4 bg-white border rounded-4 shadow-xs">
-          <h5 className="fw-bold text-sa-charcoal mb-3 fs-6">
-            {reportPeriod === 'yearly'
-              ? `Teacher Salary Disbursement Report (${reportData.period_label} • Annual Summary)`
-              : `Teacher Salary Disbursement Report (${reportData.period_label} • Yearly Context: ${reportData.year_label})`}
-          </h5>
-          {reportData.teacher_salary?.teacher_wise?.length > 0 && (
-            <div className="table-responsive mb-4">
-              <table className="table table-sm table-bordered align-middle" style={{ fontSize: '12.5px' }}>
-                <thead className="table-light">
-                  <tr>
-                    <th>Teacher Name</th>
-                    <th>Employee ID</th>
-                    <th>Firm Name</th>
-                    <th>Branch</th>
-                    <th className="text-end">Cash Paid</th>
-                    <th className="text-end">Online Paid</th>
-                    <th className="text-end">Period Total</th>
-                    <th className="text-end">Yearly Total</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {reportData.teacher_salary.teacher_wise.map((tw, i) => (
-                    <tr key={i}>
-                      <td className="fw-semibold">{tw.teacher_name}</td>
-                      <td>{tw.employee_id}</td>
-                      <td>{tw.firm_name}</td>
-                      <td>{tw.branch}</td>
-                      <td className="text-end">{fmtINR(tw.cash_paid)}</td>
-                      <td className="text-end">{fmtINR(tw.online_paid)}</td>
-                      <td className="text-end fw-bold">{fmtINR(tw.period_total)}</td>
-                      <td className="text-end fw-bold text-primary">{fmtINR(tw.yearly_total)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-
-          <div className="table-responsive">
-            <table className="table table-sm table-striped align-middle" style={{ fontSize: '12.5px' }}>
-              <thead className="table-light">
-                <tr>
-                  <th>Date</th>
-                  <th>Teacher Name</th>
-                  <th>Employee ID</th>
-                  <th>Firm Name</th>
-                  <th>Std / Batch</th>
-                  <th>Salary Month</th>
-                  <th>Mode</th>
-                  <th>Txn Ref</th>
-                  <th className="text-end">Amount</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(reportData.teacher_salary?.rows || []).length === 0 ? (
-                  <tr><td colSpan={9} className="text-center text-muted py-4">No teacher salary disbursements match the selected filters.</td></tr>
-                ) : (
-                  reportData.teacher_salary.rows.map((r) => (
-                    <tr key={r.id}>
-                      <td>{r.payment_date}</td>
-                      <td className="fw-semibold">{r.teacher_name}</td>
-                      <td>{r.employee_id}</td>
-                      <td>{r.firm_name}</td>
-                      <td>{[r.standard, r.batch].filter(Boolean).join(' • ')}</td>
-                      <td>{r.salary_month}</td>
-                      <td><span className={`badge ${r.payment_mode === 'Cash' ? 'bg-warning-subtle text-warning-emphasis' : 'bg-primary-subtle text-primary'}`}>{r.payment_mode}</span></td>
-                      <td className="font-monospace small">{r.transaction_ref}</td>
-                      <td className="text-end fw-bold text-success">{fmtINR(r.salary_amount)}</td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      {reportData && reportType === 'staff_salary' && (
-        <div className="sa-card p-4 bg-white border rounded-4 shadow-xs">
-          <h5 className="fw-bold text-sa-charcoal mb-3 fs-6">
-            {reportPeriod === 'yearly'
-              ? `Non-Teaching Staff Salary Report (${reportData.period_label} • Annual Summary)`
-              : `Non-Teaching Staff Salary Report (${reportData.period_label} • Yearly Context: ${reportData.year_label})`}
-          </h5>
-          {reportData.staff_salary?.staff_wise?.length > 0 && (
-            <div className="table-responsive mb-4">
-              <table className="table table-sm table-bordered align-middle" style={{ fontSize: '12.5px' }}>
-                <thead className="table-light">
-                  <tr>
-                    <th>Staff Name</th>
-                    <th>Employee ID</th>
-                    <th>Designation</th>
-                    <th>Firm Name</th>
-                    <th className="text-end">Cash Paid</th>
-                    <th className="text-end">Online Paid</th>
-                    <th className="text-end">Period Total</th>
-                    <th className="text-end">Yearly Total</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {reportData.staff_salary.staff_wise.map((sw, i) => (
-                    <tr key={i}>
-                      <td className="fw-semibold">{sw.staff_name}</td>
-                      <td>{sw.employee_id}</td>
-                      <td>{sw.designation}</td>
-                      <td>{sw.firm_name}</td>
-                      <td className="text-end">{fmtINR(sw.cash_paid)}</td>
-                      <td className="text-end">{fmtINR(sw.online_paid)}</td>
-                      <td className="text-end fw-bold">{fmtINR(sw.period_total)}</td>
-                      <td className="text-end fw-bold text-primary">{fmtINR(sw.yearly_total)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-
-          <div className="table-responsive">
-            <table className="table table-sm table-striped align-middle" style={{ fontSize: '12.5px' }}>
-              <thead className="table-light">
-                <tr>
-                  <th>Date</th>
-                  <th>Staff Name</th>
-                  <th>Employee ID</th>
-                  <th>Designation</th>
-                  <th>Firm Name</th>
-                  <th>Salary Month</th>
-                  <th>Mode</th>
-                  <th>Txn Ref</th>
-                  <th className="text-end">Amount</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(reportData.staff_salary?.rows || []).length === 0 ? (
-                  <tr><td colSpan={9} className="text-center text-muted py-4">No staff salary disbursements match the selected filters.</td></tr>
-                ) : (
-                  reportData.staff_salary.rows.map((r) => (
-                    <tr key={r.id}>
-                      <td>{r.payment_date}</td>
-                      <td className="fw-semibold">{r.staff_name}</td>
-                      <td>{r.employee_id}</td>
-                      <td>{r.designation}</td>
-                      <td>{r.firm_name}</td>
-                      <td>{r.salary_month}</td>
-                      <td><span className={`badge ${r.payment_mode === 'Cash' ? 'bg-warning-subtle text-warning-emphasis' : 'bg-primary-subtle text-primary'}`}>{r.payment_mode}</span></td>
-                      <td className="font-monospace small">{r.transaction_ref}</td>
-                      <td className="text-end fw-bold text-success">{fmtINR(r.salary_amount)}</td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
+      {/* VIEW 3: Separate Firm-Wise Student-Wise Fee Collection Report (18 columns, incl. Unpaid!) */}
       {reportData && reportType === 'student_fees' && (
-        <div className="sa-card p-4 bg-white border rounded-4 shadow-xs">
-          <h5 className="fw-bold text-sa-charcoal mb-3 fs-6">
-            {reportPeriod === 'yearly'
-              ? `Firm-wise Student Fee Collection Report (${reportData.period_label} • Annual Summary)`
-              : `Firm-wise Student Fee Collection Report (${reportData.period_label} • Yearly Context: ${reportData.year_label})`}
-          </h5>
-          {reportData.student_fees?.standard_batch_summary?.length > 0 && (
-            <div className="table-responsive mb-4">
-              <table className="table table-sm table-bordered align-middle" style={{ fontSize: '12.5px' }}>
-                <thead className="table-light">
-                  <tr>
-                    <th>Firm Name</th>
-                    <th>Branch</th>
-                    <th>Standard</th>
-                    <th>Batch</th>
-                    <th className="text-end">Cash Total</th>
-                    <th className="text-end">Online Total</th>
-                    <th className="text-end">Total Collected</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {reportData.student_fees.standard_batch_summary.map((sb, i) => (
-                    <tr key={i}>
-                      <td className="fw-semibold">{sb.firm_name}</td>
-                      <td>{sb.branch}</td>
-                      <td>{sb.standard}</td>
-                      <td>{sb.batch}</td>
-                      <td className="text-end">{fmtINR(sb.cash_total)}</td>
-                      <td className="text-end">{fmtINR(sb.online_total)}</td>
-                      <td className="text-end fw-bold text-success">{fmtINR(sb.total_collected)}</td>
+        <div className="d-flex flex-column gap-3">
+          {studentGroups.map(({ firm, rows }) => (
+            <div key={firm.firm_code} className="sa-card p-4 bg-white border rounded-4 shadow-xs">
+              <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <div>
+                  <h5 className="fw-bold text-sa-charcoal m-0 fs-6">{firm.display_name} — Student-Wise Fee Collection</h5>
+                  <span className="text-muted small">{firm.timing} • {rows.length} student(s) (includes Fully Paid, Partially Paid &amp; Unpaid)</span>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-xs btn-outline-success fw-semibold d-inline-flex align-items-center gap-1"
+                  onClick={() => handleDownloadSpecificExcel('student_fees', reportPeriod)}
+                  disabled={Boolean(downloadingKey)}
+                >
+                  <FileSpreadsheet size={13} /> Download Excel (.xlsx)
+                </button>
+              </div>
+              <div className="table-responsive">
+                <table className="table table-sm table-bordered table-hover align-middle mb-0" style={{ fontSize: '11.5px', whiteSpace: 'nowrap' }}>
+                  <thead className="table-light">
+                    <tr>
+                      <th>Sr.</th>
+                      <th>Student ID</th>
+                      <th>Student Name</th>
+                      <th>Admission</th>
+                      <th>Branch</th>
+                      <th>Firm</th>
+                      <th>Std</th>
+                      <th>Batch</th>
+                      <th className="text-end">Assigned</th>
+                      <th className="text-end">Discount</th>
+                      <th className="text-end">Payable</th>
+                      <th className="text-end">Cash Paid</th>
+                      <th className="text-end">Online Paid</th>
+                      <th className="text-end">Total Paid</th>
+                      <th className="text-end">Pending</th>
+                      <th className="text-end">Period Col.</th>
+                      <th>Last Paid</th>
+                      <th>Status</th>
+                      <th>Details</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {rows.length === 0 ? (
+                      <tr><td colSpan={19} className="text-center text-muted py-4">No registered students under {firm.display_name} for the selected filters.</td></tr>
+                    ) : rows.map((r, i) => (
+                      <tr key={r.id}>
+                        <td>{i + 1}</td>
+                        <td className="font-monospace fw-semibold">{r.student_id}</td>
+                        <td className="fw-semibold">{r.student_name}</td>
+                        <td>{r.admission_date || '--'}</td>
+                        <td>{r.branch}</td>
+                        <td>{r.firm_name}</td>
+                        <td>{r.standard}</td>
+                        <td>{r.batch}</td>
+                        <td className="text-end">{fmtINR(r.total_assigned_fees)}</td>
+                        <td className="text-end text-muted">{fmtINR(r.approved_discount)}</td>
+                        <td className="text-end fw-semibold">{fmtINR(r.final_payable_fees)}</td>
+                        <td className="text-end">{fmtINR(r.cash_paid)}</td>
+                        <td className="text-end">{fmtINR(r.online_paid)}</td>
+                        <td className="text-end fw-bold text-success">{fmtINR(r.total_paid_fees)}</td>
+                        <td className="text-end fw-bold text-danger">{fmtINR(r.pending_fees)}</td>
+                        <td className="text-end fw-semibold text-primary">{fmtINR(r.period_collection)}</td>
+                        <td>{r.last_payment_date}</td>
+                        <td><span className={`badge ${statusBadgeClass(r.payment_status)}`}>{r.payment_status}</span></td>
+                        <td>
+                          <button type="button" className="btn btn-xs btn-outline-primary py-0 px-2 d-inline-flex align-items-center gap-1" onClick={() => setDetailModal({ kind: 'student', item: r })}>
+                            <Eye size={12} /> View
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
-          )}
-
-          {reportData.student_fees?.student_wise?.length > 0 && (
-            <div className="table-responsive mb-4">
-              <h6 className="fw-bold text-sa-charcoal mb-2" style={{ fontSize: '13px' }}>
-                Student-wise Fee Collection Summary ({reportPeriod === 'yearly' ? 'Annual Breakdown' : 'Period vs Yearly'})
-              </h6>
-              <table className="table table-sm table-bordered align-middle" style={{ fontSize: '12.5px' }}>
-                <thead className="table-light">
-                  <tr>
-                    <th>Student Name</th>
-                    <th>Student ID</th>
-                    <th>Firm Name</th>
-                    <th>Std / Batch</th>
-                    <th className="text-end">Cash Paid</th>
-                    <th className="text-end">Online Paid</th>
-                    <th className="text-end">Period Paid</th>
-                    <th className="text-end">Yearly Total</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {reportData.student_fees.student_wise.map((sw, i) => (
-                    <tr key={i}>
-                      <td className="fw-semibold">{sw.student_name}</td>
-                      <td>{sw.student_id}</td>
-                      <td>{sw.firm_name}</td>
-                      <td>{sw.standard} • {sw.batch}</td>
-                      <td className="text-end">{fmtINR(sw.cash_paid)}</td>
-                      <td className="text-end">{fmtINR(sw.online_paid)}</td>
-                      <td className="text-end fw-bold">{fmtINR(sw.period_total ?? sw.total_paid)}</td>
-                      <td className="text-end fw-bold text-primary">{fmtINR(sw.yearly_total ?? sw.total_paid)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-
-          <div className="table-responsive">
-            <table className="table table-sm table-striped align-middle" style={{ fontSize: '12.5px' }}>
-              <thead className="table-light">
-                <tr>
-                  <th>Date</th>
-                  <th>Receipt No</th>
-                  <th>Student Name</th>
-                  <th>Student ID</th>
-                  <th>Parent Name</th>
-                  <th>Firm Name</th>
-                  <th>Std / Batch</th>
-                  <th>Mode</th>
-                  <th>Txn Ref</th>
-                  <th className="text-end">Amount Paid</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(reportData.student_fees?.rows || []).length === 0 ? (
-                  <tr><td colSpan={10} className="text-center text-muted py-4">No fee collection transactions match the selected filters.</td></tr>
-                ) : (
-                  reportData.student_fees.rows.map((r) => (
-                    <tr key={r.id}>
-                      <td>{r.payment_date}</td>
-                      <td className="fw-bold">{r.receipt_number}</td>
-                      <td className="fw-semibold">{r.student_name}</td>
-                      <td>{r.student_id}</td>
-                      <td>{r.parent_name}</td>
-                      <td>{r.firm_name}</td>
-                      <td>{r.standard} • {r.batch}</td>
-                      <td><span className={`badge ${r.payment_mode === 'Cash' ? 'bg-warning-subtle text-warning-emphasis' : 'bg-primary-subtle text-primary'}`}>{r.payment_mode}</span></td>
-                      <td className="font-monospace small">{r.transaction_ref}</td>
-                      <td className="text-end fw-bold text-success">{fmtINR(r.amount_paid)}</td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+          ))}
         </div>
       )}
 
-      {/* Month-by-Month Summary Across Selected Year (Monthly highlights selected month; Yearly shows full 12-month audit) */}
-      {reportData?.monthly_breakdown?.length > 0 && (
-        <div className="sa-card p-4 bg-white border rounded-4 shadow-xs">
-          <div className="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2 mb-3">
-            <div>
-              <h5 className="fw-bold text-sa-charcoal m-0 fs-6">
-                Month-by-Month{' '}
-                {reportType === 'teacher_salary'
-                  ? 'Teacher Salary Breakdown'
-                  : reportType === 'staff_salary'
-                    ? 'Staff Salary Breakdown'
-                    : reportType === 'student_fees'
-                      ? 'Student Fee Collection Breakdown'
-                      : 'Financial Summary'}{' '}
-                ({reportData.year_label})
-              </h5>
-              <span className="text-muted small">
-                {reportPeriod === 'monthly'
-                  ? `Showing monthly comparison for ${reportData.year_label} (selected month highlighted)`
-                  : `Complete 12-month distribution for ${reportData.year_label}`}
-              </span>
+      {/* VIEW 4: Separate Firm-Wise Teacher Salary Report */}
+      {reportData && reportType === 'teacher_salary' && (
+        <div className="d-flex flex-column gap-3">
+          {teacherGroups.map(({ firm, rows }) => (
+            <div key={firm.firm_code} className="sa-card p-4 bg-white border rounded-4 shadow-xs">
+              <h5 className="fw-bold text-sa-charcoal mb-2 fs-6">{firm.display_name} — Teacher-Wise Salary Report ({rows.length})</h5>
+              <div className="table-responsive">
+                <table className="table table-sm table-bordered table-hover align-middle mb-0" style={{ fontSize: '11.5px', whiteSpace: 'nowrap' }}>
+                  <thead className="table-light">
+                    <tr>
+                      <th>Sr.</th><th>Emp ID</th><th>Teacher Name</th><th>Designation</th><th>Branch</th>
+                      <th>Assigned Firm</th><th>Paying Firm</th><th>Salary Month</th>
+                      <th className="text-end">Net Payable</th><th className="text-end">Cash Paid</th>
+                      <th className="text-end">Online Paid</th><th className="text-end">Total Paid</th>
+                      <th className="text-end">Pending</th><th>Payment Date</th><th>Status</th><th>Details</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.length === 0 ? (
+                      <tr><td colSpan={16} className="text-center text-muted py-4">No teacher salary records under {firm.display_name}.</td></tr>
+                    ) : rows.map((r, i) => (
+                      <tr key={r.id}>
+                        <td>{i + 1}</td>
+                        <td className="font-monospace">{r.employee_id}</td>
+                        <td className="fw-semibold">{r.teacher_name}</td>
+                        <td>{r.designation}</td>
+                        <td>{r.branch}</td>
+                        <td>{r.assigned_firm}</td>
+                        <td>{r.paying_firm}</td>
+                        <td>{r.salary_month}</td>
+                        <td className="text-end fw-semibold">{fmtINR(r.net_payable)}</td>
+                        <td className="text-end">{fmtINR(r.cash_paid)}</td>
+                        <td className="text-end">{fmtINR(r.online_paid)}</td>
+                        <td className="text-end fw-bold text-success">{fmtINR(r.period_total)}</td>
+                        <td className="text-end fw-bold text-danger">{fmtINR(r.pending_salary)}</td>
+                        <td>{r.payment_date}</td>
+                        <td><span className={`badge ${statusBadgeClass(r.payment_status)}`}>{r.payment_status}</span></td>
+                        <td>
+                          <button type="button" className="btn btn-xs btn-outline-primary py-0 px-2 d-inline-flex align-items-center gap-1" onClick={() => setDetailModal({ kind: 'teacher', item: r })}>
+                            <Eye size={12} /> View
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
-            <span className={`badge rounded-pill px-3 py-1.5 ${reportPeriod === 'yearly' ? 'bg-success-subtle text-success' : 'bg-primary-subtle text-primary'}`}>
-              Mode: {reportPeriod === 'yearly' ? 'Yearly View' : 'Monthly View'}
-            </span>
-          </div>
+          ))}
+        </div>
+      )}
 
+      {/* VIEW 5: Separate Firm-Wise Staff Salary Report */}
+      {reportData && reportType === 'staff_salary' && (
+        <div className="d-flex flex-column gap-3">
+          {staffGroups.map(({ firm, rows }) => (
+            <div key={firm.firm_code} className="sa-card p-4 bg-white border rounded-4 shadow-xs">
+              <h5 className="fw-bold text-sa-charcoal mb-2 fs-6">{firm.display_name} — Non-Teaching Staff Salary Report ({rows.length})</h5>
+              <div className="table-responsive">
+                <table className="table table-sm table-bordered table-hover align-middle mb-0" style={{ fontSize: '11.5px', whiteSpace: 'nowrap' }}>
+                  <thead className="table-light">
+                    <tr>
+                      <th>Sr.</th><th>Emp ID</th><th>Staff Name</th><th>Designation</th><th>Branch</th>
+                      <th>Assigned Firm</th><th>Paying Firm</th><th>Salary Month</th>
+                      <th className="text-end">Net Payable</th><th className="text-end">Cash Paid</th>
+                      <th className="text-end">Online Paid</th><th className="text-end">Total Paid</th>
+                      <th className="text-end">Pending</th><th>Payment Date</th><th>Status</th><th>Details</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.length === 0 ? (
+                      <tr><td colSpan={16} className="text-center text-muted py-4">No staff salary records under {firm.display_name}.</td></tr>
+                    ) : rows.map((r, i) => (
+                      <tr key={r.id}>
+                        <td>{i + 1}</td>
+                        <td className="font-monospace">{r.employee_id}</td>
+                        <td className="fw-semibold">{r.staff_name}</td>
+                        <td>{r.designation}</td>
+                        <td>{r.branch}</td>
+                        <td>{r.assigned_firm}</td>
+                        <td>{r.paying_firm}</td>
+                        <td>{r.salary_month}</td>
+                        <td className="text-end fw-semibold">{fmtINR(r.net_payable)}</td>
+                        <td className="text-end">{fmtINR(r.cash_paid)}</td>
+                        <td className="text-end">{fmtINR(r.online_paid)}</td>
+                        <td className="text-end fw-bold text-success">{fmtINR(r.period_total)}</td>
+                        <td className="text-end fw-bold text-danger">{fmtINR(r.pending_salary)}</td>
+                        <td>{r.payment_date}</td>
+                        <td><span className={`badge ${statusBadgeClass(r.payment_status)}`}>{r.payment_status}</span></td>
+                        <td>
+                          <button type="button" className="btn btn-xs btn-outline-primary py-0 px-2 d-inline-flex align-items-center gap-1" onClick={() => setDetailModal({ kind: 'staff', item: r })}>
+                            <Eye size={12} /> View
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* VIEW 6: Chronological Financial Transaction History */}
+      {reportData && reportType === 'transaction_history' && (
+        <div className="sa-card p-4 bg-white border rounded-4 shadow-xs">
+          <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div>
+              <h5 className="fw-bold text-sa-charcoal m-0 fs-6 d-flex align-items-center gap-2">
+                <History size={18} className="text-sa-primary" />
+                Financial Transaction History ({reportData.transaction_history?.length || 0} entries)
+              </h5>
+              <span className="text-muted small">Cumulative net transaction movement (no opening balance configured)</span>
+            </div>
+            <button
+              type="button"
+              className="btn btn-sm btn-outline-success fw-semibold d-inline-flex align-items-center gap-1.5"
+              onClick={() => handleDownloadSpecificExcel('transaction_history', reportPeriod)}
+              disabled={Boolean(downloadingKey)}
+            >
+              <FileSpreadsheet size={14} /> Export Transaction History (.xlsx)
+            </button>
+          </div>
           <div className="table-responsive">
-            <table className="table table-sm table-bordered table-hover align-middle mb-0" style={{ fontSize: '12.5px' }}>
+            <table className="table table-sm table-bordered table-hover align-middle mb-0" style={{ fontSize: '11.5px', whiteSpace: 'nowrap' }}>
               <thead className="table-light">
                 <tr>
-                  <th>Month</th>
-                  {reportType === 'teacher_salary' ? (
-                    <>
-                      <th className="text-end">Cash Paid</th>
-                      <th className="text-end">Online Paid</th>
-                      <th className="text-end bg-warning-subtle">Total Teacher Salary</th>
-                    </>
-                  ) : reportType === 'staff_salary' ? (
-                    <>
-                      <th className="text-end">Cash Paid</th>
-                      <th className="text-end">Online Paid</th>
-                      <th className="text-end bg-warning-subtle">Total Staff Salary</th>
-                    </>
-                  ) : reportType === 'student_fees' ? (
-                    <>
-                      <th className="text-end">Cash Collection</th>
-                      <th className="text-end">Online Collection</th>
-                      <th className="text-end bg-warning-subtle">Total Fee Collection</th>
-                    </>
-                  ) : (
-                    <>
-                      <th className="text-end">Fee Cash</th>
-                      <th className="text-end">Fee Online</th>
-                      <th className="text-end">Total Fees</th>
-                      <th className="text-end">Teacher Salary</th>
-                      <th className="text-end">Staff Salary</th>
-                      <th className="text-end">Total Salary</th>
-                      <th className="text-end bg-warning-subtle">Net Balance</th>
-                    </>
-                  )}
+                  <th>Date &amp; Time (IST)</th><th>Firm</th><th>Branch</th><th>Type</th><th>Category</th>
+                  <th>Name</th><th>Description</th><th>Ref / Receipt</th><th>Mode</th>
+                  <th className="text-end">Incoming</th><th className="text-end">Outgoing</th>
+                  <th>Status</th><th>Processed By</th><th className="text-end">Cumulative Net</th>
                 </tr>
               </thead>
               <tbody>
-                {reportData.monthly_breakdown.map((m) => (
-                  <tr key={m.month_key} className={m.is_selected ? 'table-warning fw-bold' : ''}>
-                    <td>
-                      <span className="fw-semibold">{m.month_label}</span>
-                      {m.is_selected && (
-                        <span className="badge bg-danger ms-2" style={{ fontSize: '10px' }}>Selected</span>
-                      )}
+                {(reportData.transaction_history || []).length === 0 ? (
+                  <tr><td colSpan={14} className="text-center text-muted py-4">No financial transactions found in this period.</td></tr>
+                ) : reportData.transaction_history.map((t) => (
+                  <tr key={t.transaction_id}>
+                    <td>{t.datetime}</td>
+                    <td>{t.firm_name}</td>
+                    <td>{t.branch}</td>
+                    <td>{t.transaction_type}</td>
+                    <td>{t.category}</td>
+                    <td className="fw-semibold">{t.party_name}</td>
+                    <td>{t.description}</td>
+                    <td className="font-monospace">{t.reference}</td>
+                    <td><span className={`badge ${t.payment_mode === 'Cash' ? 'bg-warning-subtle text-warning-emphasis' : 'bg-primary-subtle text-primary'}`}>{t.payment_mode}</span></td>
+                    <td className="text-end text-success fw-semibold">
+                      {t.incoming_amount > 0 ? <span className="d-inline-flex align-items-center gap-0.5"><ArrowDownLeft size={11} />{fmtINR(t.incoming_amount)}</span> : '₹ 0'}
                     </td>
-                    {reportType === 'teacher_salary' ? (
-                      <>
-                        <td className="text-end">{fmtINR(m.teacher_salary_cash)}</td>
-                        <td className="text-end">{fmtINR(m.teacher_salary_online)}</td>
-                        <td className="text-end fw-bold bg-warning-subtle">{fmtINR(m.teacher_salary_total)}</td>
-                      </>
-                    ) : reportType === 'staff_salary' ? (
-                      <>
-                        <td className="text-end">{fmtINR(m.staff_salary_cash)}</td>
-                        <td className="text-end">{fmtINR(m.staff_salary_online)}</td>
-                        <td className="text-end fw-bold bg-warning-subtle">{fmtINR(m.staff_salary_total)}</td>
-                      </>
-                    ) : reportType === 'student_fees' ? (
-                      <>
-                        <td className="text-end">{fmtINR(m.fee_cash)}</td>
-                        <td className="text-end">{fmtINR(m.fee_online)}</td>
-                        <td className="text-end fw-bold text-success bg-warning-subtle">{fmtINR(m.fee_total)}</td>
-                      </>
-                    ) : (
-                      <>
-                        <td className="text-end">{fmtINR(m.fee_cash)}</td>
-                        <td className="text-end">{fmtINR(m.fee_online)}</td>
-                        <td className="text-end text-success fw-semibold">{fmtINR(m.fee_total)}</td>
-                        <td className="text-end text-danger">{fmtINR(m.teacher_salary_total)}</td>
-                        <td className="text-end text-danger">{fmtINR(m.staff_salary_total)}</td>
-                        <td className="text-end fw-semibold text-danger">{fmtINR(m.total_salary_expense)}</td>
-                        <td className={`text-end fw-bold bg-warning-subtle ${m.net_surplus >= 0 ? 'text-success' : 'text-danger'}`}>
-                          {fmtINR(m.net_surplus)}
-                        </td>
-                      </>
-                    )}
+                    <td className="text-end text-danger fw-semibold">
+                      {t.outgoing_amount > 0 ? <span className="d-inline-flex align-items-center gap-0.5"><ArrowUpRight size={11} />{fmtINR(t.outgoing_amount)}</span> : '₹ 0'}
+                    </td>
+                    <td><span className={`badge ${statusBadgeClass(t.status)}`}>{t.status}</span></td>
+                    <td>{t.processed_by}</td>
+                    <td className={`text-end fw-bold ${t.cumulative_net_movement < 0 ? 'text-danger' : 'text-dark'}`}>{fmtINR(t.cumulative_net_movement)}</td>
                   </tr>
                 ))}
               </tbody>
-              <tfoot className="table-light fw-bold">
-                <tr>
-                  <td>Yearly Total ({reportData.year_label})</td>
-                  {reportType === 'teacher_salary' ? (
-                    <>
-                      <td className="text-end">{fmtINR(reportData.monthly_breakdown.reduce((a, b) => a + b.teacher_salary_cash, 0))}</td>
-                      <td className="text-end">{fmtINR(reportData.monthly_breakdown.reduce((a, b) => a + b.teacher_salary_online, 0))}</td>
-                      <td className="text-end bg-warning-subtle">{fmtINR(reportData.monthly_breakdown.reduce((a, b) => a + b.teacher_salary_total, 0))}</td>
-                    </>
-                  ) : reportType === 'staff_salary' ? (
-                    <>
-                      <td className="text-end">{fmtINR(reportData.monthly_breakdown.reduce((a, b) => a + b.staff_salary_cash, 0))}</td>
-                      <td className="text-end">{fmtINR(reportData.monthly_breakdown.reduce((a, b) => a + b.staff_salary_online, 0))}</td>
-                      <td className="text-end bg-warning-subtle">{fmtINR(reportData.monthly_breakdown.reduce((a, b) => a + b.staff_salary_total, 0))}</td>
-                    </>
-                  ) : reportType === 'student_fees' ? (
-                    <>
-                      <td className="text-end">{fmtINR(reportData.monthly_breakdown.reduce((a, b) => a + b.fee_cash, 0))}</td>
-                      <td className="text-end">{fmtINR(reportData.monthly_breakdown.reduce((a, b) => a + b.fee_online, 0))}</td>
-                      <td className="text-end bg-warning-subtle text-success">{fmtINR(reportData.monthly_breakdown.reduce((a, b) => a + b.fee_total, 0))}</td>
-                    </>
-                  ) : (
-                    <>
-                      <td className="text-end">{fmtINR(reportData.monthly_breakdown.reduce((a, b) => a + b.fee_cash, 0))}</td>
-                      <td className="text-end">{fmtINR(reportData.monthly_breakdown.reduce((a, b) => a + b.fee_online, 0))}</td>
-                      <td className="text-end text-success">{fmtINR(reportData.monthly_breakdown.reduce((a, b) => a + b.fee_total, 0))}</td>
-                      <td className="text-end text-danger">{fmtINR(reportData.monthly_breakdown.reduce((a, b) => a + b.teacher_salary_total, 0))}</td>
-                      <td className="text-end text-danger">{fmtINR(reportData.monthly_breakdown.reduce((a, b) => a + b.staff_salary_total, 0))}</td>
-                      <td className="text-end text-danger">{fmtINR(reportData.monthly_breakdown.reduce((a, b) => a + b.total_salary_expense, 0))}</td>
-                      <td className="text-end bg-warning-subtle">{fmtINR(reportData.monthly_breakdown.reduce((a, b) => a + b.net_surplus, 0))}</td>
-                    </>
-                  )}
-                </tr>
-              </tfoot>
             </table>
+          </div>
+        </div>
+      )}
+
+      {/* View Details Modal (Installment & Payout History) */}
+      {detailModal && (
+        <div className="modal d-block" tabIndex="-1" style={{ backgroundColor: 'rgba(15,23,42,0.55)' }} onClick={() => setDetailModal(null)}>
+          <div className="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-content border-0 shadow-lg rounded-4">
+              <div className="modal-header border-bottom">
+                <h6 className="modal-title fw-bold">
+                  {detailModal.kind === 'student'
+                    ? `Fee Payment History — ${detailModal.item.student_name} (${detailModal.item.student_id})`
+                    : `Salary Payment History — ${detailModal.item.employee_name} (${detailModal.item.employee_id})`}
+                </h6>
+                <button type="button" className="btn btn-sm btn-light rounded-circle p-1" onClick={() => setDetailModal(null)}><X size={16} /></button>
+              </div>
+              <div className="modal-body">
+                <div className="table-responsive">
+                  <table className="table table-sm table-bordered align-middle mb-0" style={{ fontSize: '12px' }}>
+                    <thead className="table-light">
+                      {detailModal.kind === 'student' ? (
+                        <tr>
+                          <th>Date</th><th>Receipt No</th><th>Receiving Firm</th><th>Mode</th><th>Ref</th><th className="text-end">Amount</th><th>Status</th><th>Collected By</th>
+                        </tr>
+                      ) : (
+                        <tr>
+                          <th>Date</th><th>Salary Month</th><th>Paying Firm</th><th>Mode</th><th>Ref</th><th className="text-end">Amount</th><th>Status</th><th>Remarks</th>
+                        </tr>
+                      )}
+                    </thead>
+                    <tbody>
+                      {(detailModal.item.payment_history || []).length === 0 ? (
+                        <tr><td colSpan={8} className="text-center text-muted py-3">No payment transactions recorded yet.</td></tr>
+                      ) : (detailModal.item.payment_history || []).map((h, i) => (
+                        <tr key={h.id || i}>
+                          <td>{h.payment_date || '--'}</td>
+                          <td className="font-monospace">{detailModal.kind === 'student' ? h.receipt_number : h.salary_month}</td>
+                          <td>{detailModal.kind === 'student' ? h.receiving_firm : h.paying_firm}</td>
+                          <td>{h.payment_mode_detail || h.payment_mode}</td>
+                          <td className="font-monospace">{h.transaction_ref || '--'}</td>
+                          <td className="text-end fw-bold">{fmtINR(h.amount)}</td>
+                          <td><span className={`badge ${statusBadgeClass(h.status)}`}>{h.status}</span></td>
+                          <td>{detailModal.kind === 'student' ? h.collected_by : (h.remarks || '--')}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       )}

@@ -166,7 +166,12 @@ export const examService = {
           teacher_id: exam.teacher_id || '',
           teacher_name: exam.teacher_name || '',
           target_student_id: exam.target_student_id || '',
-          target_student_name: exam.target_student_name || ''
+          target_student_name: exam.target_student_name || '',
+          whatsapp_status: exam.whatsapp_status || 'Pending',
+          whatsapp_sent_count: Number(exam.whatsapp_sent_count || 0),
+          whatsapp_attempted_count: Number(exam.whatsapp_attempted_count || 0),
+          whatsapp_last_error: exam.whatsapp_last_error || '',
+          sms_status: exam.sms_status || 'Pending'
         };
       });
 
@@ -249,7 +254,12 @@ export const examService = {
       notify_teacher_id: data.notifyTeacherId || data.notify_teacher_id || '',
       notify_teacher_name: data.notifyTeacherName || data.notify_teacher_name || '',
       target_student_id: data.target_student_id || data.targetStudentId || '',
-      target_student_name: data.target_student_name || data.targetStudentName || ''
+      target_student_name: data.target_student_name || data.targetStudentName || '',
+      academic_batch: data.academicBatch || data.academic_batch || '',
+      session: data.session || '',
+      notify_parents: data.notify_parents !== false,
+      notify_whatsapp: data.notify_whatsapp ?? data.notifyWhatsApp ?? true,
+      notify_sms: data.notify_sms ?? data.notifySMS ?? true
     };
 
     const res = await api.post('/exams', payload);

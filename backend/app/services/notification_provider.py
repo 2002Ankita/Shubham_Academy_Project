@@ -1,8 +1,10 @@
 import os
 import logging
 from typing import Optional
+from app.services.notification_service import notification_service
 
 logger = logging.getLogger(__name__)
+
 
 class NotificationProvider:
     def __init__(self):
@@ -13,15 +15,22 @@ class NotificationProvider:
     async def send_sms(self, to_mobile: str, message: str) -> dict:
         """
         Sends an SMS to the specified mobile number.
-        Returns a dict with 'status' (e.g. Sent, Failed) and 'response' string.
+        Uses Fast2SMS bulkV2 automatically when FAST2SMS_API_KEY is configured,
+        or falls back to mock/twilio depending on NOTIFICATION_PROVIDER.
         """
+        if notification_service.fast2sms_api_key:
+            res = await notification_service.send_sms(to_mobile, message)
+            return {
+                "status": "Sent" if res.get("success") else "Failed",
+                "response": str(res.get("message", "")),
+            }
+
         if self.provider_type == "mock":
             logger.info(f"[MOCK SMS] To: {to_mobile}, Message: {message}")
             return {"status": "Sent", "response": "Mock success"}
 
         if self.provider_type == "twilio":
             try:
-                # Requires twilio library, normally imported here
                 logger.info(f"Sending Twilio SMS to {to_mobile}")
                 return {"status": "Sent", "response": "Twilio SID"}
             except Exception as e:

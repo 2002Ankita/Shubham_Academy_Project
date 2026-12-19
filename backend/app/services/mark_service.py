@@ -137,6 +137,11 @@ async def _format_exam(exam: Exam) -> dict:
         "teacher_name": getattr(exam, "teacher_name", "") or teacher_name,
         "target_student_id": getattr(exam, "target_student_id", "") or "",
         "target_student_name": getattr(exam, "target_student_name", "") or "",
+        "whatsapp_status": getattr(exam, "whatsapp_status", "Pending") or "Pending",
+        "whatsapp_sent_count": int(getattr(exam, "whatsapp_sent_count", 0) or 0),
+        "whatsapp_attempted_count": int(getattr(exam, "whatsapp_attempted_count", 0) or 0),
+        "whatsapp_last_error": getattr(exam, "whatsapp_last_error", None),
+        "sms_status": getattr(exam, "sms_status", "Pending") or "Pending",
         "status": computed_status
     }
 
@@ -463,6 +468,114 @@ async def create_exam(exam_in: ExamCreate, user=None) -> dict:
                 await notification_service.send_sms(teacher.mobile_number, sms_text)
             except Exception as e:
                 print(f"Teacher exam SMS alert skipped: {e}")
+
+        # Dispatch Fast2SMS WhatsApp Template 47904 (test_schedule_notification) to Parents
+        whatsapp_sent_count = 0
+        whatsapp_attempted_count = 0
+        whatsapp_status = "Pending"
+        whatsapp_last_error = None
+        should_send_wa = (getattr(exam_in, "notify_parents", True) is not False) and (getattr(exam_in, "notify_whatsapp", True) is not False)
+        if not should_send_wa:
+            whatsapp_status = "Disabled"
+        else:
+            try:
+                import asyncio
+                from app.services.notification_service import notification_service
+                from app.core.branch_config import (
+                    student_matches_filters,
+                    parse_student_branch_batch,
+                    normalize_academic_batch,
+                    normalize_session,
+                )
+
+                if not notification_service.fast2sms_api_key:
+                    whatsapp_status = "Pending"
+                    whatsapp_last_error = "Fast2SMS API key not configured"
+                else:
+                    all_students = await Student.find_all().to_list()
+                    target_students = []
+                    if target_sid:
+                        for st in all_students:
+                            if str(st.id) == str(target_sid) or str(getattr(st, "student_id", "") or "") == str(target_sid):
+                                target_students.append(st)
+                    else:
+                        ex_branch = getattr(exam, "branch", None)
+                        ex_batch = getattr(exam, "batch", None) or ""
+                        ex_acad_raw = (getattr(exam_in, "academic_batch", None) or "").strip() or ex_batch
+                        ex_acad_norm = normalize_academic_batch(ex_acad_raw) if any(k in ex_acad_raw.lower() for k in ("pcm", "pcb", "pcmb", "11", "12")) else None
+                        ex_sess_raw = (getattr(exam_in, "session", None) or "").strip() or ex_batch
+                        ex_sess_norm = normalize_session(ex_sess_raw)
+                        for st in all_students:
+                            if student_matches_filters(
+                                st,
+                                branch_filter=ex_branch,
+                                academic_batch_filter=ex_acad_norm,
+                                session_filter=ex_sess_norm,
+                            ):
+                                target_students.append(st)
+
+                    st_t_str = exam.start_time.strftime("%I:%M %p") if hasattr(exam.start_time, "strftime") else "10:00 AM"
+                    en_t_str = exam.end_time.strftime("%I:%M %p") if hasattr(exam.end_time, "strftime") else "12:00 PM"
+                    test_time_str = f"{st_t_str} - {en_t_str}"
+                    dur_str = exam.duration or _calculate_duration(exam.start_time, exam.end_time)
+
+                    tasks = []
+                    for st in target_students:
+                        parent_nums = notification_service.collect_student_parent_numbers(st)
+                        if not parent_nums:
+                            continue
+                        st_name = getattr(st, "full_name", None) or getattr(st, "name", None) or st.student_id or "Student"
+                        st_br, st_acad, _, st_std = parse_student_branch_batch(
+                            getattr(st, "branch", None),
+                            getattr(st, "batch", None),
+                            getattr(st, "academic_batch", None),
+                            getattr(st, "session", None),
+                        )
+                        tasks.append(
+                            notification_service.send_test_schedule_whatsapp(
+                                numbers=parent_nums,
+                                student_name=st_name,
+                                branch=exam.branch or st_br or "Tarabai Park",
+                                standard=exam.standard or st_std or "11th Science",
+                                batch=exam.batch or st_acad or "General",
+                                subject=exam.subject or exam.exam_name or "Test",
+                                test_date=date_str,
+                                test_time=test_time_str,
+                                test_duration=dur_str,
+                            )
+                        )
+                    if not tasks:
+                        whatsapp_status = "Pending"
+                        whatsapp_last_error = "No enrolled student parent numbers found for this batch"
+                    else:
+                        whatsapp_attempted_count = len(tasks)
+                        wa_results = await asyncio.gather(*tasks, return_exceptions=True)
+                        whatsapp_sent_count = sum(1 for r in wa_results if isinstance(r, dict) and r.get("success"))
+                        first_err = next(
+                            (r.get("message") for r in wa_results if isinstance(r, dict) and not r.get("success") and r.get("message")),
+                            None
+                        )
+                        if whatsapp_sent_count == whatsapp_attempted_count:
+                            whatsapp_status = "Delivered"
+                        elif whatsapp_sent_count > 0:
+                            whatsapp_status = "Partial"
+                            whatsapp_last_error = first_err
+                        else:
+                            whatsapp_status = "Pending"
+                            whatsapp_last_error = first_err or "Delivery failed or pending confirmation"
+            except Exception as wa_err:
+                whatsapp_status = "Pending"
+                whatsapp_last_error = str(wa_err)
+                print(f"Parent WhatsApp test schedule dispatch skipped: {wa_err}")
+
+        try:
+            exam.whatsapp_status = whatsapp_status
+            exam.whatsapp_sent_count = whatsapp_sent_count
+            exam.whatsapp_attempted_count = whatsapp_attempted_count
+            exam.whatsapp_last_error = whatsapp_last_error
+            await exam.save()
+        except Exception as save_err:
+            print(f"Could not persist exam whatsapp status: {save_err}")
     except Exception as e:
         print(f"Notice creation for scheduled exam skipped: {e}")
 

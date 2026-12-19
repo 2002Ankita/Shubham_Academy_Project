@@ -25,6 +25,11 @@ class ExamCreate(BaseModel):
     notify_teacher_name: Optional[str] = ""
     target_student_id: Optional[str] = ""
     target_student_name: Optional[str] = ""
+    academic_batch: Optional[str] = ""
+    session: Optional[str] = ""
+    notify_parents: Optional[bool] = True
+    notify_whatsapp: Optional[bool] = True
+    notify_sms: Optional[bool] = True
 
     @field_validator("exam_date", "start_time", "end_time", mode="before")
     @classmethod
@@ -60,6 +65,11 @@ class ExamResponse(ExamCreate):
     id: str
     status: str = "Scheduled"
     teacher_name: Optional[str] = ""
+    whatsapp_status: Optional[str] = "Pending"
+    whatsapp_sent_count: Optional[int] = 0
+    whatsapp_attempted_count: Optional[int] = 0
+    whatsapp_last_error: Optional[str] = None
+    sms_status: Optional[str] = "Pending"
 
 class MarkCreate(BaseModel):
     student_id: str

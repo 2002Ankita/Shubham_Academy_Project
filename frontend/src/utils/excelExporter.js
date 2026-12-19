@@ -5,6 +5,55 @@ import * as XLSX from 'xlsx';
  * with formatted headers, auto-adjusted column widths, and metadata.
  */
 
+const EXCEL_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+function sanitizeExcelFilename(rawName = 'Shubham_Academy_Report') {
+  const cleaned = String(rawName || 'Shubham_Academy_Report')
+    .replace(/\.xlsx$/i, '')
+    .replace(/[<>:"/\\|?*\x00-\x1F•₹()]+/g, '_')
+    .replace(/\s+/g, '_')
+    .replace(/_+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 120);
+  return `${cleaned || 'Shubham_Academy_Report'}.xlsx`;
+}
+
+/**
+ * Reliably trigger an .xlsx download in Edge/Chrome/Firefox even after async awaits.
+ */
+export function downloadWorkbookBlob(wb, filename = 'Shubham_Academy_Report.xlsx') {
+  const safeName = sanitizeExcelFilename(filename);
+  const wbout = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+  const blob = new Blob([wbout], { type: EXCEL_MIME });
+
+  if (typeof window !== 'undefined' && window.navigator && typeof window.navigator.msSaveOrOpenBlob === 'function') {
+    window.navigator.msSaveOrOpenBlob(blob, safeName);
+    return safeName;
+  }
+
+  const url = window.URL.createObjectURL(blob);
+  try {
+    window.dispatchEvent(new CustomEvent('sa:last-download', { detail: { filename: safeName, url } }));
+  } catch (_) {}
+
+  const link = document.createElement('a');
+  link.href = url;
+  link.setAttribute('download', safeName);
+  link.rel = 'noopener';
+  link.style.display = 'none';
+  document.body.appendChild(link);
+  link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));
+
+  setTimeout(() => {
+    try {
+      if (link.parentNode) link.parentNode.removeChild(link);
+      window.URL.revokeObjectURL(url);
+    } catch (_) { }
+  }, 60000);
+
+  return safeName;
+}
+
 export function exportToExcel({
   filename = 'Shubham_Classes_Report',
   sheetName = 'Report Data',
@@ -51,9 +100,7 @@ export function exportToExcel({
 
     XLSX.utils.book_append_sheet(wb, ws, sheetName.slice(0, 31));
 
-    const finalFileName = filename.endsWith('.xlsx') ? filename : `${filename}.xlsx`;
-    XLSX.writeFile(wb, finalFileName);
-    return true;
+    return downloadWorkbookBlob(wb, filename);
   } catch (err) {
     console.error('Error generating Excel report:', err);
     throw err;
@@ -68,6 +115,7 @@ export function exportStudentsToExcel(students = [], campus = 'All Campuses', pe
   const headers = [
     'Roll Number',
     'Student Name',
+    'Registered Firm',
     'Standard',
     'Academic Batch',
     'Campus Branch',
@@ -76,42 +124,123 @@ export function exportStudentsToExcel(students = [], campus = 'All Campuses', pe
     'Total Fees (₹)',
     'Fees Paid (₹)',
     'Balance Dues (₹)',
+    'Books Fee Total (₹)',
+    'Books Paid (₹)',
     'Admission Approval Status'
   ];
 
-  const rows = students.map(s => [
-    s.rollNumber || s.roll_number || s.student_id || 'N/A',
-    s.name || s.full_name || 'N/A',
-    s.standard || 'General',
-    s.academic_batch || s.batch || 'Regular',
-    s.branch || campus,
-    s.parentMobile || s.parent_mobile || s.contact_number || 'N/A',
-    s.admission_date ? new Date(s.admission_date).toLocaleDateString('en-GB') : 'N/A',
-    Number(s.totalFees || s.total_fees || 0),
-    Number(s.amountPaid || s.paid_fees || 0),
-    Number(s.pendingFees || s.balance_due || Math.max(0, (s.totalFees || s.total_fees || 0) - (s.amountPaid || s.paid_fees || 0))),
-    s.admission_approval_status || (s.admission_confirmation_status === 'CONFIRMED' ? 'Approved' : 'Pending Super Admin')
-  ]);
+  const rows = students.map(s => {
+    const firmDisp =
+      s.firm_name ||
+      s.center_type ||
+      s.institution_name ||
+      (String(s.branch || '').toLowerCase().includes('mangal')
+        ? (String(s.session || '').toLowerCase().includes('afternoon') ? 'Shubham Academy (Mangalwar Peth)' : 'Shubham Tutorial (Mangalwar Peth)')
+        : (String(s.standard || '').includes('11') ? 'Shubham Coaching Classes (Tarabai Park)' : 'Shubham Academy (Tarabai Park)'));
+    const tot = Number(s.totalFees || s.total_fees || 0);
+    const pd = Number(s.amountPaid || s.paid_fees || 0);
+    const due = Number(s.pendingFees ?? s.balance_due ?? Math.max(0, tot - pd));
+    return [
+      s.rollNumber || s.roll_number || s.student_id || 'N/A',
+      s.name || s.full_name || 'N/A',
+      firmDisp,
+      s.standard || 'General',
+      s.academic_batch || s.batch || 'Regular',
+      s.branch || campus,
+      s.parentMobile || s.parent_mobile || s.contact_number || 'N/A',
+      s.admission_date ? new Date(s.admission_date).toLocaleDateString('en-GB') : 'N/A',
+      tot,
+      pd,
+      due,
+      Number(s.booksFeeTotal || s.books_fee_total || 0),
+      Number(s.booksFeePaid || s.books_fee_paid || 0),
+      s.admission_approval_status || (s.admission_confirmation_status === 'CONFIRMED' ? 'Approved' : 'Pending Super Admin')
+    ];
+  });
 
-  const totalFee = rows.reduce((acc, r) => acc + (Number(r[7]) || 0), 0);
-  const totalPaid = rows.reduce((acc, r) => acc + (Number(r[8]) || 0), 0);
-  const totalDues = rows.reduce((acc, r) => acc + (Number(r[9]) || 0), 0);
-
-  const summary = [
-    ['TOTAL STUDENTS:', rows.length, '', '', '', '', 'SUMMARY TOTALS:', totalFee, totalPaid, totalDues, '']
-  ];
+  const totalFee = rows.reduce((acc, r) => acc + (Number(r[8]) || 0), 0);
+  const totalPaid = rows.reduce((acc, r) => acc + (Number(r[9]) || 0), 0);
+  const totalDues = rows.reduce((acc, r) => acc + (Number(r[10]) || 0), 0);
+  const totalBooks = rows.reduce((acc, r) => acc + (Number(r[11]) || 0), 0);
+  const totalBooksPaid = rows.reduce((acc, r) => acc + (Number(r[12]) || 0), 0);
 
   const safePeriod = periodLabel ? `_${periodLabel.replace(/[^a-zA-Z0-9]+/g, '_')}` : '';
-  return exportToExcel({
-    filename: `Shubham_Classes_Kolhapur_Students${safePeriod}_${new Date().toISOString().slice(0, 10)}`,
-    sheetName: 'Students Directory',
-    title: 'SHUBHAM CLASSES - KOLHAPUR',
-    subtitle: periodLabel ? `STUDENT ROSTER & FEE LEDGER AUDIT (${periodLabel.toUpperCase()})` : 'STUDENT ROSTER & FEE LEDGER AUDIT',
-    campus: periodLabel ? `${campus} | Period: ${periodLabel}` : campus,
-    headers,
-    rows,
-    summaryRows: summary
+  const wb = XLSX.utils.book_new();
+  const autoCols = (hdrs, dataRows) =>
+    hdrs.map((h, ci) => {
+      let maxL = String(h || '').length;
+      dataRows.forEach(r => {
+        const l = String(r[ci] ?? '').length;
+        if (l > maxL) maxL = l;
+      });
+      return { wch: Math.min(Math.max(maxL + 3, 12), 42) };
+    });
+
+  // Sheet 1: Firm-wise Summary
+  const firmAgg = {};
+  rows.forEach(r => {
+    const f = r[2] || 'Unassigned Firm';
+    if (!firmAgg[f]) {
+      firmAgg[f] = { firm: f, branch: r[5], count: 0, totalFee: 0, paid: 0, dues: 0, booksTotal: 0, booksPaid: 0 };
+    }
+    firmAgg[f].count += 1;
+    firmAgg[f].totalFee += Number(r[8]) || 0;
+    firmAgg[f].paid += Number(r[9]) || 0;
+    firmAgg[f].dues += Number(r[10]) || 0;
+    firmAgg[f].booksTotal += Number(r[11]) || 0;
+    firmAgg[f].booksPaid += Number(r[12]) || 0;
   });
+  const firmSumHeaders = ['Registered Firm', 'Branch', 'Students Count', 'Total Tuition Fees (₹)', 'Tuition Paid (₹)', 'Balance Dues (₹)', 'Books Total (₹)', 'Books Paid (₹)'];
+  const firmSumRows = Object.values(firmAgg).map(x => [x.firm, x.branch, x.count, x.totalFee, x.paid, x.dues, x.booksTotal, x.booksPaid]);
+  const wsSummary = XLSX.utils.aoa_to_sheet([
+    ['SHUBHAM CLASSES - KOLHAPUR'],
+    [periodLabel ? `FIRM-WISE REGISTERED STUDENTS SUMMARY (${periodLabel.toUpperCase()})` : 'FIRM-WISE REGISTERED STUDENTS SUMMARY'],
+    [`Generated: ${new Date().toLocaleString('en-GB')} | Campus: ${campus}`],
+    [],
+    firmSumHeaders,
+    ...firmSumRows,
+    [],
+    ['ALL FIRMS TOTAL', '', rows.length, totalFee, totalPaid, totalDues, totalBooks, totalBooksPaid]
+  ]);
+  wsSummary['!cols'] = autoCols(firmSumHeaders, firmSumRows);
+  XLSX.utils.book_append_sheet(wb, wsSummary, 'Firm-wise Summary');
+
+  // Sheet 2: Master Directory
+  const wsAll = XLSX.utils.aoa_to_sheet([
+    ['SHUBHAM CLASSES - KOLHAPUR'],
+    [periodLabel ? `STUDENT ROSTER & FEE LEDGER AUDIT (${periodLabel.toUpperCase()})` : 'STUDENT ROSTER & FEE LEDGER AUDIT'],
+    [`Generated: ${new Date().toLocaleString('en-GB')} | Campus: ${campus}`],
+    [],
+    headers,
+    ...rows,
+    [],
+    ['TOTAL STUDENTS:', rows.length, '', '', '', '', '', 'SUMMARY TOTALS:', totalFee, totalPaid, totalDues, totalBooks, totalBooksPaid, '']
+  ]);
+  wsAll['!cols'] = autoCols(headers, rows);
+  XLSX.utils.book_append_sheet(wb, wsAll, 'All Registered Students');
+
+  // Per-Firm Dedicated Sheets
+  Object.keys(firmAgg).forEach(firmName => {
+    const fRows = rows.filter(r => r[2] === firmName);
+    const fFee = fRows.reduce((a, r) => a + (Number(r[8]) || 0), 0);
+    const fPaid = fRows.reduce((a, r) => a + (Number(r[9]) || 0), 0);
+    const fDue = fRows.reduce((a, r) => a + (Number(r[10]) || 0), 0);
+    const wsFirm = XLSX.utils.aoa_to_sheet([
+      [`${firmName.toUpperCase()}`],
+      [`REGISTERED STUDENTS & FEE ROSTER (${fRows.length} Students)`],
+      [`Generated: ${new Date().toLocaleString('en-GB')}`],
+      [],
+      headers,
+      ...fRows,
+      [],
+      ['FIRM TOTAL:', fRows.length, '', '', '', '', '', '', fFee, fPaid, fDue, '', '', '']
+    ]);
+    wsFirm['!cols'] = autoCols(headers, fRows);
+    const safeTab = firmName.replace(/[\\/?*[\]:]/g, '').slice(0, 31) || 'Firm';
+    XLSX.utils.book_append_sheet(wb, wsFirm, safeTab);
+  });
+
+  return downloadWorkbookBlob(wb, `Shubham_Registered_Students_Firm_Wise${safePeriod}_${new Date().toISOString().slice(0, 10)}.xlsx`);
 }
 
 export function exportFeesToExcel(payments = [], campus = 'All Campuses', periodLabel = '') {
@@ -201,8 +330,7 @@ export function exportFeesToExcel(payments = [], campus = 'All Campuses', period
   });
   XLSX.utils.book_append_sheet(wb, wsLedger, 'Fee Collections');
 
-  XLSX.writeFile(wb, `Shubham_Classes_Kolhapur_Fees_Collection${safePeriod}_${new Date().toISOString().slice(0, 10)}.xlsx`);
-  return true;
+  return downloadWorkbookBlob(wb, `Shubham_Classes_Kolhapur_Fees_Collection${safePeriod}_${new Date().toISOString().slice(0, 10)}.xlsx`);
 }
 
 export function exportSalariesToExcel(salaries = [], campus = 'All Campuses', periodLabel = '') {
@@ -313,8 +441,7 @@ export function exportSalariesToExcel(salaries = [], campus = 'All Campuses', pe
   });
   XLSX.utils.book_append_sheet(wb, wsPayroll, 'Faculty Payroll');
 
-  XLSX.writeFile(wb, `Shubham_Classes_Kolhapur_Faculty_Payroll${safePeriod}_${new Date().toISOString().slice(0, 10)}.xlsx`);
-  return true;
+  return downloadWorkbookBlob(wb, `Shubham_Classes_Kolhapur_Faculty_Payroll${safePeriod}_${new Date().toISOString().slice(0, 10)}.xlsx`);
 }
 
 export function exportDiscountsToExcel(discounts = [], campus = 'All Campuses', periodLabel = '') {

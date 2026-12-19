@@ -34,6 +34,8 @@ class StaffSalaryPayment(Document):
     salary_amount: float
     payment_date: datetime = Field(default_factory=datetime.utcnow)
     payment_mode: str = "Cash"  # "Cash" or "Online"
+    payment_status: str = "SUCCESS"  # "SUCCESS", "REVERSED", "CANCELLED"
+    transaction_type: str = "STAFF_SALARY"  # "STAFF_SALARY", "REVERSAL"
     transaction_ref: str = "--"
     remarks: str = ""
     created_by: Optional[str] = None

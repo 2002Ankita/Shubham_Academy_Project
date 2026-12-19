@@ -802,10 +802,10 @@ export default function AdminDashboard() {
 
 {isSuperAdmin && (
                 <div
-                  className="btn-group p-0.5 rounded-pill bg-white border shadow-xs d-inline-flex align-items-center text-nowrap flex-shrink-0"
+                  className="btn-group p-0.5 rounded-pill bg-white border shadow-xs d-inline-flex flex-wrap align-items-center text-nowrap"
                   role="group"
                   aria-label="Campus quick switch"
-                  style={{ borderColor: '#E2E8F0', height: '32px' }}
+                  style={{ borderColor: '#E2E8F0', minHeight: '32px' }}
                 >
                   <button
                     type="button"

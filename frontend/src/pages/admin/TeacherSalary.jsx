@@ -364,6 +364,7 @@ export default function TeacherSalary() {
       toast.success(`Installment #${instNum} of ₹${Number(disburseForm.amount).toLocaleString()} (${disburseForm.paymentMode}) disbursed & Super Admin notified!`);
       setDisburseModalOpen(false);
       fetchSalaries();
+      window.dispatchEvent(new CustomEvent('sa:financial-updated', { detail: { type: 'teacher_salary' } }));
     } catch (err) {
       toast.error(err.response?.data?.detail || 'Failed to disburse salary.');
     }
@@ -448,6 +449,7 @@ export default function TeacherSalary() {
         remarks: ''
       }));
       fetchSalaries();
+      window.dispatchEvent(new CustomEvent('sa:financial-updated', { detail: { type: 'teacher_salary' } }));
     } catch (err) {
       toast.error(err.response?.data?.detail || 'Failed to record firm salary payment.');
     } finally {
@@ -678,7 +680,7 @@ export default function TeacherSalary() {
         </div>
 
         <div className="d-flex align-items-center gap-2 flex-wrap">
-          <div className="btn-group btn-group-sm" role="group" aria-label="Salary View Mode">
+          <div className="btn-group btn-group-sm sa-mobile-btn-wrap" role="group" aria-label="Salary View Mode">
             <button
               type="button"
               className={`btn fw-semibold ${viewMode === 'detailed' ? 'btn-dark' : 'btn-outline-secondary'}`}

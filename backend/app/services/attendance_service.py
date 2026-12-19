@@ -164,6 +164,41 @@ async def mark_attendance(attendance_in: AttendanceCreate) -> Attendance:
         subject=attendance_in.subject
     )
     await attendance.insert()
+
+    if student and str(attendance_in.status or "").strip().lower() == "absent":
+        try:
+            from app.services.notification_service import notification_service
+            from app.core.branch_config import parse_student_branch_batch
+
+            if notification_service.fast2sms_api_key:
+                parent_nums = notification_service.collect_student_parent_numbers(student)
+                if parent_nums:
+                    s_br, s_acad, s_sess, s_std = parse_student_branch_batch(
+                        b_branch, b_batch, b_academic_batch, b_session
+                    )
+                    s_name = getattr(student, "full_name", None) or getattr(student, "name", None) or student.student_id or "Student"
+                    dt_obj = attendance_in.date if hasattr(attendance_in.date, "strftime") else datetime.utcnow()
+                    slot_no = getattr(attendance_in, "lecture_slot", None)
+                    subj = attendance_in.subject or "Regular Lecture"
+                    subj_desc = f"{subj} (Lecture {slot_no})" if slot_no else subj
+                    lec_time = (
+                        "09:00 AM - 11:00 AM" if slot_no == 1 else (
+                            "11:00 AM - 01:00 PM" if slot_no == 2 else dt_obj.strftime("%I:%M %p")
+                        )
+                    )
+                    await notification_service.send_student_absence_whatsapp(
+                        numbers=parent_nums,
+                        student_name=s_name,
+                        branch=s_br or "Tarabai Park",
+                        standard=getattr(student, "standard", None) or s_std or "11th Science",
+                        batch=f"{s_acad} ({s_sess})" if s_sess else (s_acad or "General"),
+                        subject_or_lecture=subj_desc,
+                        date_str=dt_obj.strftime("%d-%m-%Y"),
+                        lecture_time=lec_time,
+                    )
+        except Exception as wa_err:
+            print(f"[mark_attendance] WhatsApp absence notice: {wa_err}")
+
     return attendance
 
 async def get_student_attendance(student_id: str) -> list[dict]:
@@ -1377,6 +1412,7 @@ async def save_batch_date_attendance(payload: dict) -> dict:
 
     saved_count = 0
     absent_count = 0
+    absence_dispatches = []
 
     for item in records:
         student_id_val = item.get("student_id")
@@ -1386,7 +1422,7 @@ async def save_batch_date_attendance(payload: dict) -> dict:
         if not student:
             continue
 
-        st_branch, st_acad_batch, st_session, _ = parse_student_branch_batch(
+        st_branch, st_acad_batch, st_session, st_std = parse_student_branch_batch(
             student.branch, student.batch, student.academic_batch, student.session
         )
 
@@ -1405,6 +1441,7 @@ async def save_batch_date_attendance(payload: dict) -> dict:
                     {"lecture_slot": 1}
                 ]
             })
+            was_already_absent_s1 = bool(existing_s1 and existing_s1.status == "Absent")
 
             if st1_status == "Not Marked":
                 if existing_s1:
@@ -1438,6 +1475,15 @@ async def save_batch_date_attendance(payload: dict) -> dict:
                         remarks=item.get("remarks")
                     )
                     await att1.insert()
+                if st1_status == "Absent" and not was_already_absent_s1:
+                    absence_dispatches.append({
+                        "student": student,
+                        "branch": st_branch,
+                        "standard": getattr(student, "standard", None) or st_std,
+                        "batch": f"{st_acad_batch} ({st_session})" if st_session else st_acad_batch,
+                        "subject_or_lecture": f"{st1_subject} (Lecture 1)",
+                        "lecture_time": "02:00 PM - 04:00 PM" if st_session == "Afternoon" else "09:00 AM - 11:00 AM",
+                    })
                 saved_count += 1
 
         # Slot 2
@@ -1455,6 +1501,7 @@ async def save_batch_date_attendance(payload: dict) -> dict:
                     {"lecture_slot": 2}
                 ]
             })
+            was_already_absent_s2 = bool(existing_s2 and existing_s2.status == "Absent")
 
             if st2_status == "Not Marked":
                 if existing_s2:
@@ -1488,7 +1535,49 @@ async def save_batch_date_attendance(payload: dict) -> dict:
                         remarks=item.get("remarks")
                     )
                     await att2.insert()
+                if st2_status == "Absent" and not was_already_absent_s2:
+                    absence_dispatches.append({
+                        "student": student,
+                        "branch": st_branch,
+                        "standard": getattr(student, "standard", None) or st_std,
+                        "batch": f"{st_acad_batch} ({st_session})" if st_session else st_acad_batch,
+                        "subject_or_lecture": f"{st2_subject} (Lecture 2)",
+                        "lecture_time": "04:00 PM - 06:00 PM" if st_session == "Afternoon" else "11:00 AM - 01:00 PM",
+                    })
                 saved_count += 1
+
+    whatsapp_sent = 0
+    if absence_dispatches:
+        try:
+            import asyncio
+            from app.services.notification_service import notification_service
+
+            if notification_service.fast2sms_api_key:
+                date_disp = target_date.strftime("%d-%m-%Y")
+                wa_tasks = []
+                for item_d in absence_dispatches:
+                    st_obj = item_d["student"]
+                    parent_nums = notification_service.collect_student_parent_numbers(st_obj)
+                    if not parent_nums:
+                        continue
+                    s_name = getattr(st_obj, "full_name", None) or getattr(st_obj, "name", None) or st_obj.student_id or "Student"
+                    wa_tasks.append(
+                        notification_service.send_student_absence_whatsapp(
+                            numbers=parent_nums,
+                            student_name=s_name,
+                            branch=item_d["branch"] or "Tarabai Park",
+                            standard=item_d["standard"] or "11th Science",
+                            batch=item_d["batch"] or "General",
+                            subject_or_lecture=item_d["subject_or_lecture"],
+                            date_str=date_disp,
+                            lecture_time=item_d["lecture_time"],
+                        )
+                    )
+                if wa_tasks:
+                    results = await asyncio.gather(*wa_tasks, return_exceptions=True)
+                    whatsapp_sent = sum(1 for r in results if isinstance(r, dict) and r.get("success"))
+        except Exception as wa_err:
+            print(f"[save_batch_date_attendance] WhatsApp absence dispatch notice: {wa_err}")
 
     return {
         "success": True,
@@ -1496,6 +1585,7 @@ async def save_batch_date_attendance(payload: dict) -> dict:
         "date": clean_date,
         "saved_count": saved_count,
         "absent_count": absent_count,
+        "whatsapp_notifications_sent": whatsapp_sent,
         "students_processed": len(records)
     }
 
