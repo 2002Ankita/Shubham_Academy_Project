@@ -901,88 +901,61 @@ export default function AdminReports() {
       )}
 
       {/* Row 1: Excel Generation Suite (Requirement 36) */}
-      <div>
-        <div className="d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-3 mb-3 p-3.5 bg-white border rounded-4 shadow-xs">
+      <div className="sa-card p-3.5 p-md-4 bg-white border rounded-4 shadow-xs">
+        <div className="d-flex flex-column flex-xl-row align-items-xl-center justify-content-between gap-3 mb-3 pb-3 border-bottom">
           <div>
-            <h4 className="fw-bold text-sa-charcoal m-0 fs-5 d-flex align-items-center gap-2">
-              <FileSpreadsheet size={20} className="text-success" />
-              <span>Instant Excel Reports Generation</span>
-            </h4>
-            <span className="text-muted small d-block mt-0.5">
-              All exports below dynamically filter by <strong>{activeInstantPeriodLabel}</strong> and <strong>{activeCampusName}</strong>.
+            <div className="d-flex align-items-center gap-2 flex-wrap">
+              <div className="p-1.5 rounded-2 bg-success-subtle text-success d-inline-flex">
+                <FileSpreadsheet size={18} />
+              </div>
+              <h4 className="fw-bold text-sa-charcoal m-0 fs-5">Instant Excel Reports Generation</h4>
+              <span className="badge rounded-pill bg-light text-secondary border px-2.5 py-1 fw-semibold" style={{ fontSize: '11px' }}>
+                Scope: {activeCampusName}
+              </span>
+            </div>
+            <span className="text-muted small d-block mt-1">
+              All exports below dynamically filter by <strong>{activeInstantPeriodLabel}</strong>.
             </span>
           </div>
 
-          <div className="d-flex flex-wrap align-items-center gap-2">
-            {/* Period Type Toggle */}
-            <div className="btn-group btn-group-sm" role="group" aria-label="Report period filter">
-              {[
-                { id: 'monthly', label: 'Monthly' },
-                { id: 'yearly', label: 'Yearly' },
-                { id: 'all', label: 'All Time' }
-              ].map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => setInstantPeriod((prev) => ({ ...prev, reportPeriod: opt.id }))}
-                  className={`btn fw-semibold ${
-                    instantPeriod.reportPeriod === opt.id ? 'btn-danger' : 'btn-outline-secondary'
-                  }`}
-                  style={
-                    instantPeriod.reportPeriod === opt.id
-                      ? { backgroundColor: '#8B1216', borderColor: '#8B1216' }
-                      : {}
-                  }
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
+          <div className="d-flex flex-column gap-2 bg-light-subtle p-2.5 rounded-3 border">
+            {/* Row 1: Period Toggle & Date Selectors */}
+            <div className="d-flex flex-wrap align-items-center gap-2">
+              <div className="btn-group btn-group-sm" role="group" aria-label="Report period filter">
+                {[
+                  { id: 'monthly', label: 'Monthly' },
+                  { id: 'yearly', label: 'Yearly' },
+                  { id: 'all', label: 'All Time' }
+                ].map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setInstantPeriod((prev) => ({ ...prev, reportPeriod: opt.id }))}
+                    className={`btn fw-semibold ${
+                      instantPeriod.reportPeriod === opt.id ? 'btn-danger' : 'btn-outline-secondary bg-white'
+                    }`}
+                    style={
+                      instantPeriod.reportPeriod === opt.id
+                        ? { backgroundColor: '#8B1216', borderColor: '#8B1216' }
+                        : {}
+                    }
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
 
-            {instantPeriod.reportPeriod === 'monthly' && (
-              <>
-                <select
-                  className="form-select form-select-sm w-auto"
-                  value={instantPeriod.month}
-                  onChange={(e) => setInstantPeriod((prev) => ({ ...prev, month: e.target.value }))}
-                >
-                  {MONTH_NAMES.map((mName, idx) => (
-                    <option key={mName} value={String(idx + 1)}>{mName}</option>
-                  ))}
-                </select>
-                <select
-                  className="form-select form-select-sm w-auto"
-                  value={instantPeriod.year}
-                  onChange={(e) => setInstantPeriod((prev) => ({ ...prev, year: e.target.value }))}
-                >
-                  {instantYearOptions.map((y) => (
-                    <option key={y} value={y}>{y}</option>
-                  ))}
-                </select>
-              </>
-            )}
-
-            {instantPeriod.reportPeriod === 'yearly' && (
-              <>
-                <select
-                  className="form-select form-select-sm w-auto"
-                  value={instantPeriod.yearMode}
-                  onChange={(e) => setInstantPeriod((prev) => ({ ...prev, yearMode: e.target.value }))}
-                >
-                  <option value="calendar">Calendar Year</option>
-                  <option value="financial">Financial Year (Apr–Mar)</option>
-                </select>
-                {instantPeriod.yearMode === 'financial' ? (
+              {instantPeriod.reportPeriod === 'monthly' && (
+                <>
                   <select
                     className="form-select form-select-sm w-auto"
-                    value={instantPeriod.financialYear}
-                    onChange={(e) => setInstantPeriod((prev) => ({ ...prev, financialYear: e.target.value }))}
+                    value={instantPeriod.month}
+                    onChange={(e) => setInstantPeriod((prev) => ({ ...prev, month: e.target.value }))}
                   >
-                    {instantFYOptions.map((fy) => (
-                      <option key={fy} value={fy}>FY {fy}</option>
+                    {MONTH_NAMES.map((mName, idx) => (
+                      <option key={mName} value={String(idx + 1)}>{mName}</option>
                     ))}
                   </select>
-                ) : (
                   <select
                     className="form-select form-select-sm w-auto"
                     value={instantPeriod.year}
@@ -992,350 +965,335 @@ export default function AdminReports() {
                       <option key={y} value={y}>{y}</option>
                     ))}
                   </select>
-                )}
-              </>
-            )}
+                </>
+              )}
 
-            <span className="badge bg-light text-secondary border px-2.5 py-1.5 fw-semibold small">
-              Scope: {activeCampusName}
-            </span>
+              {instantPeriod.reportPeriod === 'yearly' && (
+                <>
+                  <select
+                    className="form-select form-select-sm w-auto"
+                    value={instantPeriod.yearMode}
+                    onChange={(e) => setInstantPeriod((prev) => ({ ...prev, yearMode: e.target.value }))}
+                  >
+                    <option value="calendar">Calendar Year</option>
+                    <option value="financial">Financial Year (Apr–Mar)</option>
+                  </select>
+                  {instantPeriod.yearMode === 'financial' ? (
+                    <select
+                      className="form-select form-select-sm w-auto"
+                      value={instantPeriod.financialYear}
+                      onChange={(e) => setInstantPeriod((prev) => ({ ...prev, financialYear: e.target.value }))}
+                    >
+                      {instantFYOptions.map((fy) => (
+                        <option key={fy} value={fy}>FY {fy}</option>
+                      ))}
+                    </select>
+                  ) : (
+                    <select
+                      className="form-select form-select-sm w-auto"
+                      value={instantPeriod.year}
+                      onChange={(e) => setInstantPeriod((prev) => ({ ...prev, year: e.target.value }))}
+                    >
+                      {instantYearOptions.map((y) => (
+                        <option key={y} value={y}>{y}</option>
+                      ))}
+                    </select>
+                  )}
+                </>
+              )}
+            </div>
 
-            {/* Synced Firm / Std / Batch / Mode Filters for Instant Excel Exports */}
-            <select
-              className="form-select form-select-sm w-auto"
-              title="Filter by Firm"
-              value={instantFilters.firmCode}
-              onChange={(e) => setInstantFilters((prev) => ({ ...prev, firmCode: e.target.value }))}
-            >
-              <option value="ALL">All Firms</option>
-              {instantAvailableFirms.map((f) => (
-                <option key={f.firm_code} value={f.firm_code}>{f.firm_name} ({f.branch === 'Mangalvar Peth' ? f.timing.replace(' Batch', '') : f.standards.join('/')})</option>
-              ))}
-            </select>
-            <select
-              className="form-select form-select-sm w-auto"
-              title="Filter by Standard"
-              value={instantFilters.standard}
-              onChange={(e) => setInstantFilters((prev) => ({ ...prev, standard: e.target.value }))}
-            >
-              <option value="ALL">All Std</option>
-              <option value="11th">11th</option>
-              <option value="12th">12th</option>
-            </select>
-            <select
-              className="form-select form-select-sm w-auto"
-              title="Filter by Batch"
-              value={instantFilters.batch}
-              onChange={(e) => setInstantFilters((prev) => ({ ...prev, batch: e.target.value }))}
-            >
-              <option value="ALL">All Batch</option>
-              <option value="PCM">PCM</option>
-              <option value="PCB">PCB</option>
-              <option value="PCMB">PCMB</option>
-            </select>
-            <select
-              className="form-select form-select-sm w-auto"
-              title="Filter by Payment Mode"
-              value={instantFilters.paymentMode}
-              onChange={(e) => setInstantFilters((prev) => ({ ...prev, paymentMode: e.target.value }))}
-            >
-              <option value="ALL">All Modes</option>
-              <option value="Cash">Cash</option>
-              <option value="Online">Online</option>
-            </select>
+            {/* Row 2: Dimension Filters */}
+            <div className="d-flex flex-wrap align-items-center gap-2">
+              <select
+                className="form-select form-select-sm w-auto"
+                title="Filter by Firm"
+                value={instantFilters.firmCode}
+                onChange={(e) => setInstantFilters((prev) => ({ ...prev, firmCode: e.target.value }))}
+              >
+                <option value="ALL">All Firms</option>
+                {instantAvailableFirms.map((f) => (
+                  <option key={f.firm_code} value={f.firm_code}>
+                    {f.firm_name} ({f.branch === 'Mangalvar Peth' ? f.timing.replace(' Batch', '') : f.standards.join('/')})
+                  </option>
+                ))}
+              </select>
+              <select
+                className="form-select form-select-sm w-auto"
+                title="Filter by Standard"
+                value={instantFilters.standard}
+                onChange={(e) => setInstantFilters((prev) => ({ ...prev, standard: e.target.value }))}
+              >
+                <option value="ALL">All Std</option>
+                <option value="11th">11th</option>
+                <option value="12th">12th</option>
+              </select>
+              <select
+                className="form-select form-select-sm w-auto"
+                title="Filter by Batch"
+                value={instantFilters.batch}
+                onChange={(e) => setInstantFilters((prev) => ({ ...prev, batch: e.target.value }))}
+              >
+                <option value="ALL">All Batch</option>
+                <option value="PCM">PCM</option>
+                <option value="PCB">PCB</option>
+                <option value="PCMB">PCMB</option>
+              </select>
+              <select
+                className="form-select form-select-sm w-auto"
+                title="Filter by Payment Mode"
+                value={instantFilters.paymentMode}
+                onChange={(e) => setInstantFilters((prev) => ({ ...prev, paymentMode: e.target.value }))}
+              >
+                <option value="ALL">All Modes</option>
+                <option value="Cash">Cash</option>
+                <option value="Online">Online</option>
+              </select>
+            </div>
           </div>
         </div>
 
-        <div className="row g-3">
-          {/* Card 1: Students Roster & Fee Ledger */}
-          <div className="col-12 col-md-6 col-xl-4">
-            <div className="sa-card p-3.5 bg-white border rounded-3 h-100 d-flex flex-column justify-content-between shadow-2xs hover-lift transition-all">
-              <div>
-                <div className="d-flex align-items-center justify-content-between mb-2">
-                  <div className="p-2 rounded-2 bg-primary-subtle text-primary">
-                    <Users size={18} />
+        {/* 8 Uniform Excel Export Cards (2 Balanced Rows of 4) */}
+        <div className="row g-3 mb-3">
+          {[
+            {
+              key: 'students',
+              icon: Users,
+              iconBg: '#DBEAFE',
+              iconColor: '#1D4ED8',
+              badge: 'Students Module',
+              badgeClass: 'bg-primary-subtle text-primary border-primary-subtle',
+              title: 'Registered Students Roster',
+              desc: 'Complete firm-wise directory with separate firm tabs, roll numbers, contacts, tuition & books fees.',
+              btnText: exportingModule === 'students' ? 'Exporting...' : 'Download Roster (.xlsx)',
+              onClick: handleExportStudents,
+              disabled: Boolean(exportingModule)
+            },
+            {
+              key: 'fees',
+              icon: IndianRupee,
+              iconBg: '#DCFCE7',
+              iconColor: '#16A34A',
+              badge: 'Finance Module',
+              badgeClass: 'bg-success-subtle text-success border-success-subtle',
+              title: 'Fee Collections & Audit Trail',
+              desc: 'Every receipt transaction, mode (UPI/Cash/Cheque), transaction references, dates, and reconciliation.',
+              btnText: exportingModule === 'fees' ? 'Exporting...' : 'Download Fees (.xlsx)',
+              onClick: handleExportFees,
+              disabled: exportingModule === 'fees'
+            },
+            {
+              key: 'salary',
+              icon: CreditCard,
+              iconBg: '#FEF3C7',
+              iconColor: '#D97706',
+              badge: 'Payroll Module',
+              badgeClass: 'bg-warning-subtle text-warning-emphasis border-warning-subtle',
+              title: 'Faculty Salary & Payroll',
+              desc: 'Disbursement audit: working hours logged, hourly rate (₹500/hr), advance recovery, and net payable.',
+              btnText: exportingModule === 'salary' ? 'Exporting...' : 'Download Salary (.xlsx)',
+              onClick: handleExportSalary,
+              disabled: exportingModule === 'salary'
+            },
+            {
+              key: 'discounts',
+              icon: ShieldCheck,
+              iconBg: '#FEE2E2',
+              iconColor: '#DC2626',
+              badge: 'Discounts & Limits',
+              badgeClass: 'bg-danger-subtle text-danger border-danger-subtle',
+              title: 'Fee Concessions & Approvals',
+              desc: 'Audit log of discounts approved by Admin (within ₹10,000 limit) and Super Admin approvals.',
+              btnText: exportingModule === 'discounts' ? 'Exporting...' : 'Download Concessions (.xlsx)',
+              onClick: handleExportDiscounts,
+              disabled: exportingModule === 'discounts'
+            },
+            {
+              key: 'books_fees',
+              icon: BookOpen,
+              iconBg: '#FEF3C7',
+              iconColor: '#B45309',
+              badge: 'Abhishek Traders',
+              badgeClass: 'bg-warning-subtle text-warning-emphasis border-warning-subtle',
+              title: 'Books Fee Collection Report',
+              desc: 'Separate Books Fee ledger for Abhishek Traders: receipt numbers, paid/pending amounts, and modes.',
+              btnText: exportingModule === 'books_fees' ? 'Exporting...' : 'Download Books Fee (.xlsx)',
+              onClick: handleExportBooksFees,
+              disabled: exportingModule === 'books_fees'
+            },
+            {
+              key: 'student_tests',
+              icon: GraduationCap,
+              iconBg: '#E0F2FE',
+              iconColor: '#0369A1',
+              badge: 'Examinations',
+              badgeClass: 'bg-info-subtle text-info-emphasis border-info-subtle',
+              title: 'Student Test Records & Results',
+              desc: 'Complete test scores: test name, subject, date, max marks, obtained marks, percentage, and status.',
+              btnText: exportingModule === 'student_tests' ? 'Exporting...' : 'Download Test Results (.xlsx)',
+              onClick: handleExportStudentTests,
+              disabled: exportingModule === 'student_tests'
+            },
+            {
+              key: 'passout',
+              icon: GraduationCap,
+              iconBg: '#EDE9FE',
+              iconColor: '#6D28D9',
+              badge: 'Alumni Module',
+              badgeClass: 'bg-light text-dark border',
+              title: 'Passout Students & Alumni',
+              desc: 'Archive of passed-out batches, passing years, academic scores/grades, stream, and alumni contacts.',
+              btnText: exportingModule === 'passout' ? 'Exporting...' : 'Download Passout (.xlsx)',
+              onClick: handleExportPassout,
+              disabled: exportingModule === 'passout'
+            },
+            {
+              key: 'topic_duration',
+              icon: BookOpen,
+              iconBg: '#8B1216',
+              iconColor: '#FFFFFF',
+              badge: 'Syllabus Module',
+              badgeClass: 'bg-danger-subtle text-danger border-danger-subtle',
+              title: 'Topic Duration & Curriculum',
+              desc: 'Annual academic pacing matrix, period consumption, subject progression, and curriculum targets.',
+              btnText: 'Open Matrix & Exporter',
+              onClick: () => navigate('/admin/topic-duration'),
+              disabled: false,
+              isPrimaryAction: true
+            }
+          ].map((card) => {
+            const Icon = card.icon;
+            return (
+              <div key={card.key} className="col-12 col-sm-6 col-lg-4 col-xl-3">
+                <div className="p-3 bg-light-subtle bg-opacity-50 border rounded-3 h-100 d-flex flex-column justify-content-between shadow-2xs hover-lift transition-all" style={{ backgroundColor: '#FFFFFF' }}>
+                  <div>
+                    <div className="d-flex align-items-center justify-content-between gap-2 mb-2.5">
+                      <div
+                        className="p-2 rounded-2 d-inline-flex align-items-center justify-content-center flex-shrink-0"
+                        style={{ backgroundColor: card.iconBg, color: card.iconColor }}
+                      >
+                        <Icon size={17} />
+                      </div>
+                      <span className={`badge rounded-pill border fw-semibold ${card.badgeClass}`} style={{ fontSize: '10.5px' }}>
+                        {card.badge}
+                      </span>
+                    </div>
+                    <h6 className="fw-bold text-sa-charcoal mb-1.5" style={{ fontSize: '14px', lineHeight: 1.3 }}>
+                      {card.title}
+                    </h6>
+                    <p className="text-muted mb-3" style={{ fontSize: '11.8px', lineHeight: 1.45 }}>
+                      {card.desc}
+                    </p>
                   </div>
-                  <span className="badge bg-light text-primary border small fw-bold">Students Module</span>
+                  {card.isPrimaryAction ? (
+                    <button
+                      type="button"
+                      className="btn btn-sm text-white w-100 d-flex align-items-center justify-content-center gap-1.5 fw-semibold py-2 rounded-2 shadow-xs"
+                      style={{ backgroundColor: '#8B1216' }}
+                      onClick={card.onClick}
+                    >
+                      <span>{card.btnText}</span>
+                      <ChevronRight size={15} />
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-outline-success w-100 d-flex align-items-center justify-content-center gap-1.5 fw-semibold py-2 rounded-2"
+                      onClick={card.onClick}
+                      disabled={card.disabled}
+                    >
+                      <FileSpreadsheet size={14} />
+                      <span>{card.btnText}</span>
+                    </button>
+                  )}
                 </div>
-                <h6 className="fw-bold text-sa-charcoal mb-1 fs-6">Registered Students (Firm-wise Roster)</h6>
-                <p className="text-muted small mb-3" style={{ fontSize: '12px', lineHeight: 1.4 }}>
-                  Complete firm-wise directory with separate firm tabs, roll numbers, parent contacts, tuition &amp; books fees, and dues.
-                </p>
               </div>
-              <div className="d-flex flex-column gap-1.5">
-                <button
-                  type="button"
-                  className="btn btn-sm btn-outline-success w-100 d-flex align-items-center justify-content-center gap-1.5 fw-semibold py-2 rounded-2"
-                  onClick={handleExportStudents}
-                  disabled={Boolean(exportingModule)}
-                >
-                  <FileSpreadsheet size={15} />
-                  <span>{exportingModule === 'students' ? 'Exporting...' : 'Download Firm-wise Excel (.xlsx)'}</span>
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-sm btn-outline-primary w-100 d-flex align-items-center justify-content-center gap-1.5 fw-semibold py-1.5 rounded-2"
-                  onClick={() => handleExportSeparateStudentsPerFirm(null)}
-                  disabled={Boolean(exportingModule)}
-                >
-                  <FileSpreadsheet size={14} />
-                  <span>{exportingModule === 'students_separate_firms' ? 'Downloading...' : `Separate Excel Per Firm (${instantAvailableFirms.length} files)`}</span>
-                </button>
-              </div>
-            </div>
-          </div>
+            );
+          })}
+        </div>
 
-          {/* Dedicated Card: Separate Students Data Registered in Separate Firms */}
-          <div className="col-12 col-md-6 col-xl-4">
-            <div className="sa-card p-3.5 bg-white border rounded-3 h-100 d-flex flex-column justify-content-between shadow-2xs hover-lift transition-all" style={{ borderColor: '#BFDBFE' }}>
+        {/* Bottom 2 Symmetrical Multi-Firm Separate Export Panels */}
+        <div className="row g-3">
+          {/* Panel 1: Separate Students Data by Firm */}
+          <div className="col-12 col-xl-6">
+            <div className="p-3.5 rounded-3 border h-100 d-flex flex-column justify-content-between" style={{ backgroundColor: '#F8FAFC', borderColor: '#CBD5E1' }}>
               <div>
-                <div className="d-flex align-items-center justify-content-between mb-2">
-                  <div className="p-2 rounded-2 bg-primary-subtle text-primary">
-                    <Building2 size={18} />
+                <div className="d-flex align-items-center justify-content-between gap-2 mb-2.5 pb-2 border-bottom">
+                  <div className="d-flex align-items-center gap-2">
+                    <div className="p-1.5 rounded-2 bg-primary-subtle text-primary">
+                      <Building2 size={17} />
+                    </div>
+                    <div>
+                      <h6 className="fw-bold text-sa-charcoal m-0" style={{ fontSize: '13.5px' }}>
+                        Separate Students Data by Firm
+                      </h6>
+                      <span className="text-muted" style={{ fontSize: '11px' }}>
+                        Dedicated Excel (.xlsx) per individual firm
+                      </span>
+                    </div>
                   </div>
-                  <span className="badge bg-primary-subtle text-primary border border-primary-subtle small fw-bold">Separate Firms</span>
+                  <button
+                    type="button"
+                    className="btn btn-xs btn-primary fw-semibold d-inline-flex align-items-center gap-1"
+                    style={{ fontSize: '11px', padding: '5px 10px' }}
+                    onClick={() => handleExportSeparateStudentsPerFirm(null)}
+                    disabled={Boolean(exportingModule)}
+                  >
+                    <FileSpreadsheet size={13} />
+                    <span>{exportingModule === 'students_separate_firms' ? 'Downloading...' : `All ${instantAvailableFirms.length} Firms (.xlsx)`}</span>
+                  </button>
                 </div>
-                <h6 className="fw-bold text-sa-charcoal mb-1 fs-6">Separate Students Data by Firm</h6>
-                <p className="text-muted small mb-2.5" style={{ fontSize: '12px', lineHeight: 1.4 }}>
-                  Download a dedicated Excel (.xlsx) report for students registered under each individual firm.
-                </p>
-                <div className="d-flex flex-column gap-1.5 mb-2">
+                <div className="row g-2">
                   {instantAvailableFirms.map((f) => {
                     const btnKey = `stu_firm_${f.firm_code}`;
                     return (
-                      <button
-                        key={f.firm_code}
-                        type="button"
-                        className="btn btn-xs btn-outline-primary w-100 d-flex align-items-center justify-content-between px-2.5 py-1.5 fw-semibold rounded-2"
-                        style={{ fontSize: '11.5px' }}
-                        onClick={() => handleExportSeparateStudentsPerFirm(f)}
-                        disabled={Boolean(exportingModule)}
-                      >
-                        <span className="text-truncate">{f.display_name}</span>
-                        <span className="ms-1 flex-shrink-0">{exportingModule === btnKey ? '...' : '.xlsx'}</span>
-                      </button>
+                      <div key={f.firm_code} className="col-12 col-sm-6">
+                        <div className="p-2 rounded-2 border bg-white d-flex align-items-center justify-content-between gap-2">
+                          <div className="overflow-hidden">
+                            <div className="fw-semibold text-sa-charcoal text-truncate" style={{ fontSize: '12px' }}>
+                              {f.firm_name}
+                            </div>
+                            <div className="text-muted text-truncate" style={{ fontSize: '10.5px' }}>
+                              {f.branch} • {f.timing}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            className="btn btn-xs btn-outline-primary fw-semibold flex-shrink-0"
+                            style={{ fontSize: '10.5px', padding: '4px 9px' }}
+                            onClick={() => handleExportSeparateStudentsPerFirm(f)}
+                            disabled={Boolean(exportingModule)}
+                          >
+                            {exportingModule === btnKey ? '...' : '.xlsx'}
+                          </button>
+                        </div>
+                      </div>
                     );
                   })}
                 </div>
               </div>
-              <button
-                type="button"
-                className="btn btn-sm btn-primary w-100 d-flex align-items-center justify-content-center gap-1.5 fw-semibold py-2 rounded-2"
-                onClick={() => handleExportSeparateStudentsPerFirm(null)}
-                disabled={Boolean(exportingModule)}
-              >
-                <FileSpreadsheet size={15} />
-                <span>{exportingModule === 'students_separate_firms' ? 'Downloading...' : `Download All ${instantAvailableFirms.length} Firm Files (.xlsx)`}</span>
-              </button>
             </div>
           </div>
 
-          {/* Card 2: Fee Collections & Payments */}
-          <div className="col-12 col-md-6 col-xl-4">
-            <div className="sa-card p-3.5 bg-white border rounded-3 h-100 d-flex flex-column justify-content-between shadow-2xs hover-lift transition-all">
+          {/* Panel 2: Separate Firm-wise Monthly & Yearly Excel Workbooks */}
+          <div className="col-12 col-xl-6">
+            <div className="p-3.5 rounded-3 border h-100 d-flex flex-column justify-content-between" style={{ backgroundColor: '#F8FAFC', borderColor: '#CBD5E1' }}>
               <div>
-                <div className="d-flex align-items-center justify-content-between mb-2">
-                  <div className="p-2 rounded-2 bg-success-subtle text-success">
-                    <IndianRupee size={18} />
-                  </div>
-                  <span className="badge bg-light text-success border small fw-bold">Finance Module</span>
-                </div>
-                <h6 className="fw-bold text-sa-charcoal mb-1 fs-6">Fee Collections &amp; Audit Trail</h6>
-                <p className="text-muted small mb-3" style={{ fontSize: '12px', lineHeight: 1.4 }}>
-                  Every receipt transaction, mode (UPI/Cash/Cheque), transaction references, dates, and balance reconciliation.
-                </p>
-              </div>
-              <button
-                type="button"
-                className="btn btn-sm btn-outline-success w-100 d-flex align-items-center justify-content-center gap-1.5 fw-semibold py-2 rounded-2"
-                onClick={handleExportFees}
-                disabled={exportingModule === 'fees'}
-              >
-                <FileSpreadsheet size={15} />
-                <span>{exportingModule === 'fees' ? 'Exporting...' : 'Download Fees Excel (.xlsx)'}</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Card 3: Faculty Payroll & Salary */}
-          <div className="col-12 col-md-6 col-xl-4">
-            <div className="sa-card p-3.5 bg-white border rounded-3 h-100 d-flex flex-column justify-content-between shadow-2xs hover-lift transition-all">
-              <div>
-                <div className="d-flex align-items-center justify-content-between mb-2">
-                  <div className="p-2 rounded-2 bg-warning-subtle text-dark">
-                    <CreditCard size={18} />
-                  </div>
-                  <span className="badge bg-light text-warning-emphasis border small fw-bold">Payroll Module</span>
-                </div>
-                <h6 className="fw-bold text-sa-charcoal mb-1 fs-6">Faculty Salary &amp; Payroll Register</h6>
-                <p className="text-muted small mb-3" style={{ fontSize: '12px', lineHeight: 1.4 }}>
-                  Disbursement audit: working hours logged, hourly rate (₹500/hr), advance recovery, net payable, and transaction status.
-                </p>
-              </div>
-              <button
-                type="button"
-                className="btn btn-sm btn-outline-success w-100 d-flex align-items-center justify-content-center gap-1.5 fw-semibold py-2 rounded-2"
-                onClick={handleExportSalary}
-                disabled={exportingModule === 'salary'}
-              >
-                <FileSpreadsheet size={15} />
-                <span>{exportingModule === 'salary' ? 'Exporting...' : 'Download Salary Excel (.xlsx)'}</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Card 4: Fee Concessions & Approvals */}
-          <div className="col-12 col-md-6 col-xl-4">
-            <div className="sa-card p-3.5 bg-white border rounded-3 h-100 d-flex flex-column justify-content-between shadow-2xs hover-lift transition-all">
-              <div>
-                <div className="d-flex align-items-center justify-content-between mb-2">
-                  <div className="p-2 rounded-2 bg-danger-subtle text-danger">
-                    <ShieldCheck size={18} />
-                  </div>
-                  <span className="badge bg-light text-danger border small fw-bold">Discounts &amp; Limits</span>
-                </div>
-                <h6 className="fw-bold text-sa-charcoal mb-1 fs-6">Fee Concessions &amp; Approvals Audit</h6>
-                <p className="text-muted small mb-3" style={{ fontSize: '12px', lineHeight: 1.4 }}>
-                  Audit log of discounts approved by Admin (within ₹10,000 limit) and exceptional cases approved by Super Admin.
-                </p>
-              </div>
-              <button
-                type="button"
-                className="btn btn-sm btn-outline-success w-100 d-flex align-items-center justify-content-center gap-1.5 fw-semibold py-2 rounded-2"
-                onClick={handleExportDiscounts}
-                disabled={exportingModule === 'discounts'}
-              >
-                <FileSpreadsheet size={15} />
-                <span>{exportingModule === 'discounts' ? 'Exporting...' : 'Download Concessions Excel (.xlsx)'}</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Card 5b: Books Fee – Abhishek Traders */}
-          <div className="col-12 col-md-6 col-xl-4">
-            <div className="sa-card p-3.5 bg-white border rounded-3 h-100 d-flex flex-column justify-content-between shadow-2xs hover-lift transition-all">
-              <div>
-                <div className="d-flex align-items-center justify-content-between mb-2">
-                  <div className="p-2 rounded-2 bg-warning-subtle text-warning-emphasis">
-                    <BookOpen size={18} />
-                  </div>
-                  <span className="badge bg-light text-warning-emphasis border small fw-bold">Abhishek Traders</span>
-                </div>
-                <h6 className="fw-bold text-sa-charcoal mb-1 fs-6">Books Fee Collection Report</h6>
-                <p className="text-muted small mb-3" style={{ fontSize: '12px', lineHeight: 1.4 }}>
-                  Separate Books Fee ledger for books supplied by Abhishek Traders: receipt numbers, paid/pending amounts, and modes.
-                </p>
-              </div>
-              <button
-                type="button"
-                className="btn btn-sm btn-outline-success w-100 d-flex align-items-center justify-content-center gap-1.5 fw-semibold py-2 rounded-2"
-                onClick={handleExportBooksFees}
-                disabled={exportingModule === 'books_fees'}
-              >
-                <FileSpreadsheet size={15} />
-                <span>{exportingModule === 'books_fees' ? 'Exporting...' : 'Download Books Fee Excel (.xlsx)'}</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Card 6: Student Test Records & Results */}
-          <div className="col-12 col-md-6 col-xl-4">
-            <div className="sa-card p-3.5 bg-white border rounded-3 h-100 d-flex flex-column justify-content-between shadow-2xs hover-lift transition-all">
-              <div>
-                <div className="d-flex align-items-center justify-content-between mb-2">
-                  <div className="p-2 rounded-2 bg-info-subtle text-info-emphasis">
-                    <GraduationCap size={18} />
-                  </div>
-                  <span className="badge bg-light text-info-emphasis border small fw-bold">Examinations</span>
-                </div>
-                <h6 className="fw-bold text-sa-charcoal mb-1 fs-6">Student Test Records &amp; Results</h6>
-                <p className="text-muted small mb-3" style={{ fontSize: '12px', lineHeight: 1.4 }}>
-                  Complete student test scores: test name, subject, date, max marks, obtained marks, percentage, and pass/fail status.
-                </p>
-              </div>
-              <button
-                type="button"
-                className="btn btn-sm btn-outline-success w-100 d-flex align-items-center justify-content-center gap-1.5 fw-semibold py-2 rounded-2"
-                onClick={handleExportStudentTests}
-                disabled={exportingModule === 'student_tests'}
-              >
-                <FileSpreadsheet size={15} />
-                <span>{exportingModule === 'student_tests' ? 'Exporting...' : 'Download Test Results Excel (.xlsx)'}</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Card 5: Passout Alumni Students */}
-          <div className="col-12 col-md-6 col-xl-4">
-            <div className="sa-card p-3.5 bg-white border rounded-3 h-100 d-flex flex-column justify-content-between shadow-2xs hover-lift transition-all">
-              <div>
-                <div className="d-flex align-items-center justify-content-between mb-2">
-                  <div className="p-2 rounded-2 bg-info-subtle text-info-emphasis">
-                    <GraduationCap size={18} />
-                  </div>
-                  <span className="badge bg-light text-info-emphasis border small fw-bold">Alumni Module</span>
-                </div>
-                <h6 className="fw-bold text-sa-charcoal mb-1 fs-6">Passout Students &amp; Alumni Archive</h6>
-                <p className="text-muted small mb-3" style={{ fontSize: '12px', lineHeight: 1.4 }}>
-                  Archive of passed-out batches, passing years, academic scores/grades, stream, and alumni contact records.
-                </p>
-              </div>
-              <button
-                type="button"
-                className="btn btn-sm btn-outline-success w-100 d-flex align-items-center justify-content-center gap-1.5 fw-semibold py-2 rounded-2"
-                onClick={handleExportPassout}
-                disabled={exportingModule === 'passout'}
-              >
-                <FileSpreadsheet size={15} />
-                <span>{exportingModule === 'passout' ? 'Exporting...' : 'Download Passout Excel (.xlsx)'}</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Card 6: Syllabus Pacing & Topic Duration Matrix */}
-          <div className="col-12 col-md-6 col-xl-4">
-            <div className="sa-card p-3.5 bg-white border rounded-3 h-100 d-flex flex-column justify-content-between shadow-2xs hover-lift transition-all">
-              <div>
-                <div className="d-flex align-items-center justify-content-between mb-2">
-                  <div className="p-2 rounded-2 text-white" style={{ backgroundColor: '#8B1216' }}>
-                    <BookOpen size={18} />
-                  </div>
-                  <span className="badge bg-danger-subtle text-danger border small fw-bold">Syllabus Module</span>
-                </div>
-                <h6 className="fw-bold text-sa-charcoal mb-1 fs-6">Topic Duration &amp; Curriculum Matrix</h6>
-                <p className="text-muted small mb-3" style={{ fontSize: '12px', lineHeight: 1.4 }}>
-                  Annual academic pacing matrix, period consumption, subject progression, and curriculum targets.
-                </p>
-              </div>
-              <button
-                type="button"
-                className="btn btn-sm text-white w-100 d-flex align-items-center justify-content-center gap-1.5 fw-semibold py-2 rounded-2 shadow-xs"
-                style={{ backgroundColor: '#8B1216' }}
-                onClick={() => navigate('/admin/topic-duration')}
-              >
-                <span>Open Matrix &amp; Excel Exporter</span>
-                <ChevronRight size={15} />
-              </button>
-            </div>
-          </div>
-
-          {/* Card 7: Separate Firm-wise Monthly & Yearly Excel Workbooks */}
-          <div className="col-12 col-xl-8">
-            <div className="sa-card p-3.5 bg-white border rounded-3 h-100 d-flex flex-column justify-content-between shadow-2xs">
-              <div>
-                <div className="d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-2 mb-2">
+                <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2.5 pb-2 border-bottom">
                   <div className="d-flex align-items-center gap-2">
-                    <div className="p-2 rounded-2 bg-danger-subtle text-danger">
-                      <Building2 size={18} />
+                    <div className="p-1.5 rounded-2 bg-danger-subtle text-danger">
+                      <Building2 size={17} />
                     </div>
                     <div>
-                      <h6 className="fw-bold text-sa-charcoal m-0 fs-6">Separate Firm-wise Excel Files (Monthly &amp; Yearly)</h6>
-                      <span className="text-muted" style={{ fontSize: '11.5px' }}>
-                        Individual .xlsx file per firm: Fees Collected, Salary Disbursed from firm, Yearly Total &amp; Net Balance
+                      <h6 className="fw-bold text-sa-charcoal m-0" style={{ fontSize: '13.5px' }}>
+                        Separate Firm-wise Financial Files
+                      </h6>
+                      <span className="text-muted" style={{ fontSize: '11px' }}>
+                        Fees Collected, Salary Disbursed &amp; Net Balance per firm
                       </span>
                     </div>
                   </div>
-                  <div className="d-flex gap-1.5 flex-wrap">
+                  <div className="d-flex gap-1.5">
                     <button
                       type="button"
                       className="btn btn-xs btn-outline-danger fw-semibold d-inline-flex align-items-center gap-1"
@@ -1344,7 +1302,7 @@ export default function AdminReports() {
                       onClick={() => handleDownloadAllSeparateFirmExcels('monthly')}
                     >
                       <FileSpreadsheet size={12} />
-                      <span>All Firms Monthly</span>
+                      <span>All Monthly</span>
                     </button>
                     <button
                       type="button"
@@ -1354,15 +1312,15 @@ export default function AdminReports() {
                       onClick={() => handleDownloadAllSeparateFirmExcels('yearly')}
                     >
                       <FileSpreadsheet size={12} />
-                      <span>All Firms Yearly</span>
+                      <span>All Yearly</span>
                     </button>
                   </div>
                 </div>
 
-                <div className="row g-2 mt-1">
+                <div className="row g-2">
                   {instantAvailableFirms.map((f) => (
                     <div key={f.firm_code} className="col-12 col-sm-6">
-                      <div className="p-2 rounded-2 border bg-light-subtle d-flex align-items-center justify-content-between gap-2">
+                      <div className="p-2 rounded-2 border bg-white d-flex align-items-center justify-content-between gap-2">
                         <div className="overflow-hidden">
                           <div className="fw-semibold text-sa-charcoal text-truncate" style={{ fontSize: '12px' }}>
                             {f.firm_name}
@@ -1402,7 +1360,7 @@ export default function AdminReports() {
       </div>
 
       {/* Row 2: Archived Report Documents Table */}
-      <div className="sa-card p-3 p-md-4 bg-white border rounded-3 shadow-2xs">
+      <div className="sa-card p-3.5 p-md-4 bg-white border rounded-4 shadow-xs">
         <div className="d-flex align-items-center justify-content-between mb-3 pb-2 border-bottom flex-wrap gap-2">
           <div>
             <h5 className="fw-bold text-sa-charcoal m-0 fs-6">Official Archived Report Documents</h5>

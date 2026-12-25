@@ -4,24 +4,23 @@ import Table from '../../components/common/Table';
 import Button from '../../components/common/Button';
 import Modal from '../../components/common/Modal';
 import SearchableSelect from '../../components/common/SearchableSelect';
-import { 
-  Truck, 
-  CheckCircle2, 
-  Clock, 
-  Plus, 
-  Search, 
-  UserCheck, 
-  User, 
-  BookMarked, 
-  Package, 
-  Trash2, 
-  Edit3, 
+import {
+  Truck,
+  CheckCircle2,
+  Clock,
+  Plus,
+  Search,
+  UserCheck,
+  User,
+  BookMarked,
+  Package,
+  Trash2,
+  Edit3,
   GraduationCap,
   Briefcase,
   Calendar,
   Printer,
-  RefreshCw,
-  Building2
+  RefreshCw
 } from 'lucide-react';
 import { toast } from 'react-toastify';
 import inventoryService from '../../services/inventoryService';
@@ -217,7 +216,7 @@ export default function BooksDelivery() {
           const offset = d.getTimezoneOffset() * 60000;
           initialDate = new Date(d.getTime() - offset).toISOString().slice(0, 16);
         }
-      } catch {}
+      } catch { }
     } else if (row.date && row.date !== '--') {
       try {
         const parsed = new Date(row.date);
@@ -225,7 +224,7 @@ export default function BooksDelivery() {
           const offset = parsed.getTimezoneOffset() * 60000;
           initialDate = new Date(parsed.getTime() - offset).toISOString().slice(0, 16);
         }
-      } catch {}
+      } catch { }
     }
 
     setEditingDelivery({
@@ -416,9 +415,9 @@ export default function BooksDelivery() {
         }
       }
     }
-    
+
     const q = searchQuery.toLowerCase().trim();
-    const matchesQuery = !q || 
+    const matchesQuery = !q ||
       (d.recipientName && d.recipientName.toLowerCase().includes(q)) ||
       (d.studentName && d.studentName.toLowerCase().includes(q)) ||
       (d.rollNumber && d.rollNumber.toLowerCase().includes(q)) ||
@@ -431,33 +430,28 @@ export default function BooksDelivery() {
   return (
     <div className="d-flex flex-column gap-4 pb-4">
       {/* 1. Page Header */}
-      <div className="d-flex flex-column flex-lg-row align-items-start align-items-lg-center justify-content-between gap-3">
-        <div className="d-flex align-items-start gap-2.5">
+      <div className="d-flex flex-column flex-xl-row align-items-start align-items-xl-center justify-content-between gap-3">
+        <div className="d-flex align-items-start gap-2.5" style={{ minWidth: 0 }}>
           <Truck className="text-sa-primary flex-shrink-0 mt-0.5" size={24} />
           <div>
             <div className="d-flex align-items-center gap-2 flex-wrap">
               <h3 className="brand-font fw-extrabold text-sa-charcoal m-0 fs-4" style={{ letterSpacing: '-0.2px', lineHeight: 1.25 }}>
                 Books Delivery & Handover Desk
               </h3>
-              {userBranch && (
-                <span className="badge bg-danger-subtle text-danger border border-danger-subtle px-2.5 py-1 rounded-pill fw-bold d-inline-flex align-items-center gap-1" style={{ fontSize: '11.5px' }}>
-                  <Building2 size={13} />
-                  <span>{userBranch} Campus</span>
-                </span>
-              )}
             </div>
             <span className="small text-sa-muted d-block mt-1" style={{ fontSize: '13px', lineHeight: 1.4 }}>
               Record Theory & CET book handouts to students and teachers, track who handed them over, and save records to database
             </span>
           </div>
-</div>
+        </div>
 
-        <div className="d-flex flex-wrap align-items-center gap-2 w-100 w-lg-auto">
+        <div className="d-flex flex-wrap flex-sm-nowrap align-items-center gap-2 flex-shrink-0">
           <Button
             variant="outline"
             icon={Package}
             onClick={() => navigate(user?.role === 'teacher' ? '/teacher/books/stock' : '/admin/books/stock')}
-            className="flex-grow-1 flex-sm-grow-0 d-inline-flex align-items-center justify-content-center text-nowrap"
+            className="d-inline-flex align-items-center justify-content-center text-nowrap"
+            style={{ height: '38px', borderRadius: '10px', fontSize: '13px', fontWeight: 600 }}
           >
             Books Stock
           </Button>
@@ -465,7 +459,8 @@ export default function BooksDelivery() {
             variant="outline"
             icon={RefreshCw}
             onClick={fetchData}
-            className="flex-grow-1 flex-sm-grow-0 d-inline-flex align-items-center justify-content-center text-nowrap"
+            className="d-inline-flex align-items-center justify-content-center text-nowrap"
+            style={{ height: '38px', borderRadius: '10px', fontSize: '13px', fontWeight: 600 }}
           >
             Refresh
           </Button>
@@ -473,7 +468,8 @@ export default function BooksDelivery() {
             variant="primary"
             icon={Plus}
             onClick={handleOpenAddModal}
-            className="w-100 w-sm-auto d-inline-flex align-items-center justify-content-center text-nowrap"
+            className="d-inline-flex align-items-center justify-content-center text-nowrap shadow-xs"
+            style={{ height: '38px', borderRadius: '10px', fontSize: '13px', fontWeight: 600 }}
           >
             Log New Book Handover
           </Button>
@@ -536,17 +532,18 @@ export default function BooksDelivery() {
       </div>
 
       {/* 3. Filters Toolbar */}
-      <div className="sa-card p-3 bg-white border d-flex flex-column gap-3">
+      <div className="sa-card p-3 p-sm-3.5 bg-white border d-flex flex-column gap-3" style={{ borderColor: '#E2E8F0' }}>
         {/* Standardized Branch & Batch Filter */}
-        <div className="p-2.5 bg-light rounded-2 border">
-          <div className="small fw-semibold text-sa-muted mb-1.5 d-flex align-items-center justify-content-between">
-            <span className="d-flex align-items-center gap-1.5">
+        <div className="p-3 rounded-3 border" style={{ backgroundColor: '#F8FAFC', borderColor: '#E2E8F0' }}>
+          <div className="small fw-semibold text-sa-muted mb-2 d-flex align-items-center justify-content-between">
+            <span className="d-flex align-items-center gap-1.5" style={{ fontSize: '12.5px', color: '#475569' }}>
               <span>Standardized Branch & Academic Batch Filter</span>
             </span>
             {(filterBranch || filterAcademicBatch || filterSession) && (
               <button
                 type="button"
                 className="btn btn-link btn-sm p-0 text-decoration-none text-danger small fw-semibold"
+                style={{ fontSize: '12px' }}
                 onClick={() => {
                   setFilterBranch('');
                   setFilterSession('');
@@ -568,16 +565,22 @@ export default function BooksDelivery() {
             allOptionLabel="All"
             size="sm"
             fixedBranch={!isSuperAdmin}
+            showQuickPills={false}
           />
         </div>
 
-        <div className="row g-2 align-items-center">
+        <div className="row g-2.5 align-items-center">
           {/* Search */}
-          <div className="col-12 col-md-3 position-relative">
-            <Search size={16} className="position-absolute top-50 start-0 translate-middle-y ms-3 text-sa-muted" />
+          <div className="col-12 col-lg-4 position-relative">
+            <Search
+              size={15}
+              className="position-absolute top-50 translate-middle-y text-muted"
+              style={{ left: '12px', zIndex: 5, pointerEvents: 'none' }}
+            />
             <input
               type="text"
-              className="form-control ps-5 py-2 text-sm"
+              className="form-control form-control-sm"
+              style={{ height: '38px', paddingLeft: '36px', borderRadius: '9px', fontSize: '13px' }}
               placeholder="Search recipient, roll no, or staff..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -585,9 +588,10 @@ export default function BooksDelivery() {
           </div>
 
           {/* Recipient Type Filter */}
-          <div className="col-6 col-sm-3 col-md-2">
+          <div className="col-6 col-md-3 col-lg-2">
             <select
-              className="form-select form-select-sm py-2 shadow-xs fw-medium"
+              className="form-select form-select-sm shadow-xs fw-medium"
+              style={{ height: '38px', borderRadius: '9px', fontSize: '13px' }}
               value={recipientFilter}
               onChange={(e) => setRecipientFilter(e.target.value)}
             >
@@ -598,9 +602,10 @@ export default function BooksDelivery() {
           </div>
 
           {/* Category Filter */}
-          <div className="col-6 col-sm-3 col-md-2.5">
+          <div className="col-6 col-md-3 col-lg-2">
             <select
-              className="form-select form-select-sm py-2 shadow-xs fw-medium"
+              className="form-select form-select-sm shadow-xs fw-medium"
+              style={{ height: '38px', borderRadius: '9px', fontSize: '13px' }}
               value={categoryFilter}
               onChange={(e) => setCategoryFilter(e.target.value)}
             >
@@ -611,9 +616,10 @@ export default function BooksDelivery() {
           </div>
 
           {/* Subject Filter */}
-          <div className="col-6 col-sm-3 col-md-2.5">
+          <div className="col-6 col-md-3 col-lg-2">
             <select
-              className="form-select form-select-sm py-2 shadow-xs fw-medium"
+              className="form-select form-select-sm shadow-xs fw-medium"
+              style={{ height: '38px', borderRadius: '9px', fontSize: '13px' }}
               value={subjectFilter}
               onChange={(e) => setSubjectFilter(e.target.value)}
             >
@@ -626,9 +632,10 @@ export default function BooksDelivery() {
           </div>
 
           {/* Status Filter */}
-          <div className="col-6 col-sm-3 col-md-2">
+          <div className="col-6 col-md-3 col-lg-2">
             <select
-              className="form-select form-select-sm py-2 shadow-xs fw-medium"
+              className="form-select form-select-sm shadow-xs fw-medium"
+              style={{ height: '38px', borderRadius: '9px', fontSize: '13px' }}
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
             >
@@ -652,10 +659,9 @@ export default function BooksDelivery() {
                 const isTeacher = (row.recipientType || '').toLowerCase() === 'teacher' || row.rollNumber === 'Faculty Staff';
                 return (
                   <div className="d-flex align-items-center gap-2">
-                    <div 
-                      className={`rounded-circle p-1.5 flex-shrink-0 ${
-                        isTeacher ? 'bg-primary bg-opacity-10 text-primary' : 'bg-danger bg-opacity-10 text-danger'
-                      }`}
+                    <div
+                      className={`rounded-circle p-1.5 flex-shrink-0 ${isTeacher ? 'bg-primary bg-opacity-10 text-primary' : 'bg-danger bg-opacity-10 text-danger'
+                        }`}
                     >
                       {isTeacher ? <Briefcase size={15} /> : <GraduationCap size={15} />}
                     </div>
@@ -664,10 +670,9 @@ export default function BooksDelivery() {
                         {val || row.studentName || 'Recipient'}
                       </span>
                       <div className="d-flex align-items-center gap-1.5 mt-0.5">
-                        <span 
-                          className={`badge px-1.5 py-0.5 small fw-semibold ${
-                            isTeacher ? 'bg-primary-subtle text-primary border border-primary-subtle' : 'bg-light text-secondary border'
-                          }`}
+                        <span
+                          className={`badge px-1.5 py-0.5 small fw-semibold ${isTeacher ? 'bg-primary-subtle text-primary border border-primary-subtle' : 'bg-light text-secondary border'
+                            }`}
                           style={{ fontSize: '0.68rem' }}
                         >
                           {isTeacher ? 'Teacher' : 'Student'}
@@ -826,11 +831,10 @@ export default function BooksDelivery() {
             <div className="d-flex gap-2 mb-2">
               <button
                 type="button"
-                className={`btn btn-sm flex-fill py-2 d-flex align-items-center justify-content-center gap-2 fw-bold rounded-2 ${
-                  newDelivery.recipientType === 'Student'
+                className={`btn btn-sm flex-fill py-2 d-flex align-items-center justify-content-center gap-2 fw-bold rounded-2 ${newDelivery.recipientType === 'Student'
                     ? 'btn-danger text-white'
                     : 'btn-light border text-sa-charcoal'
-                }`}
+                  }`}
                 style={newDelivery.recipientType === 'Student' ? { backgroundColor: '#8B1216', borderColor: '#8B1216' } : {}}
                 onClick={() => setNewDelivery({ ...newDelivery, recipientType: 'Student', recipientId: '', recipientName: '' })}
               >
@@ -840,11 +844,10 @@ export default function BooksDelivery() {
 
               <button
                 type="button"
-                className={`btn btn-sm flex-fill py-2 d-flex align-items-center justify-content-center gap-2 fw-bold rounded-2 ${
-                  newDelivery.recipientType === 'Teacher'
+                className={`btn btn-sm flex-fill py-2 d-flex align-items-center justify-content-center gap-2 fw-bold rounded-2 ${newDelivery.recipientType === 'Teacher'
                     ? 'btn-danger text-white'
                     : 'btn-light border text-sa-charcoal'
-                }`}
+                  }`}
                 style={newDelivery.recipientType === 'Teacher' ? { backgroundColor: '#8B1216', borderColor: '#8B1216' } : {}}
                 onClick={() => setNewDelivery({ ...newDelivery, recipientType: 'Teacher', recipientId: '', recipientName: '' })}
               >
@@ -1097,11 +1100,10 @@ export default function BooksDelivery() {
               <div className="d-flex gap-2 mb-2">
                 <button
                   type="button"
-                  className={`btn btn-sm flex-fill py-2 d-flex align-items-center justify-content-center gap-2 fw-bold rounded-2 ${
-                    editingDelivery.recipientType === 'Student'
+                  className={`btn btn-sm flex-fill py-2 d-flex align-items-center justify-content-center gap-2 fw-bold rounded-2 ${editingDelivery.recipientType === 'Student'
                       ? 'btn-danger text-white'
                       : 'btn-light border text-sa-charcoal'
-                  }`}
+                    }`}
                   style={editingDelivery.recipientType === 'Student' ? { backgroundColor: '#8B1216', borderColor: '#8B1216' } : {}}
                   onClick={() => setEditingDelivery({ ...editingDelivery, recipientType: 'Student' })}
                 >
@@ -1111,11 +1113,10 @@ export default function BooksDelivery() {
 
                 <button
                   type="button"
-                  className={`btn btn-sm flex-fill py-2 d-flex align-items-center justify-content-center gap-2 fw-bold rounded-2 ${
-                    editingDelivery.recipientType === 'Teacher'
+                  className={`btn btn-sm flex-fill py-2 d-flex align-items-center justify-content-center gap-2 fw-bold rounded-2 ${editingDelivery.recipientType === 'Teacher'
                       ? 'btn-danger text-white'
                       : 'btn-light border text-sa-charcoal'
-                  }`}
+                    }`}
                   style={editingDelivery.recipientType === 'Teacher' ? { backgroundColor: '#8B1216', borderColor: '#8B1216' } : {}}
                   onClick={() => setEditingDelivery({ ...editingDelivery, recipientType: 'Teacher' })}
                 >

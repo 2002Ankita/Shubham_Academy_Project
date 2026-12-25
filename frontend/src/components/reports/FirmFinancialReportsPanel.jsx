@@ -21,7 +21,15 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   RotateCcw,
-  History
+  History,
+  CheckCircle2,
+  Clock,
+  GraduationCap,
+  TrendingUp,
+  Banknote,
+  Landmark,
+  Percent,
+  UserCheck
 } from 'lucide-react';
 import { toast } from 'react-toastify';
 
@@ -65,6 +73,75 @@ const statusBadgeClass = (status) => {
   }
   return 'bg-danger-subtle text-danger border border-danger-subtle';
 };
+
+/**
+ * Reusable KPI metric card with subtle tinted icon badge, crisp typography,
+ * and optional hero styling for primary financial summary indicators.
+ */
+function KpiCard({
+  label,
+  value,
+  color = '#334155',
+  bgTint = '#F8FAFC',
+  icon: Icon = null,
+  isInt = false,
+  raw = false,
+  hero = false,
+  subtext = null
+}) {
+  const displayVal = raw ? value : (isInt ? Number(value || 0).toLocaleString('en-IN') : fmtINR(value));
+  return (
+    <div
+      className={`h-100 rounded-3 border transition-all ${hero ? 'p-3 shadow-xs' : 'p-2.5 bg-white shadow-2xs'}`}
+      style={{
+        background: hero ? `linear-gradient(135deg, ${bgTint} 0%, #FFFFFF 100%)` : '#FFFFFF',
+        borderColor: hero ? `${color}35` : '#E2E8F0',
+        borderLeft: `3.5px solid ${color}`
+      }}
+    >
+      <div className="d-flex align-items-start justify-content-between gap-2">
+        <div className="min-w-0 flex-grow-1">
+          <div
+            className="text-muted fw-semibold text-truncate"
+            style={{ fontSize: hero ? '11.5px' : '11px', letterSpacing: '0.01em' }}
+            title={label}
+          >
+            {label}
+          </div>
+          <div
+            className="fw-extrabold mt-1 text-truncate"
+            style={{
+              color,
+              fontSize: hero ? '1.18rem' : (raw ? '12.5px' : '1.02rem'),
+              lineHeight: 1.25
+            }}
+            title={String(displayVal)}
+          >
+            {displayVal}
+          </div>
+          {subtext && (
+            <div className="text-muted mt-1 text-truncate" style={{ fontSize: '10.5px' }}>
+              {subtext}
+            </div>
+          )}
+        </div>
+        {Icon && (
+          <div
+            className="rounded-2 d-flex align-items-center justify-content-center flex-shrink-0"
+            style={{
+              width: hero ? '34px' : '28px',
+              height: hero ? '34px' : '28px',
+              backgroundColor: bgTint,
+              color
+            }}
+          >
+            <Icon size={hero ? 17 : 14} />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
 
 export default function FirmFinancialReportsPanel({
   fixedBranch = null,
@@ -722,61 +799,105 @@ export default function FirmFinancialReportsPanel({
       </div>
 
       {/* Organized KPI Card Sections */}
-      {showStudentSection && (
-        <div>
-          <div className="small fw-bold text-muted text-uppercase mb-2" style={{ fontSize: '11px', letterSpacing: '0.04em' }}>
-            Student Fee Collection KPIs
-          </div>
-          <div className="row g-2.5">
-            {[
-              { label: 'Registered Students', val: summary.total_students || 0, color: '#334155', isInt: true },
-              { label: 'Fully Paid', val: summary.fully_paid_students || 0, color: '#16A34A', isInt: true },
-              { label: 'Partially Paid', val: summary.partially_paid_students || 0, color: '#D97706', isInt: true },
-              { label: 'Unpaid Students', val: summary.unpaid_students || 0, color: '#DC2626', isInt: true },
-              { label: 'Total Assigned Fees', val: summary.total_assigned_fees || 0, color: '#334155' },
-              { label: 'Approved Discounts', val: summary.total_approved_discounts || 0, color: '#7C3AED' },
-              { label: 'Final Payable Fees', val: summary.total_payable_fees || 0, color: '#1D4ED8' },
-              { label: 'Total Fees Collected', val: summary.total_fees_collected || 0, color: '#16A34A' },
-              { label: 'Cash Collection', val: summary.total_cash_collection || 0, color: '#D97706' },
-              { label: 'Online Collection', val: summary.total_online_collection || 0, color: '#2563EB' },
-              { label: 'Total Pending Fees', val: summary.total_pending_fees || 0, color: '#DC2626' }
-            ].map((k) => (
-              <div key={k.label} className="col-6 col-sm-4 col-lg-3 col-xl-2">
-                <div className="p-2.5 bg-white border rounded-3 shadow-2xs h-100 overflow-hidden position-relative">
-                  <div className="position-absolute top-0 start-0 end-0" style={{ height: '3px', backgroundColor: k.color }} />
-                  <div className="text-muted fw-semibold mt-0.5" style={{ fontSize: '10.8px' }}>{k.label}</div>
-                  <div className="fw-extrabold fs-6 mt-0.5" style={{ color: k.color }}>
-                    {k.isInt ? Number(k.val).toLocaleString('en-IN') : fmtINR(k.val)}
-                  </div>
+      {showStudentSection && (() => {
+        const payable = Number(summary.total_payable_fees || 0);
+        const collected = Number(summary.total_fees_collected || 0);
+        const collectionPct = payable > 0 ? Math.min(100, Math.round((collected / payable) * 100)) : 0;
+        return (
+          <div className="sa-card p-3.5 bg-white border rounded-4 shadow-xs">
+            <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3 pb-2 border-bottom">
+              <div className="d-flex align-items-center gap-2">
+                <div className="p-1.5 rounded-2 bg-success-subtle text-success">
+                  <GraduationCap size={17} />
+                </div>
+                <div>
+                  <h6 className="fw-bold text-sa-charcoal m-0" style={{ fontSize: '13.5px' }}>
+                    Student Fee Collection KPIs
+                  </h6>
+                  <span className="text-muted" style={{ fontSize: '11px' }}>
+                    Enrollment status, fee structure, and mode-wise collection breakdown
+                  </span>
                 </div>
               </div>
-            ))}
+              <div className="d-flex align-items-center gap-2">
+                <span className="badge rounded-pill bg-success-subtle text-success border border-success-subtle px-2.5 py-1 fw-semibold" style={{ fontSize: '11px' }}>
+                  Collection Rate: {collectionPct}%
+                </span>
+              </div>
+            </div>
+
+            {/* Row 1: 4 Student Count Cards */}
+            <div className="row g-2.5 mb-2.5">
+              {[
+                { label: 'Registered Students', val: summary.total_students || 0, color: '#334155', bgTint: '#F1F5F9', icon: Users, isInt: true },
+                { label: 'Fully Paid', val: summary.fully_paid_students || 0, color: '#16A34A', bgTint: '#DCFCE7', icon: CheckCircle2, isInt: true },
+                { label: 'Partially Paid', val: summary.partially_paid_students || 0, color: '#D97706', bgTint: '#FEF3C7', icon: Clock, isInt: true },
+                { label: 'Unpaid Students', val: summary.unpaid_students || 0, color: '#DC2626', bgTint: '#FEE2E2', icon: AlertTriangle, isInt: true }
+              ].map((k) => (
+                <div key={k.label} className="col-6 col-lg-3">
+                  <KpiCard label={k.label} value={k.val} color={k.color} bgTint={k.bgTint} icon={k.icon} isInt={k.isInt} />
+                </div>
+              ))}
+            </div>
+
+            {/* Row 2: 4 Fee Structure & Dues Cards */}
+            <div className="row g-2.5 mb-2.5">
+              {[
+                { label: 'Total Assigned Fees', val: summary.total_assigned_fees || 0, color: '#334155', bgTint: '#F1F5F9', icon: IndianRupee },
+                { label: 'Approved Discounts', val: summary.total_approved_discounts || 0, color: '#7C3AED', bgTint: '#EDE9FE', icon: Percent },
+                { label: 'Final Payable Fees', val: summary.total_payable_fees || 0, color: '#1D4ED8', bgTint: '#DBEAFE', icon: Wallet },
+                { label: 'Total Pending Fees', val: summary.total_pending_fees || 0, color: '#DC2626', bgTint: '#FEE2E2', icon: TrendingDown }
+              ].map((k) => (
+                <div key={k.label} className="col-6 col-lg-3">
+                  <KpiCard label={k.label} value={k.val} color={k.color} bgTint={k.bgTint} icon={k.icon} />
+                </div>
+              ))}
+            </div>
+
+            {/* Row 3: 3 Collection Mode Cards (Full-width symmetrical) */}
+            <div className="row g-2.5">
+              {[
+                { label: 'Total Fees Collected', val: summary.total_fees_collected || 0, color: '#16A34A', bgTint: '#ECFDF5', icon: TrendingUp, hero: true },
+                { label: 'Cash Collection', val: summary.total_cash_collection || 0, color: '#D97706', bgTint: '#FFFBEB', icon: Banknote, hero: true },
+                { label: 'Online Collection', val: summary.total_online_collection || 0, color: '#2563EB', bgTint: '#EFF6FF', icon: Landmark, hero: true }
+              ].map((k) => (
+                <div key={k.label} className="col-12 col-md-4">
+                  <KpiCard label={k.label} value={k.val} color={k.color} bgTint={k.bgTint} icon={k.icon} hero={k.hero} />
+                </div>
+              ))}
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {showTeacherSection && (
-        <div>
-          <div className="small fw-bold text-muted text-uppercase mb-2" style={{ fontSize: '11px', letterSpacing: '0.04em' }}>
-            Teacher Salary KPIs
+        <div className="sa-card p-3.5 bg-white border rounded-4 shadow-xs">
+          <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3 pb-2 border-bottom">
+            <div className="d-flex align-items-center gap-2">
+              <div className="p-1.5 rounded-2 bg-danger-subtle text-danger">
+                <UserCheck size={17} />
+              </div>
+              <div>
+                <h6 className="fw-bold text-sa-charcoal m-0" style={{ fontSize: '13.5px' }}>
+                  Teacher Salary KPIs
+                </h6>
+                <span className="text-muted" style={{ fontSize: '11px' }}>
+                  Faculty payroll obligations, cash/online disbursements, and pending dues
+                </span>
+              </div>
+            </div>
           </div>
           <div className="row g-2.5">
             {[
-              { label: 'Total Teachers', val: summary.total_teachers || 0, color: '#334155', isInt: true },
-              { label: 'Salary Payable', val: summary.total_teacher_salary_payable || 0, color: '#1D4ED8' },
-              { label: 'Salary Paid (Total)', val: summary.total_teacher_salary_paid || 0, color: '#8B1216' },
-              { label: 'Paid in Cash', val: summary.total_teacher_salary_cash || 0, color: '#D97706' },
-              { label: 'Paid Online', val: summary.total_teacher_salary_online || 0, color: '#2563EB' },
-              { label: 'Pending Teacher Salary', val: summary.total_pending_teacher_salary || 0, color: '#DC2626' }
+              { label: 'Total Teachers', val: summary.total_teachers || 0, color: '#334155', bgTint: '#F1F5F9', icon: Users, isInt: true },
+              { label: 'Salary Payable', val: summary.total_teacher_salary_payable || 0, color: '#1D4ED8', bgTint: '#DBEAFE', icon: Wallet },
+              { label: 'Salary Paid (Total)', val: summary.total_teacher_salary_paid || 0, color: '#8B1216', bgTint: '#FEE2E2', icon: CreditCard },
+              { label: 'Paid in Cash', val: summary.total_teacher_salary_cash || 0, color: '#D97706', bgTint: '#FEF3C7', icon: Banknote },
+              { label: 'Paid Online', val: summary.total_teacher_salary_online || 0, color: '#2563EB', bgTint: '#DBEAFE', icon: Landmark },
+              { label: 'Pending Teacher Salary', val: summary.total_pending_teacher_salary || 0, color: '#DC2626', bgTint: '#FEE2E2', icon: Clock }
             ].map((k) => (
-              <div key={k.label} className="col-6 col-sm-4 col-xl-2">
-                <div className="p-2.5 bg-white border rounded-3 shadow-2xs h-100 overflow-hidden position-relative">
-                  <div className="position-absolute top-0 start-0 end-0" style={{ height: '3px', backgroundColor: k.color }} />
-                  <div className="text-muted fw-semibold mt-0.5" style={{ fontSize: '10.8px' }}>{k.label}</div>
-                  <div className="fw-extrabold fs-6 mt-0.5" style={{ color: k.color }}>
-                    {k.isInt ? Number(k.val).toLocaleString('en-IN') : fmtINR(k.val)}
-                  </div>
-                </div>
+              <div key={k.label} className="col-6 col-md-4 col-xl-2">
+                <KpiCard label={k.label} value={k.val} color={k.color} bgTint={k.bgTint} icon={k.icon} isInt={k.isInt} />
               </div>
             ))}
           </div>
@@ -784,27 +905,33 @@ export default function FirmFinancialReportsPanel({
       )}
 
       {showStaffSection && (
-        <div>
-          <div className="small fw-bold text-muted text-uppercase mb-2" style={{ fontSize: '11px', letterSpacing: '0.04em' }}>
-            Non-Teaching Staff Salary KPIs
+        <div className="sa-card p-3.5 bg-white border rounded-4 shadow-xs">
+          <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3 pb-2 border-bottom">
+            <div className="d-flex align-items-center gap-2">
+              <div className="p-1.5 rounded-2" style={{ backgroundColor: '#EDE9FE', color: '#7C3AED' }}>
+                <Briefcase size={17} />
+              </div>
+              <div>
+                <h6 className="fw-bold text-sa-charcoal m-0" style={{ fontSize: '13.5px' }}>
+                  Non-Teaching Staff Salary KPIs
+                </h6>
+                <span className="text-muted" style={{ fontSize: '11px' }}>
+                  Administrative &amp; support staff payroll summary
+                </span>
+              </div>
+            </div>
           </div>
           <div className="row g-2.5">
             {[
-              { label: 'Total Staff Members', val: summary.total_staff || 0, color: '#334155', isInt: true },
-              { label: 'Salary Payable', val: summary.total_staff_salary_payable || 0, color: '#1D4ED8' },
-              { label: 'Salary Paid (Total)', val: summary.total_staff_salary_paid || 0, color: '#7C3AED' },
-              { label: 'Paid in Cash', val: summary.total_staff_salary_cash || 0, color: '#D97706' },
-              { label: 'Paid Online', val: summary.total_staff_salary_online || 0, color: '#2563EB' },
-              { label: 'Pending Staff Salary', val: summary.total_pending_staff_salary || 0, color: '#DC2626' }
+              { label: 'Total Staff Members', val: summary.total_staff || 0, color: '#334155', bgTint: '#F1F5F9', icon: Users, isInt: true },
+              { label: 'Salary Payable', val: summary.total_staff_salary_payable || 0, color: '#1D4ED8', bgTint: '#DBEAFE', icon: Wallet },
+              { label: 'Salary Paid (Total)', val: summary.total_staff_salary_paid || 0, color: '#7C3AED', bgTint: '#EDE9FE', icon: CreditCard },
+              { label: 'Paid in Cash', val: summary.total_staff_salary_cash || 0, color: '#D97706', bgTint: '#FEF3C7', icon: Banknote },
+              { label: 'Paid Online', val: summary.total_staff_salary_online || 0, color: '#2563EB', bgTint: '#DBEAFE', icon: Landmark },
+              { label: 'Pending Staff Salary', val: summary.total_pending_staff_salary || 0, color: '#DC2626', bgTint: '#FEE2E2', icon: Clock }
             ].map((k) => (
-              <div key={k.label} className="col-6 col-sm-4 col-xl-2">
-                <div className="p-2.5 bg-white border rounded-3 shadow-2xs h-100 overflow-hidden position-relative">
-                  <div className="position-absolute top-0 start-0 end-0" style={{ height: '3px', backgroundColor: k.color }} />
-                  <div className="text-muted fw-semibold mt-0.5" style={{ fontSize: '10.8px' }}>{k.label}</div>
-                  <div className="fw-extrabold fs-6 mt-0.5" style={{ color: k.color }}>
-                    {k.isInt ? Number(k.val).toLocaleString('en-IN') : fmtINR(k.val)}
-                  </div>
-                </div>
+              <div key={k.label} className="col-6 col-md-4 col-xl-2">
+                <KpiCard label={k.label} value={k.val} color={k.color} bgTint={k.bgTint} icon={k.icon} isInt={k.isInt} />
               </div>
             ))}
           </div>
@@ -812,35 +939,76 @@ export default function FirmFinancialReportsPanel({
       )}
 
       {showSummarySection && (
-        <div>
-          <div className="small fw-bold text-muted text-uppercase mb-2" style={{ fontSize: '11px', letterSpacing: '0.04em' }}>
-            Firm Financial Summary ({reportData?.balance_label || 'Net Fee Collection After Salary Expenses'})
+        <div className="sa-card p-3.5 bg-white border rounded-4 shadow-xs">
+          <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3 pb-2 border-bottom">
+            <div className="d-flex align-items-center gap-2">
+              <div className="p-1.5 rounded-2 bg-primary-subtle text-primary">
+                <Building2 size={17} />
+              </div>
+              <div>
+                <h6 className="fw-bold text-sa-charcoal m-0" style={{ fontSize: '13.5px' }}>
+                  Firm Financial Summary
+                </h6>
+                <span className="text-muted" style={{ fontSize: '11px' }}>
+                  {reportData?.balance_label || 'Net Fee Collection After Salary Expenses'}
+                </span>
+              </div>
+            </div>
+            <span
+              className={`badge rounded-pill px-2.5 py-1 fw-semibold border ${
+                (summary.net_surplus || 0) >= 0
+                  ? 'bg-success-subtle text-success border-success-subtle'
+                  : 'bg-danger-subtle text-danger border-danger-subtle'
+              }`}
+              style={{ fontSize: '11px' }}
+            >
+              Net Balance: {fmtINR(summary.net_surplus || 0)}
+            </span>
           </div>
-          <div className="row g-2.5">
+
+          {/* Row 1: 3 Primary Financial Highlights */}
+          <div className="row g-2.5 mb-2.5">
             {[
-              { label: 'Total Income Received', val: summary.total_income || 0, color: '#16A34A' },
-              { label: 'Cash Income / Expenses', val: `${fmtINR(summary.total_cash_collection)} / ${fmtINR(summary.total_cash_expenses)}`, color: '#D97706', raw: true },
-              { label: 'Online Income / Expenses', val: `${fmtINR(summary.total_online_collection)} / ${fmtINR(summary.total_online_expenses)}`, color: '#2563EB', raw: true },
-              { label: 'Total Salary Expenses', val: summary.total_salary_expenses || 0, color: '#DC2626' },
-              { label: 'Total Pending Salary', val: summary.total_pending_salary || 0, color: '#B45309' },
-              { label: 'Net Fee Collection After Salary', val: summary.net_surplus || 0, color: (summary.net_surplus || 0) >= 0 ? '#059669' : '#DC2626' },
-              { label: 'Expected After Pending Salary', val: summary.expected_surplus_after_pending_salary || 0, color: (summary.expected_surplus_after_pending_salary || 0) >= 0 ? '#0D9488' : '#DC2626' },
-              { label: 'Net Cash Movement', val: summary.net_cash_movement || 0, color: '#334155' },
-              { label: 'Net Online Movement', val: summary.net_online_movement || 0, color: '#334155' }
+              { label: 'Total Income Received', val: summary.total_income || 0, color: '#16A34A', bgTint: '#ECFDF5', icon: TrendingUp },
+              {
+                label: 'Net Fee Collection After Salary',
+                val: summary.net_surplus || 0,
+                color: (summary.net_surplus || 0) >= 0 ? '#059669' : '#DC2626',
+                bgTint: (summary.net_surplus || 0) >= 0 ? '#ECFDF5' : '#FEF2F2',
+                icon: IndianRupee
+              },
+              {
+                label: 'Expected After Pending Salary',
+                val: summary.expected_surplus_after_pending_salary || 0,
+                color: (summary.expected_surplus_after_pending_salary || 0) >= 0 ? '#0D9488' : '#DC2626',
+                bgTint: (summary.expected_surplus_after_pending_salary || 0) >= 0 ? '#F0FDFA' : '#FEF2F2',
+                icon: Wallet
+              }
             ].map((k) => (
-              <div key={k.label} className="col-6 col-sm-4 col-lg-3 col-xl-2">
-                <div className="p-2.5 bg-white border rounded-3 shadow-2xs h-100 overflow-hidden position-relative">
-                  <div className="position-absolute top-0 start-0 end-0" style={{ height: '3px', backgroundColor: k.color }} />
-                  <div className="text-muted fw-semibold mt-0.5" style={{ fontSize: '10.6px' }}>{k.label}</div>
-                  <div className="fw-extrabold mt-0.5" style={{ color: k.color, fontSize: k.raw ? '12px' : '15px' }}>
-                    {k.raw ? k.val : fmtINR(k.val)}
-                  </div>
-                </div>
+              <div key={k.label} className="col-12 col-md-4">
+                <KpiCard label={k.label} value={k.val} color={k.color} bgTint={k.bgTint} icon={k.icon} hero />
               </div>
             ))}
           </div>
+
+          {/* Row 2: 6 Expense & Movement Breakdown Cards */}
+          <div className="row g-2.5">
+            {[
+              { label: 'Total Salary Expenses', val: summary.total_salary_expenses || 0, color: '#DC2626', bgTint: '#FEE2E2', icon: CreditCard },
+              { label: 'Total Pending Salary', val: summary.total_pending_salary || 0, color: '#B45309', bgTint: '#FEF3C7', icon: Clock },
+              { label: 'Cash Income / Expenses', val: `${fmtINR(summary.total_cash_collection)} / ${fmtINR(summary.total_cash_expenses)}`, color: '#D97706', bgTint: '#FEF3C7', icon: Banknote, raw: true },
+              { label: 'Online Income / Expenses', val: `${fmtINR(summary.total_online_collection)} / ${fmtINR(summary.total_online_expenses)}`, color: '#2563EB', bgTint: '#DBEAFE', icon: Landmark, raw: true },
+              { label: 'Net Cash Movement', val: summary.net_cash_movement || 0, color: '#334155', bgTint: '#F1F5F9', icon: ArrowDownLeft },
+              { label: 'Net Online Movement', val: summary.net_online_movement || 0, color: '#334155', bgTint: '#F1F5F9', icon: ArrowUpRight }
+            ].map((k) => (
+              <div key={k.label} className="col-6 col-md-4 col-xl-2">
+                <KpiCard label={k.label} value={k.val} color={k.color} bgTint={k.bgTint} icon={k.icon} raw={k.raw} />
+              </div>
+            ))}
+          </div>
+
           {(summary.unallocated_teacher_salary_pending > 0 || summary.unallocated_staff_salary_pending > 0) && (
-            <div className="small text-warning-emphasis mt-2">
+            <div className="small text-warning-emphasis mt-2.5 p-2 rounded-2 bg-warning-subtle border border-warning-subtle">
               <strong>Note:</strong> Unallocated pending salary obligations (no assigned firm): Teacher {fmtINR(summary.unallocated_teacher_salary_pending)}, Staff {fmtINR(summary.unallocated_staff_salary_pending)}.
             </div>
           )}

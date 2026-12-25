@@ -393,14 +393,6 @@ export default function FeeForm({
             <Building size={16} className="text-sa-primary flex-shrink-0" />
             <span>Branch & Batch Selection (Admission Filter)</span>
           </label>
-          {isFilterComplete && (
-            <span
-              className="badge py-1 px-2.5 rounded-pill fw-bold text-wrap text-start"
-              style={{ backgroundColor: '#8B1216', color: '#FFFFFF', maxWidth: '100%' }}
-            >
-              {selectedBranch} • {selectedSession ? `${selectedSession} • ` : ''}{selectedAcademicBatch}
-            </span>
-          )}
         </div>
         <BranchBatchSelector
           branch={selectedBranch}
@@ -416,50 +408,10 @@ export default function FeeForm({
           onBatchChange={setSelectedAcademicBatch}
           required={true}
           showAllOption={false}
+          showQuickPills={false}
           fixedBranch={!isSuperAdmin}
           allowedBranches={!isSuperAdmin ? [initialBranch] : undefined}
         />
-
-        {/* Strict Branch Firm Quick Selector */}
-        <div className="mt-3 pt-3 border-top">
-          <div className="d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-2 mb-2">
-            <label className="form-label fw-bold small text-sa-charcoal m-0">
-              Receiving Firm ({selectedBranch} Branch Only) <span className="text-danger">*</span>
-              {selectedStudent && (selectedStudent.firm_name || selectedStudent.center_type) && (
-                <span className="badge bg-info-subtle text-info-emphasis border border-info-subtle ms-2 fw-semibold" style={{ fontSize: '10.5px' }}>
-                  Registered: {selectedStudent.firm_name || selectedStudent.center_type}
-                </span>
-              )}
-            </label>
-            <span className="text-muted" style={{ fontSize: '11.5px' }}>
-              Strictly select the firm receiving this student&apos;s fee payment
-            </span>
-          </div>
-          <div className="d-flex flex-wrap gap-2">
-            {branchFirms.map((f) => {
-              const active = formData.firmCode === f.firm_code;
-              return (
-                <button
-                  key={f.firm_code}
-                  type="button"
-                  onClick={() => {
-                    setFormData((prev) => ({ ...prev, firmCode: f.firm_code }));
-                    if (onFirmSelect) onFirmSelect(f.firm_code);
-                  }}
-                  className={`btn btn-sm px-3 py-2 fw-semibold d-inline-flex align-items-center gap-2 ${active ? 'btn-danger shadow-xs' : 'btn-outline-secondary bg-white'
-                    }`}
-                  style={active ? { backgroundColor: '#8B1216', borderColor: '#8B1216' } : {}}
-                >
-                  <CheckCircle2 size={14} />
-                  <span>{f.display_name}</span>
-                  <span className={`badge ${active ? 'bg-white text-danger' : 'bg-light text-muted border'}`} style={{ fontSize: '10px' }}>
-                    {f.timing}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
       </div>
 
       {/* 2. Initial State Notice (Before required fields selected) */}

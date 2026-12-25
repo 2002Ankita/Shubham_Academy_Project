@@ -31,7 +31,9 @@ import {
   Phone,
   XCircle,
   AlertTriangle,
-  CalendarX
+  CalendarX,
+  LayoutGrid,
+  ClipboardList
 } from 'lucide-react';
 import { toast } from 'react-toastify';
 import BranchBatchSelector from '../../components/common/BranchBatchSelector';
@@ -733,110 +735,208 @@ export default function LectureAttendanceManager() {
   return (
     <div className="d-flex flex-column gap-4 w-100">
       {/* Top Banner & Action Controls */}
-      <div className="d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-3 bg-white p-3.5 rounded-4 border shadow-2xs">
-        <div>
-          <div className="d-flex align-items-center gap-2 flex-wrap">
-            <h4 className="brand-font fw-extrabold text-sa-charcoal m-0 fs-5">
-              Lecture Attendance & Data Ledger
-            </h4>
-            <span
-              className="badge bg-danger-subtle text-danger border border-danger-subtle px-2.5 py-1 rounded-pill fw-semibold text-nowrap"
-              style={{ fontSize: '11.5px' }}
-            >
-              2 Lectures / Day Multi-Slot
-            </span>
+      <div className="bg-white p-3.5 p-md-4 rounded-4 border shadow-2xs d-flex flex-column gap-3">
+        {/* Row 1: Title & Primary Controls */}
+        <div className="d-flex flex-column flex-xl-row align-items-start align-items-xl-center justify-content-between gap-3">
+          <div>
+            <div className="d-flex align-items-center gap-2 flex-wrap">
+              <h4 className="brand-font fw-extrabold text-sa-charcoal m-0 fs-5">
+                Lecture Attendance & Data Ledger
+              </h4>
+              <span
+                className="badge bg-danger-subtle text-danger border border-danger-subtle px-2.5 py-1 rounded-pill fw-semibold text-nowrap"
+                style={{ fontSize: '11.5px' }}
+              >
+                2 Lectures / Day Multi-Slot
+              </span>
+            </div>
+            <p className="text-sa-muted small m-0 mt-1">
+              Manual attendance marking for specific batch, bulk 'Select All & Present', persistent storage by date, and parent absence alerts.
+            </p>
           </div>
-          <p className="text-sa-muted small m-0 mt-1">
-            Manual attendance marking for specific batch, bulk 'Select All & Present', persistent storage by date, and parent absence alerts.
-          </p>
+
+          {/* Right: View Switcher + Primary Save */}
+          <div className="d-flex flex-wrap align-items-center gap-2.5 flex-shrink-0">
+            {/* Segmented View Mode Toggle */}
+            <div
+              className="d-inline-flex align-items-center gap-1 rounded-pill"
+              style={{
+                backgroundColor: '#F1F5F9',
+                border: '1px solid #E2E8F0',
+                padding: '3px',
+                height: '38px'
+              }}
+              role="group"
+              aria-label="Attendance view mode"
+            >
+              {[
+                {
+                  key: 'grid',
+                  label: 'Multi-Slot Grid',
+                  icon: LayoutGrid,
+                  title: 'View Multi-Slot Lecture Attendance Grid'
+                },
+                {
+                  key: 'sheet',
+                  label: 'Attendance Sheet',
+                  icon: ClipboardList,
+                  title: 'Official Classroom Attendance Sheet inside the software'
+                }
+              ].map((mode) => {
+                const isActive = viewMode === mode.key;
+                const ModeIcon = mode.icon;
+                return (
+                  <button
+                    key={mode.key}
+                    type="button"
+                    onClick={() => setViewMode(mode.key)}
+                    title={mode.title}
+                    className="btn btn-sm border-0 rounded-pill d-inline-flex align-items-center gap-1.5"
+                    style={{
+                      height: '30px',
+                      padding: '0 14px',
+                      fontSize: '12.5px',
+                      fontWeight: isActive ? 700 : 500,
+                      whiteSpace: 'nowrap',
+                      backgroundColor: isActive ? '#FFFFFF' : 'transparent',
+                      color: isActive ? '#8B1216' : '#475569',
+                      boxShadow: isActive ? '0 1px 3px rgba(15, 23, 42, 0.12)' : 'none',
+                      transition: 'all 0.2s ease'
+                    }}
+                  >
+                    <ModeIcon size={14} />
+                    <span>{mode.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <Button
+              variant={hasUnsavedChanges ? 'primary' : 'outline'}
+              icon={Save}
+              loading={savingAttendance}
+              onClick={handleSaveAttendance}
+              disabled={attendanceRows.length === 0}
+              style={{ height: '38px', borderRadius: '10px', fontSize: '12.5px', fontWeight: 600, whiteSpace: 'nowrap' }}
+              title="Save attendance records for the selected date"
+            >
+              Save Attendance
+            </Button>
+          </div>
         </div>
 
-        <div className="d-flex flex-wrap align-items-center gap-2">
-          {/* View Mode: Multi-Slot Grid vs Official Classroom Attendance Sheet */}
-          <div className="btn-group btn-group-sm shadow-2xs me-1" role="group">
+        {/* Row 2: Secondary Action Toolbar */}
+        <div
+          className="d-flex flex-column flex-md-row align-items-stretch align-items-md-center justify-content-between gap-2 pt-3 border-top"
+          style={{ borderColor: '#F1F5F9' }}
+        >
+          {/* Left Group: Excel Import / Export */}
+          <div className="d-flex flex-wrap align-items-center gap-2">
             <button
               type="button"
-              className={`btn fw-semibold px-2.5 ${viewMode === 'grid' ? 'btn-danger text-white' : 'btn-outline-secondary bg-white'}`}
-              onClick={() => setViewMode('grid')}
-              style={{ height: '36px', fontSize: '12px' }}
+              onClick={handleDownloadTemplate}
+              title="Download formatted sample Excel sheet pre-filled with student roll numbers"
+              className="btn btn-sm d-inline-flex align-items-center gap-1.5 fw-semibold text-nowrap"
+              style={{
+                height: '35px',
+                padding: '0 12px',
+                borderRadius: '9px',
+                fontSize: '12.5px',
+                backgroundColor: '#F8FAFC',
+                border: '1px solid #E2E8F0',
+                color: '#334155'
+              }}
             >
-              📊 Multi-Slot Grid
+              <Download size={14} className="text-success" />
+              <span>Download Excel Template (.xlsx)</span>
             </button>
+
             <button
               type="button"
-              className={`btn fw-semibold px-2.5 ${viewMode === 'sheet' ? 'btn-danger text-white' : 'btn-outline-secondary bg-white'}`}
-              onClick={() => setViewMode('sheet')}
-              style={{ height: '36px', fontSize: '12px' }}
-              title="Official Classroom Attendance Sheet inside the software"
+              onClick={() => {
+                setUploadResult(null);
+                setParsedRows([]);
+                setUploadFile(null);
+                setShowUploadModal(true);
+              }}
+              className="btn btn-sm d-inline-flex align-items-center gap-1.5 fw-semibold text-nowrap"
+              style={{
+                height: '35px',
+                padding: '0 12px',
+                borderRadius: '9px',
+                fontSize: '12.5px',
+                backgroundColor: '#F8FAFC',
+                border: '1px solid #E2E8F0',
+                color: '#334155'
+              }}
             >
-              📋 Attendance Sheet
+              <Upload size={14} className="text-primary" />
+              <span>Upload Excel Sheet</span>
             </button>
           </div>
 
-          <Button
-            variant="outline"
-            icon={LogOut}
-            onClick={() => handleOpenEarlyLeave()}
-            style={{ backgroundColor: '#FFFBEB', borderColor: '#FDE68A', color: '#B45309' }}
-            title="Authorize Emergency Early Leave for a student and send parent alert with staff name"
-          >
-            Emergency Early Leave
-          </Button>
+          {/* Right Group: Alerts & Lecture Actions */}
+          <div className="d-flex flex-wrap align-items-center gap-2">
+            <button
+              type="button"
+              onClick={() => navigate('/admin/notifications?tab=history&type=absence_alert')}
+              title="View delivery status and history of absence SMS dispatches to parents"
+              className="btn btn-sm d-inline-flex align-items-center gap-1.5 fw-semibold text-nowrap"
+              style={{
+                height: '35px',
+                padding: '0 12px',
+                borderRadius: '9px',
+                fontSize: '12.5px',
+                backgroundColor: '#F8FAFC',
+                border: '1px solid #E2E8F0',
+                color: '#334155'
+              }}
+            >
+              <Bell size={14} className="text-secondary" />
+              <span>Absence SMS History</span>
+            </button>
 
-          <Button
-            variant="outline"
-            icon={Bell}
-            onClick={() => navigate('/admin/notifications?tab=history&type=absence_alert')}
-            title="View delivery status and history of absence SMS dispatches to parents"
-          >
-            Absence SMS History
-          </Button>
+            <button
+              type="button"
+              onClick={() => handleOpenEarlyLeave()}
+              title="Authorize Emergency Early Leave for a student and send parent alert with staff name"
+              className="btn btn-sm d-inline-flex align-items-center gap-1.5 fw-semibold text-nowrap"
+              style={{
+                height: '35px',
+                padding: '0 12px',
+                borderRadius: '9px',
+                fontSize: '12.5px',
+                backgroundColor: '#FFFBEB',
+                border: '1px solid #FDE68A',
+                color: '#B45309'
+              }}
+            >
+              <LogOut size={14} />
+              <span>Emergency Early Leave</span>
+            </button>
 
-          <Button
-            variant="outline"
-            icon={Download}
-            onClick={handleDownloadTemplate}
-            title="Download formatted sample Excel sheet pre-filled with student roll numbers"
-          >
-            Download Excel Template (.xlsx)
-          </Button>
-
-          <Button
-            variant="outline"
-            icon={XCircle}
-            className="text-danger border-danger"
-            onClick={() => {
-              setCancelReason('Faculty Emergency');
-              setCancelModalOpen(true);
-            }}
-            title="Cancel today's lecture and notify enrolled students"
-          >
-            Cancel Lecture
-          </Button>
-
-          <Button
-            variant="outline"
-            icon={Upload}
-            onClick={() => {
-              setUploadResult(null);
-              setParsedRows([]);
-              setUploadFile(null);
-              setShowUploadModal(true);
-            }}
-          >
-            Upload Excel Sheet
-          </Button>
-
-          <Button
-            variant={hasUnsavedChanges ? 'primary' : 'outline'}
-            icon={Save}
-            loading={savingAttendance}
-            onClick={handleSaveAttendance}
-            disabled={attendanceRows.length === 0}
-            title="Save attendance records for the selected date"
-          >
-            Save Attendance
-          </Button>
+            <button
+              type="button"
+              onClick={() => {
+                setCancelReason('Faculty Emergency');
+                setCancelModalOpen(true);
+              }}
+              title="Cancel today's lecture and notify enrolled students"
+              className="btn btn-sm d-inline-flex align-items-center gap-1.5 fw-semibold text-nowrap"
+              style={{
+                height: '35px',
+                padding: '0 12px',
+                borderRadius: '9px',
+                fontSize: '12.5px',
+                backgroundColor: '#FEF2F2',
+                border: '1px solid #FECACA',
+                color: '#DC2626'
+              }}
+            >
+              <XCircle size={14} />
+              <span>Cancel Lecture</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -920,6 +1020,7 @@ export default function LectureAttendanceManager() {
             showAllOption={isSuperAdmin}
             fixedBranch={!isSuperAdmin}
             allowedBranches={!isSuperAdmin ? [defaultBranch] : undefined}
+            showQuickPills={false}
             layout="grid"
           />
         </div>

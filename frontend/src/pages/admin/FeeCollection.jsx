@@ -351,17 +351,6 @@ export default function FeeCollection() {
                 <h4 className="brand-font fw-bold text-sa-charcoal m-0" style={{ fontSize: '1.05rem', lineHeight: 1.2 }}>
                   Fees Overview
                 </h4>
-                <span
-                  className="badge rounded-pill fw-semibold px-2 py-0.5"
-                  style={{
-                    backgroundColor: selectedCampus === BRANCH_MANGALWAR ? '#F0FDFA' : '#FDF0F0',
-                    color: selectedCampus === BRANCH_MANGALWAR ? '#0D9488' : '#8B1216',
-                    border: selectedCampus === BRANCH_MANGALWAR ? '1px solid #99F6E4' : '1px solid #F5C2C4',
-                    fontSize: '0.70rem'
-                  }}
-                >
-                  {selectedCampus === BRANCH_MANGALWAR ? '🏛️ Mangalvar Peth Campus' : '🌲 Tarabai Park Campus'}
-                </span>
               </div>
               <span className="text-sa-muted" style={{ fontSize: '0.78rem' }}>
                 Summary of total target fees, collections, and pending dues for {selectedCampus}

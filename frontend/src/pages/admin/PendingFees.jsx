@@ -316,7 +316,7 @@ export default function PendingFees() {
                 Fee Defaulters & Outstanding Dues
               </h3>
 
-              {isSuperAdmin ? (
+              {isSuperAdmin && (
                 <div className="btn-group btn-group-sm ms-1 shadow-sm">
                   <button
                     type="button"
@@ -335,18 +335,6 @@ export default function PendingFees() {
                     🌲 Tarabai Park
                   </button>
                 </div>
-              ) : (
-                <span
-                  className="badge rounded-pill fw-semibold px-2 py-0.5"
-                  style={{
-                    backgroundColor: selectedCampus === BRANCH_MANGALWAR ? '#F0FDFA' : '#FDF0F0',
-                    color: selectedCampus === BRANCH_MANGALWAR ? '#0D9488' : '#8B1216',
-                    border: selectedCampus === BRANCH_MANGALWAR ? '1px solid #99F6E4' : '1px solid #F5C2C4',
-                    fontSize: '0.70rem'
-                  }}
-                >
-                  {selectedCampus === BRANCH_MANGALWAR ? '🏛️ Mangalvar Peth Campus' : '🌲 Tarabai Park Campus'}
-                </span>
               )}
             </div>
             <span className="small text-sa-muted">

@@ -382,158 +382,139 @@ export default function MarksForm({
           </div>
         </div>
 
-        {/* Filter Buttons Controls */}
-        <div className="d-flex flex-wrap align-items-center gap-3 pt-1">
+        {/* Filter Dropdowns */}
+        <div className="row g-2.5 pt-2">
           {/* 1. Campus / Branch Filter */}
-          <div className="d-flex align-items-center gap-1.5 flex-wrap">
-            <span style={{ fontSize: '12px', fontWeight: 600, color: '#475569' }}>Campus:</span>
-            <div className="d-flex align-items-center gap-1 bg-white p-1 rounded-2 border" style={{ borderColor: '#E2E8F0' }}>
-              {[
-                { id: 'All', label: 'All Campuses' },
-                { id: 'Mangalvar Peth', label: 'Mangalvar Peth' },
-                { id: 'Tarabai Park', label: 'Tarabai Park' }
-              ].map(c => {
-                const active = studentCampusFilter === c.id;
-                return (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => {
-                      setStudentCampusFilter(c.id);
-                      if (c.id === 'Tarabai Park') {
-                        setStudentSessionFilter('All');
-                      }
-                    }}
-                    style={{
-                      border: 'none',
-                      outline: 'none',
-                      backgroundColor: active ? '#8B1216' : 'transparent',
-                      color: active ? '#FFFFFF' : '#475569',
-                      fontSize: '11.5px',
-                      fontWeight: active ? 700 : 500,
-                      padding: '4px 10px',
-                      borderRadius: '5px',
-                      cursor: 'pointer',
-                      transition: 'all 0.15s'
-                    }}
-                  >
-                    {c.label}
-                  </button>
-                );
-              })}
-            </div>
+          <div className="col-12 col-sm-6 col-lg">
+            <label
+              htmlFor="marks-filter-campus"
+              className="form-label mb-1"
+              style={{ fontSize: '11.5px', fontWeight: 600, color: '#475569' }}
+            >
+              Campus
+            </label>
+            <select
+              id="marks-filter-campus"
+              className="form-select"
+              value={studentCampusFilter}
+              onChange={(e) => {
+                const val = e.target.value;
+                setStudentCampusFilter(val);
+                if (val === 'Tarabai Park') {
+                  setStudentSessionFilter('All');
+                }
+              }}
+              style={{
+                height: '38px',
+                fontSize: '13px',
+                fontWeight: studentCampusFilter !== 'All' ? 600 : 500,
+                borderRadius: '8px',
+                borderColor: studentCampusFilter !== 'All' ? '#8B1216' : '#CBD5E1',
+                backgroundColor: '#FFFFFF',
+                color: '#0F172A',
+                cursor: 'pointer'
+              }}
+            >
+              <option value="All">All Campuses</option>
+              <option value="Mangalvar Peth">Mangalvar Peth</option>
+              <option value="Tarabai Park">Tarabai Park</option>
+            </select>
           </div>
 
           {/* 2. Standard Filter (11th or 12th) */}
-          <div className="d-flex align-items-center gap-1.5 flex-wrap">
-            <span style={{ fontSize: '12px', fontWeight: 600, color: '#475569' }}>Standard:</span>
-            <div className="d-flex align-items-center gap-1 bg-white p-1 rounded-2 border" style={{ borderColor: '#E2E8F0' }}>
-              {[
-                { id: 'All', label: 'All Standards' },
-                { id: '11th', label: '11th Standard' },
-                { id: '12th', label: '12th Standard' }
-              ].map(std => {
-                const active = studentStandardFilter === std.id;
-                return (
-                  <button
-                    key={std.id}
-                    type="button"
-                    onClick={() => setStudentStandardFilter(std.id)}
-                    style={{
-                      border: 'none',
-                      outline: 'none',
-                      backgroundColor: active ? '#8B1216' : 'transparent',
-                      color: active ? '#FFFFFF' : '#475569',
-                      fontSize: '11.5px',
-                      fontWeight: active ? 700 : 500,
-                      padding: '4px 10px',
-                      borderRadius: '5px',
-                      cursor: 'pointer',
-                      transition: 'all 0.15s'
-                    }}
-                  >
-                    {std.label}
-                  </button>
-                );
-              })}
-            </div>
+          <div className="col-12 col-sm-6 col-lg">
+            <label
+              htmlFor="marks-filter-standard"
+              className="form-label mb-1"
+              style={{ fontSize: '11.5px', fontWeight: 600, color: '#475569' }}
+            >
+              Standard
+            </label>
+            <select
+              id="marks-filter-standard"
+              className="form-select"
+              value={studentStandardFilter}
+              onChange={(e) => setStudentStandardFilter(e.target.value)}
+              style={{
+                height: '38px',
+                fontSize: '13px',
+                fontWeight: studentStandardFilter !== 'All' ? 600 : 500,
+                borderRadius: '8px',
+                borderColor: studentStandardFilter !== 'All' ? '#8B1216' : '#CBD5E1',
+                backgroundColor: '#FFFFFF',
+                color: '#0F172A',
+                cursor: 'pointer'
+              }}
+            >
+              <option value="All">All Standards</option>
+              <option value="11th">11th Standard</option>
+              <option value="12th">12th Standard</option>
+            </select>
           </div>
 
           {/* 3. Session Filter (Morning / Afternoon) - for Mangalvar Peth */}
           {(studentCampusFilter === 'Mangalvar Peth' || studentCampusFilter === 'All') && (
-            <div className="d-flex align-items-center gap-1.5 flex-wrap">
-              <span style={{ fontSize: '12px', fontWeight: 600, color: '#475569' }}>
-                Mangalvar Peth Session:
-              </span>
-              <div className="d-flex align-items-center gap-1 bg-white p-1 rounded-2 border" style={{ borderColor: '#E2E8F0' }}>
-                {[
-                  { id: 'All', label: 'All Sessions' },
-                  { id: 'Morning', label: '☀️ Morning' },
-                  { id: 'Afternoon', label: '🌤️ Afternoon' }
-                ].map(sess => {
-                  const active = studentSessionFilter === sess.id;
-                  return (
-                    <button
-                      key={sess.id}
-                      type="button"
-                      onClick={() => setStudentSessionFilter(sess.id)}
-                      style={{
-                        border: 'none',
-                        outline: 'none',
-                        backgroundColor: active ? '#8B1216' : 'transparent',
-                        color: active ? '#FFFFFF' : '#475569',
-                        fontSize: '11.5px',
-                        fontWeight: active ? 700 : 500,
-                        padding: '4px 10px',
-                        borderRadius: '5px',
-                        cursor: 'pointer',
-                        transition: 'all 0.15s'
-                      }}
-                    >
-                      {sess.label}
-                    </button>
-                  );
-                })}
-              </div>
+            <div className="col-12 col-sm-6 col-lg">
+              <label
+                htmlFor="marks-filter-session"
+                className="form-label mb-1"
+                style={{ fontSize: '11.5px', fontWeight: 600, color: '#475569' }}
+              >
+                Mangalvar Peth Session
+              </label>
+              <select
+                id="marks-filter-session"
+                className="form-select"
+                value={studentSessionFilter}
+                onChange={(e) => setStudentSessionFilter(e.target.value)}
+                style={{
+                  height: '38px',
+                  fontSize: '13px',
+                  fontWeight: studentSessionFilter !== 'All' ? 600 : 500,
+                  borderRadius: '8px',
+                  borderColor: studentSessionFilter !== 'All' ? '#8B1216' : '#CBD5E1',
+                  backgroundColor: '#FFFFFF',
+                  color: '#0F172A',
+                  cursor: 'pointer'
+                }}
+              >
+                <option value="All">All Sessions</option>
+                <option value="Morning">☀️ Morning</option>
+                <option value="Afternoon">🌤️ Afternoon</option>
+              </select>
             </div>
           )}
 
           {/* 4. Stream / Batch Filter (PCM, PCB, PCMB) */}
-          <div className="d-flex align-items-center gap-1.5 flex-wrap">
-            <span style={{ fontSize: '12px', fontWeight: 600, color: '#475569' }}>
-              {studentCampusFilter === 'Tarabai Park' ? 'Tarabai Batch / Stream:' : 'Batch / Stream:'}
-            </span>
-            <div className="d-flex align-items-center gap-1 bg-white p-1 rounded-2 border" style={{ borderColor: '#E2E8F0' }}>
-              {[
-                { id: 'All', label: 'All' },
-                { id: 'PCM', label: 'PCM' },
-                { id: 'PCB', label: 'PCB' },
-                { id: 'PCMB', label: 'PCMB' }
-              ].map(strm => {
-                const active = studentStreamFilter === strm.id;
-                return (
-                  <button
-                    key={strm.id}
-                    type="button"
-                    onClick={() => setStudentStreamFilter(strm.id)}
-                    style={{
-                      border: 'none',
-                      outline: 'none',
-                      backgroundColor: active ? '#8B1216' : 'transparent',
-                      color: active ? '#FFFFFF' : '#475569',
-                      fontSize: '11.5px',
-                      fontWeight: active ? 700 : 500,
-                      padding: '4px 10px',
-                      borderRadius: '5px',
-                      cursor: 'pointer',
-                      transition: 'all 0.15s'
-                    }}
-                  >
-                    {strm.label}
-                  </button>
-                );
-              })}
-            </div>
+          <div className="col-12 col-sm-6 col-lg">
+            <label
+              htmlFor="marks-filter-stream"
+              className="form-label mb-1"
+              style={{ fontSize: '11.5px', fontWeight: 600, color: '#475569' }}
+            >
+              {studentCampusFilter === 'Tarabai Park' ? 'Tarabai Batch / Stream' : 'Batch / Stream'}
+            </label>
+            <select
+              id="marks-filter-stream"
+              className="form-select"
+              value={studentStreamFilter}
+              onChange={(e) => setStudentStreamFilter(e.target.value)}
+              style={{
+                height: '38px',
+                fontSize: '13px',
+                fontWeight: studentStreamFilter !== 'All' ? 600 : 500,
+                borderRadius: '8px',
+                borderColor: studentStreamFilter !== 'All' ? '#8B1216' : '#CBD5E1',
+                backgroundColor: '#FFFFFF',
+                color: '#0F172A',
+                cursor: 'pointer'
+              }}
+            >
+              <option value="All">All Streams</option>
+              <option value="PCM">PCM</option>
+              <option value="PCB">PCB</option>
+              <option value="PCMB">PCMB</option>
+            </select>
           </div>
         </div>
       </div>

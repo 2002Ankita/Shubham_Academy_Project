@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import {
@@ -21,6 +21,8 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
+  Check,
   BarChart3,
   Sparkles
 } from 'lucide-react';
@@ -31,10 +33,11 @@ import accountsService from '../../services/accountsService';
 import salaryService from '../../services/salaryService';
 import { BRANCH_TARABAI, BRANCH_MANGALWAR, normalizeBranch } from '../../config/branchBatchConfig';
 
-// Generates the full 100-year 2000s century series (from 2000-2001 all the way through 2099-2100 & 2100-2101)
+// Generates a clean, relevant academic year range (from 2 years ahead down to 2020-2021)
 const generateAcademicYearsList = () => {
+  const currentYear = new Date().getFullYear();
   const years = ['ALL'];
-  for (let y = 2100; y >= 2000; y--) {
+  for (let y = currentYear + 2; y >= 2020; y--) {
     years.push(`${y}-${y + 1}`);
   }
   return years;
@@ -65,17 +68,36 @@ export default function Accounts() {
   const [summaryData, setSummaryData] = useState(null);
   const [salaryList, setSalaryList] = useState([]);
   const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'fees' | 'salary' | 'security'
+  const [yearMenuOpen, setYearMenuOpen] = useState(false);
+  const yearDropdownRef = useRef(null);
 
-  // Combine backend years, active year, and upcoming defaults for full boundless multi-year coverage
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (yearDropdownRef.current && !yearDropdownRef.current.contains(e.target)) {
+        setYearMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') setYearMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, []);
+
+  // Combine backend years, active year, and defaults in clean descending order
   const backendYears = summaryData?.available_academic_years || [];
-  const allYearOptions = Array.from(
+  const mergedYears = Array.from(
     new Set([
-      'ALL',
       ...(academicYear && academicYear !== 'ALL' ? [academicYear] : []),
-      ...backendYears,
+      ...backendYears.filter((y) => y !== 'ALL'),
       ...DEFAULT_ACADEMIC_YEARS.filter((y) => y !== 'ALL')
     ])
-  );
+  ).sort((a, b) => b.localeCompare(a));
+  const allYearOptions = ['ALL', ...mergedYears];
 
   // Helper to dynamically calculate 12 academic months for any year (e.g. 2024-2025, 2025-2026, 2026-2027, etc.)
   const getAcademicMonthsForYear = (ayStr) => {
@@ -279,7 +301,7 @@ export default function Accounts() {
     <div className="container-fluid p-3 p-md-4">
       {/* 1. Top Header Card */}
       <div
-        className="rounded-4 p-4 text-white mb-3 shadow-sm position-relative overflow-hidden"
+        className="rounded-4 p-4 text-white mb-3 shadow-sm position-relative"
         style={{
           background: 'linear-gradient(135deg, #8B1216 0%, #4A080A 100%)',
           border: '1px solid rgba(255,255,255,0.1)'
@@ -295,39 +317,100 @@ export default function Accounts() {
                 <Unlock size={12} className="text-warning" />
                 Accounts Session Unlocked
               </span>
-              <span
-                className="badge py-1 px-2.5 rounded-pill"
-                style={{ backgroundColor: 'rgba(255,255,255,0.15)', fontSize: '11.5px' }}
-              >
-                {activeBranch}
-              </span>
 
               {/* Dynamic Academic Year Selector in Header */}
-              <div
-                className="d-inline-flex align-items-center gap-1.5 px-2.5 py-1 rounded-pill"
-                style={{ backgroundColor: 'rgba(255,255,255,0.2)', border: '1px solid rgba(255,255,255,0.25)' }}
-              >
-                <CalendarIcon size={12} className="text-warning" />
-                <span style={{ fontSize: '11px', opacity: 0.9 }}>Academic Year:</span>
-                <select
-                  value={academicYear}
-                  onChange={(e) => handleYearChange(e.target.value)}
-                  className="form-select form-select-sm border-0 p-0 text-white fw-bold bg-transparent"
+              <div ref={yearDropdownRef} className="position-relative d-inline-block">
+                <div
+                  className="d-inline-flex align-items-center gap-2 rounded-pill"
                   style={{
-                    fontSize: '11.5px',
-                    width: 'auto',
-                    minWidth: '105px',
-                    cursor: 'pointer',
-                    boxShadow: 'none'
+                    backgroundColor: 'rgba(255,255,255,0.14)',
+                    border: '1px solid rgba(255,255,255,0.22)',
+                    padding: '3px 3px 3px 10px'
                   }}
-                  title="Switch to Any Academic Year"
                 >
-                  {allYearOptions.map((yr) => (
-                    <option key={yr} value={yr} className="text-dark">
-                      {yr === 'ALL' ? '🌟 All Academic Years' : `AY ${yr}`}
-                    </option>
-                  ))}
-                </select>
+                  <span className="d-inline-flex align-items-center gap-1.5" style={{ fontSize: '11.5px', color: 'rgba(255,255,255,0.9)', fontWeight: 500 }}>
+                    <CalendarIcon size={12} className="text-warning" />
+                    Academic Year:
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setYearMenuOpen((prev) => !prev)}
+                    className="btn btn-sm border-0 rounded-pill d-inline-flex align-items-center gap-1.5 bg-white fw-bold shadow-sm"
+                    style={{
+                      height: '24px',
+                      padding: '0 10px',
+                      fontSize: '11.5px',
+                      color: '#7f1d1d',
+                      lineHeight: 1
+                    }}
+                    aria-haspopup="listbox"
+                    aria-expanded={yearMenuOpen}
+                    title="Switch Academic Year"
+                  >
+                    <span>{academicYear === 'ALL' ? 'All Academic Years' : `AY ${academicYear}`}</span>
+                    <ChevronDown
+                      size={13}
+                      style={{
+                        transform: yearMenuOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+                        transition: 'transform 0.2s ease'
+                      }}
+                    />
+                  </button>
+                </div>
+
+                {yearMenuOpen && (
+                  <div
+                    role="listbox"
+                    aria-label="Select Academic Year"
+                    className="position-absolute start-0 mt-2 bg-white rounded-3 shadow-lg py-1"
+                    style={{
+                      minWidth: '210px',
+                      maxHeight: '280px',
+                      overflowY: 'auto',
+                      zIndex: 1050,
+                      border: '1px solid rgba(15, 23, 42, 0.1)'
+                    }}
+                  >
+                    {allYearOptions.map((yr, idx) => {
+                      const isSelected = academicYear === yr;
+                      return (
+                        <React.Fragment key={yr}>
+                          <button
+                            type="button"
+                            role="option"
+                            aria-selected={isSelected}
+                            onClick={() => {
+                              handleYearChange(yr);
+                              setYearMenuOpen(false);
+                            }}
+                            className="w-100 border-0 d-flex align-items-center justify-content-between px-3 py-2 text-start"
+                            style={{
+                              fontSize: '12.5px',
+                              fontWeight: isSelected ? 700 : 500,
+                              backgroundColor: isSelected ? '#fef2f2' : 'transparent',
+                              color: isSelected ? '#8B1216' : '#1e293b',
+                              cursor: 'pointer',
+                              transition: 'background-color 0.15s ease'
+                            }}
+                            onMouseEnter={(e) => {
+                              if (!isSelected) e.currentTarget.style.backgroundColor = '#f8fafc';
+                            }}
+                            onMouseLeave={(e) => {
+                              if (!isSelected) e.currentTarget.style.backgroundColor = 'transparent';
+                            }}
+                          >
+                            <span className="d-inline-flex align-items-center gap-2">
+                              {yr === 'ALL' && <Sparkles size={13} className="text-warning" />}
+                              <span>{yr === 'ALL' ? 'All Academic Years' : `AY ${yr}`}</span>
+                            </span>
+                            {isSelected && <Check size={14} style={{ color: '#8B1216' }} />}
+                          </button>
+                          {idx === 0 && <div className="my-1 border-top" style={{ borderColor: '#f1f5f9' }} />}
+                        </React.Fragment>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             </div>
             <h3 className="fw-bold m-0 text-white">Accounts & Financials</h3>
@@ -351,34 +434,47 @@ export default function Accounts() {
             )}
 
             {/* View Mode Toggle */}
-            <div className="btn-group btn-group-sm bg-white bg-opacity-10 p-0.5 rounded-3">
-              <button
-                type="button"
-                onClick={() => setViewMode('dual')}
-                className={`btn btn-sm ${viewMode === 'dual' ? 'btn-light fw-bold text-dark' : 'text-white'}`}
-                style={{ fontSize: '11px', height: '32px' }}
-                title="View Both Monthly & Yearly Data Side-by-Side"
-              >
-                Dual View
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('monthly')}
-                className={`btn btn-sm ${viewMode === 'monthly' ? 'btn-light fw-bold text-dark' : 'text-white'}`}
-                style={{ fontSize: '11px', height: '32px' }}
-                title="Focus on Selected Month Only"
-              >
-                Monthly
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('yearly')}
-                className={`btn btn-sm ${viewMode === 'yearly' ? 'btn-light fw-bold text-dark' : 'text-white'}`}
-                style={{ fontSize: '11px', height: '32px' }}
-                title="Focus on Full Academic Year"
-              >
-                Full Year
-              </button>
+            <div
+              className="d-inline-flex align-items-center gap-1 rounded-pill"
+              style={{
+                backgroundColor: 'rgba(255, 255, 255, 0.12)',
+                border: '1px solid rgba(255, 255, 255, 0.2)',
+                padding: '3px',
+                height: '36px'
+              }}
+              role="group"
+              aria-label="Accounts view mode"
+            >
+              {[
+                { key: 'dual', label: 'Dual View', title: 'View Both Monthly & Yearly Data Side-by-Side' },
+                { key: 'monthly', label: 'Monthly', title: 'Focus on Selected Month Only' },
+                { key: 'yearly', label: 'Full Year', title: 'Focus on Full Academic Year' }
+              ].map((mode) => {
+                const isActive = viewMode === mode.key;
+                return (
+                  <button
+                    key={mode.key}
+                    type="button"
+                    onClick={() => setViewMode(mode.key)}
+                    title={mode.title}
+                    className="btn btn-sm border-0 rounded-pill d-inline-flex align-items-center justify-content-center"
+                    style={{
+                      height: '28px',
+                      padding: '0 14px',
+                      fontSize: '12px',
+                      fontWeight: isActive ? 700 : 500,
+                      letterSpacing: '0.01em',
+                      whiteSpace: 'nowrap',
+                      backgroundColor: isActive ? '#ffffff' : 'transparent',
+                      color: isActive ? '#7f1d1d' : 'rgba(255, 255, 255, 0.88)',
+                      boxShadow: isActive ? '0 2px 6px rgba(0, 0, 0, 0.18)' : 'none',
+                      transition: 'all 0.2s ease'
+                    }}
+                  >
+                    {mode.label}
+                  </button>
+                );
+              })}
             </div>
 
             {/* Refresh Button */}

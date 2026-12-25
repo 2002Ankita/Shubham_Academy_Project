@@ -2731,52 +2731,6 @@ export default function ActivityTimetableManagement() {
               >
                 📑 Sheet: {subjectName}
               </span>
-
-              {/* Standard Switcher Buttons (11th & 12th) */}
-              <div className="d-inline-flex align-items-center p-0.5 bg-white border rounded-2 shadow-2xs" style={{ borderColor: '#CBD5E1' }}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSyllabusStandard('11th');
-                    loadSyllabusData('11th');
-                  }}
-                  className={`btn btn-xs px-2.5 py-0.5 fw-bold text-nowrap transition-all ${
-                    syllabusStandard === '11th' ? 'text-white shadow-xs' : 'text-sa-charcoal'
-                  }`}
-                  style={{
-                    backgroundColor: syllabusStandard === '11th' ? '#8B1216' : 'transparent',
-                    borderRadius: '4px',
-                    fontSize: '11px',
-                    border: 'none',
-                    cursor: 'pointer',
-                    height: '24px'
-                  }}
-                  title="Switch to 11th Standard"
-                >
-                  📘 11th
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSyllabusStandard('12th');
-                    loadSyllabusData('12th');
-                  }}
-                  className={`btn btn-xs px-2.5 py-0.5 fw-bold text-nowrap transition-all ${
-                    syllabusStandard === '12th' ? 'text-white shadow-xs' : 'text-sa-charcoal'
-                  }`}
-                  style={{
-                    backgroundColor: syllabusStandard === '12th' ? '#8B1216' : 'transparent',
-                    borderRadius: '4px',
-                    fontSize: '11px',
-                    border: 'none',
-                    cursor: 'pointer',
-                    height: '24px'
-                  }}
-                  title="Switch to 12th Standard"
-                >
-                  📙 12th
-                </button>
-              </div>
             </div>
 
             {/* Action buttons (Add Chapter & Import) on mobile view */}
@@ -3771,8 +3725,8 @@ export default function ActivityTimetableManagement() {
           style={{ borderColor: '#E2E8F0' }}
         >
           {/* Action Buttons Toolbar */}
-          <div className="d-flex flex-column flex-md-row align-items-start align-items-md-center justify-content-between gap-3 pb-3 border-bottom">
-            <div>
+          <div className="d-flex flex-column flex-xl-row align-items-start align-items-xl-center justify-content-between gap-3 pb-3 border-bottom">
+            <div style={{ minWidth: 0 }}>
               <h2 className="brand-font fw-bold m-0" style={{ fontSize: '18px', color: '#0F172A' }}>
                 Daily Faculty Teaching Activities
               </h2>
@@ -3781,16 +3735,16 @@ export default function ActivityTimetableManagement() {
               </span>
             </div>
 
-            <div className="d-flex align-items-center gap-2 flex-wrap">
+            <div className="d-flex align-items-center gap-2 flex-wrap flex-md-nowrap flex-shrink-0">
               <button
                 type="button"
                 onClick={handleTriggerDailyExcel}
                 className="btn btn-sm text-white d-inline-flex align-items-center gap-1.5 fw-semibold shadow-xs"
                 style={{
-                  height: '38px',
+                  height: '36px',
                   borderRadius: '8px',
-                  fontSize: '12.5px',
-                  padding: '0 15px',
+                  fontSize: '12px',
+                  padding: '0 12px',
                   backgroundColor: '#168554',
                   borderColor: '#168554',
                   whiteSpace: 'nowrap',
@@ -3798,7 +3752,7 @@ export default function ActivityTimetableManagement() {
                 }}
                 title="Upload Excel to auto-fill daily activities for respective teachers"
               >
-                <FileSpreadsheet size={15} />
+                <FileSpreadsheet size={14} />
                 <span>Import Daily Activities (Excel)</span>
               </button>
 
@@ -3807,10 +3761,10 @@ export default function ActivityTimetableManagement() {
                 onClick={handleExportDailyActivities}
                 className="btn btn-sm btn-light border d-inline-flex align-items-center gap-1.5 fw-medium text-sa-charcoal shadow-xs"
                 style={{
-                  height: '38px',
+                  height: '36px',
                   borderRadius: '8px',
-                  fontSize: '12.5px',
-                  padding: '0 13px',
+                  fontSize: '12px',
+                  padding: '0 11px',
                   backgroundColor: '#FFFFFF',
                   borderColor: '#CBD5E1',
                   whiteSpace: 'nowrap',
@@ -3827,10 +3781,10 @@ export default function ActivityTimetableManagement() {
                 onClick={() => handleOpenCreateScheduleModal()}
                 className="btn btn-sm text-white d-inline-flex align-items-center gap-1.5 fw-semibold shadow-xs"
                 style={{
-                  height: '38px',
+                  height: '36px',
                   borderRadius: '8px',
-                  fontSize: '12.5px',
-                  padding: '0 15px',
+                  fontSize: '12px',
+                  padding: '0 12px',
                   backgroundColor: '#0F766E',
                   borderColor: '#0F766E',
                   whiteSpace: 'nowrap',
@@ -3838,8 +3792,8 @@ export default function ActivityTimetableManagement() {
                 }}
                 title="Create a lecture schedule with validity date range and multiple lectures"
               >
-                <Clock size={15} />
-                <span>+ Lecture Schedule</span>
+                <Clock size={14} />
+                <span>Lecture Schedule</span>
               </button>
 
               <button
@@ -3847,18 +3801,18 @@ export default function ActivityTimetableManagement() {
                 onClick={handleOpenAddDailyModal}
                 className="btn btn-sm text-white d-inline-flex align-items-center gap-1.5 fw-semibold shadow-xs"
                 style={{
-                  height: '38px',
+                  height: '36px',
                   borderRadius: '8px',
-                  fontSize: '12.5px',
-                  padding: '0 15px',
+                  fontSize: '12px',
+                  padding: '0 12px',
                   backgroundColor: '#8B1216',
                   borderColor: '#8B1216',
                   whiteSpace: 'nowrap',
                   cursor: 'pointer'
                 }}
               >
-                <Plus size={15} />
-                <span>+ Log Daily Activity</span>
+                <Plus size={14} />
+                <span>Log Daily Activity</span>
               </button>
             </div>
           </div>
@@ -4034,22 +3988,6 @@ export default function ActivityTimetableManagement() {
               </select>
             </div>
 
-            {/* Filter by Subject */}
-            <div className="col-6 col-md-2">
-              <select
-                value={dailySubjectFilter}
-                onChange={(e) => setDailySubjectFilter(e.target.value)}
-                className="form-select form-select-sm border shadow-xs"
-                style={{ height: '38px', borderRadius: '8px', fontSize: '12px', borderColor: '#CBD5E1' }}
-              >
-                <option value="All">All Subjects</option>
-                <option value="Physics">Physics</option>
-                <option value="Chemistry">Chemistry</option>
-                <option value="Mathematics">Mathematics</option>
-                <option value="Biology">Biology</option>
-              </select>
-            </div>
-
             {/* Filter by Batch */}
             <div className="col-6 col-md-2">
               <select
@@ -4080,172 +4018,70 @@ export default function ActivityTimetableManagement() {
             </div>
           </div>
 
-          {/* View Format Switcher & Separate 11th / 12th Buttons */}
-          <div className="d-flex flex-column flex-lg-row align-items-start align-items-lg-center justify-content-between gap-2.5 pt-1">
-            <div className="d-flex flex-wrap align-items-center gap-2.5 w-100 w-lg-auto">
-              {/* View Format Switcher */}
+          {/* View Format Switcher & Standard Dropdowns */}
+          <div className="d-flex flex-wrap align-items-center justify-content-between gap-2.5 pt-1">
+            <div className="d-flex flex-wrap align-items-center gap-3">
+              {/* View Format Dropdown */}
               <div className="d-flex align-items-center gap-2">
                 <span className="fw-bold text-sa-charcoal text-nowrap" style={{ fontSize: '12.5px' }}>
                   View Format:
                 </span>
-                <div
-                  className="d-flex align-items-center p-0.5 bg-light border rounded-3 shadow-2xs"
-                  style={{ borderColor: '#CBD5E1' }}
+                <select
+                  value={dailyViewMode}
+                  onChange={(e) => setDailyViewMode(e.target.value)}
+                  className="form-select form-select-sm border shadow-xs fw-semibold"
+                  style={{ height: '36px', borderRadius: '8px', fontSize: '12px', borderColor: '#CBD5E1', minWidth: '235px' }}
+                  aria-label="View Format"
                 >
-                  <button
-                    type="button"
-                    onClick={() => setDailyViewMode('excel')}
-                    className={`btn btn-sm d-inline-flex align-items-center justify-content-center gap-1.5 fw-semibold px-3 py-1.5 flex-grow-1 flex-sm-grow-0 text-nowrap transition-all ${
-                      dailyViewMode === 'excel' ? 'bg-sa-maroon text-white shadow-xs' : 'text-sa-charcoal'
-                    }`}
-                    style={{
-                      backgroundColor: dailyViewMode === 'excel' ? '#8B1216' : 'transparent',
-                      borderRadius: '6px',
-                      fontSize: '12px',
-                      border: 'none',
-                      cursor: 'pointer',
-                      height: '34px',
-                      lineHeight: 1
-                    }}
-                  >
-                    <FileSpreadsheet size={13} className="flex-shrink-0" />
-                    <span className="d-none d-sm-inline">Excel Sheet Structure (As-It-Is)</span>
-                    <span className="d-inline d-sm-none">Excel Structure</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDailyViewMode('logs')}
-                    className={`btn btn-sm d-inline-flex align-items-center justify-content-center gap-1.5 fw-semibold px-3 py-1.5 flex-grow-1 flex-sm-grow-0 text-nowrap transition-all ${
-                      dailyViewMode === 'logs' ? 'bg-sa-maroon text-white shadow-xs' : 'text-sa-charcoal'
-                    }`}
-                    style={{
-                      backgroundColor: dailyViewMode === 'logs' ? '#8B1216' : 'transparent',
-                      borderRadius: '6px',
-                      fontSize: '12px',
-                      border: 'none',
-                      cursor: 'pointer',
-                      height: '34px',
-                      lineHeight: 1
-                    }}
-                  >
-                    <CalendarDays size={13} className="flex-shrink-0" />
-                    <span className="d-none d-sm-inline">Detailed Activity Logs</span>
-                    <span className="d-inline d-sm-none">Activity Logs</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDailyViewMode('schedules')}
-                    className={`btn btn-sm d-inline-flex align-items-center justify-content-center gap-1.5 fw-semibold px-3 py-1.5 flex-grow-1 flex-sm-grow-0 text-nowrap transition-all ${
-                      dailyViewMode === 'schedules' ? 'bg-sa-maroon text-white shadow-xs' : 'text-sa-charcoal'
-                    }`}
-                    style={{
-                      backgroundColor: dailyViewMode === 'schedules' ? '#8B1216' : 'transparent',
-                      borderRadius: '6px',
-                      fontSize: '12px',
-                      border: 'none',
-                      cursor: 'pointer',
-                      height: '34px',
-                      lineHeight: 1
-                    }}
-                  >
-                    <Clock size={13} className="flex-shrink-0" />
-                    <span>Lecture Schedules</span>
-                    <span
-                      className="badge rounded-pill ms-1"
-                      style={{
-                        backgroundColor: dailyViewMode === 'schedules' ? 'rgba(255,255,255,0.25)' : '#E2E8F0',
-                        color: dailyViewMode === 'schedules' ? '#FFFFFF' : '#334155',
-                        fontSize: '10.5px',
-                        padding: '2px 6px'
-                      }}
-                    >
-                      {filteredLectureSchedules.length}
-                    </span>
-                  </button>
-                </div>
+                  <option value="excel">Excel Sheet Structure (As-It-Is)</option>
+                  <option value="logs">Detailed Activity Logs</option>
+                  <option value="schedules">Lecture Schedules ({filteredLectureSchedules.length})</option>
+                </select>
               </div>
 
-              {/* Standard Switcher: 11th and 12th Buttons Separately */}
-              <div className="d-flex align-items-center gap-1.5">
-                <span className="small fw-bold text-sa-muted text-nowrap" style={{ fontSize: '11.5px' }}>
+              {/* Standard Dropdown */}
+              <div className="d-flex align-items-center gap-2">
+                <span className="small fw-bold text-sa-muted text-nowrap" style={{ fontSize: '12px' }}>
                   Standard:
                 </span>
-                <div
-                  className="d-flex align-items-center p-0.5 bg-white border rounded-3 shadow-2xs"
-                  style={{ borderColor: '#CBD5E1' }}
+                <select
+                  value={syllabusStandard}
+                  onChange={(e) => {
+                    const std = e.target.value;
+                    setSyllabusStandard(std);
+                    loadSyllabusData(std);
+                  }}
+                  className="form-select form-select-sm border shadow-xs fw-semibold"
+                  style={{ height: '36px', borderRadius: '8px', fontSize: '12px', borderColor: '#CBD5E1', minWidth: '150px' }}
+                  aria-label="Standard"
                 >
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSyllabusStandard('11th');
-                      loadSyllabusData('11th');
-                    }}
-                    className={`btn btn-sm d-inline-flex align-items-center gap-1.5 fw-bold px-3 py-1 text-nowrap transition-all ${
-                      syllabusStandard === '11th' ? 'text-white shadow-xs' : 'text-sa-charcoal'
-                    }`}
-                    style={{
-                      backgroundColor: syllabusStandard === '11th' ? '#8B1216' : 'transparent',
-                      borderRadius: '6px',
-                      fontSize: '12px',
-                      border: 'none',
-                      cursor: 'pointer',
-                      height: '32px'
-                    }}
-                    title="View 11th Standard Syllabus & Activities"
-                  >
-                    <span>📘 11th Standard</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSyllabusStandard('12th');
-                      loadSyllabusData('12th');
-                    }}
-                    className={`btn btn-sm d-inline-flex align-items-center gap-1.5 fw-bold px-3 py-1 text-nowrap transition-all ${
-                      syllabusStandard === '12th' ? 'text-white shadow-xs' : 'text-sa-charcoal'
-                    }`}
-                    style={{
-                      backgroundColor: syllabusStandard === '12th' ? '#8B1216' : 'transparent',
-                      borderRadius: '6px',
-                      fontSize: '12px',
-                      border: 'none',
-                      cursor: 'pointer',
-                      height: '32px'
-                    }}
-                    title="View 12th Standard Syllabus & Activities"
-                  >
-                    <span>📙 12th Standard</span>
-                  </button>
-                </div>
+                  <option value="11th">📘 11th Standard</option>
+                  <option value="12th">📙 12th Standard</option>
+                </select>
               </div>
             </div>
 
             {dailyViewMode === 'excel' && (
-              <div className="d-flex align-items-center gap-1.5 flex-wrap w-100 w-lg-auto mt-1 mt-lg-0">
-                {['Physics', 'Chemistry', 'Mathematics', 'Biology', 'All'].map((sub) => {
-                  const isSelected = syllabusSubject === sub;
-                  return (
-                    <button
-                      key={sub}
-                      type="button"
-                      onClick={() => {
-                        setSyllabusSubject(sub);
-                        loadSyllabusData(syllabusStandard);
-                      }}
-                      className="btn btn-sm px-2.5 py-1.5 fw-semibold flex-grow-1 flex-md-grow-0 text-center text-nowrap transition-all shadow-2xs"
-                      style={{
-                        backgroundColor: isSelected ? '#8B1216' : '#FFFFFF',
-                        color: isSelected ? '#FFFFFF' : '#475569',
-                        border: isSelected ? '1px solid #8B1216' : '1px solid #CBD5E1',
-                        borderRadius: '6px',
-                        fontSize: '11.5px',
-                        cursor: 'pointer'
-                      }}
-                    >
-                      {sub === 'All' ? 'All Subjects' : sub}
-                    </button>
-                  );
-                })}
+              <div className="d-flex align-items-center gap-2 mt-1 mt-lg-0">
+                <span className="fw-bold text-sa-charcoal text-nowrap" style={{ fontSize: '12.5px' }}>
+                  Select Subject:
+                </span>
+                <select
+                  value={syllabusSubject}
+                  onChange={(e) => {
+                    setSyllabusSubject(e.target.value);
+                    loadSyllabusData(syllabusStandard);
+                  }}
+                  className="form-select form-select-sm border shadow-xs fw-semibold"
+                  style={{ height: '36px', borderRadius: '8px', fontSize: '12px', borderColor: '#CBD5E1', minWidth: '155px' }}
+                  aria-label="Filter Subject"
+                >
+                  <option value="Physics">Physics</option>
+                  <option value="Chemistry">Chemistry</option>
+                  <option value="Mathematics">Mathematics</option>
+                  <option value="Biology">Biology</option>
+                  <option value="All">All Subjects</option>
+                </select>
               </div>
             )}
           </div>

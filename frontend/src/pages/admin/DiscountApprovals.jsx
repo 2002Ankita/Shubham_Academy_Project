@@ -463,17 +463,6 @@ export default function DiscountApprovals() {
             <h2 className="brand-font fw-extrabold text-sa-charcoal m-0 fs-4" style={{ letterSpacing: '-0.2px' }}>
               Student Discount Approvals & Fee Decisions
             </h2>
-            <span
-              className="badge px-2.5 py-1 rounded-pill fw-bold"
-              style={{
-                backgroundColor: isSuperAdmin ? '#FEF2F2' : '#EFF6FF',
-                color: isSuperAdmin ? '#991B1B' : '#1D4ED8',
-                border: isSuperAdmin ? '1px solid #FECACA' : '1px solid #BFDBFE',
-                fontSize: '0.72rem'
-              }}
-            >
-              {isSuperAdmin ? 'Super Admin Approval Console' : 'Admission Concession Tracker'}
-            </span>
             {pendingList.length > 0 && (
               <span className="badge bg-warning text-dark px-2.5 py-1 rounded-pill fw-bold" style={{ fontSize: '0.72rem' }}>
                 {pendingList.length} Pending Super Admin
@@ -516,26 +505,26 @@ export default function DiscountApprovals() {
         </div>
       </div>
 
-      {/* Executive Decision Card: Student Fee Concession Decisions (matching reference screenshot) */}
-      <div className="sa-card bg-white rounded-3 border shadow-sm overflow-hidden mb-1" style={{ borderColor: '#E2E8F0' }}>
+      {/* Executive Decision Card: Student Fee Concession Decisions */}
+      <div className="sa-card bg-white rounded-4 border shadow-sm overflow-hidden mb-1" style={{ borderColor: '#E2E8F0' }}>
         {/* Card Header */}
         <div
-          className="p-3.5 px-3 px-sm-4 d-flex flex-column flex-md-row align-items-start align-items-md-center justify-content-between gap-3"
+          className="p-3.5 p-sm-4 d-flex flex-column flex-xl-row align-items-start align-items-xl-center justify-content-between gap-3"
           style={{
-            background: 'linear-gradient(135deg, rgba(139, 18, 22, 0.04) 0%, rgba(254, 242, 242, 0.5) 100%)',
+            background: 'linear-gradient(135deg, rgba(139, 18, 22, 0.045) 0%, rgba(254, 242, 242, 0.55) 100%)',
             borderBottom: '1px solid #F1F5F9'
           }}
         >
-          <div className="d-flex align-items-start gap-2.5 gap-sm-3">
+          <div className="d-flex align-items-start gap-3">
             <div
-              className="rounded-3 d-flex align-items-center justify-content-center text-white flex-shrink-0 shadow-xs mt-0.5"
-              style={{ width: '42px', height: '42px', backgroundColor: '#8B1216' }}
+              className="rounded-3 d-flex align-items-center justify-content-center text-white flex-shrink-0 shadow-xs"
+              style={{ width: '44px', height: '44px', backgroundColor: '#8B1216' }}
             >
               <ShieldCheck size={22} />
             </div>
             <div>
               <div className="d-flex align-items-center gap-2 flex-wrap">
-                <h4 className="fw-bold brand-font text-sa-charcoal m-0" style={{ fontSize: '1.08rem' }}>
+                <h4 className="fw-bold brand-font text-sa-charcoal m-0" style={{ fontSize: '1.1rem', letterSpacing: '-0.01em' }}>
                   Student Fee Concession Decisions
                 </h4>
                 {pendingList.length > 0 ? (
@@ -548,22 +537,25 @@ export default function DiscountApprovals() {
                 ) : (
                   <span
                     className="badge rounded-pill fw-semibold px-2.5 py-1"
-                    style={{ backgroundColor: '#DEF7EC', color: '#03543F', border: '1px solid #BCF0DA', fontSize: '0.72rem' }}
+                    style={{ backgroundColor: '#ECFDF5', color: '#047857', border: '1px solid #A7F3D0', fontSize: '0.72rem' }}
                   >
                     ✓ All Concessions Finalized
                   </span>
                 )}
-                <span className="badge bg-light text-secondary border px-2 py-0.5 rounded-pill small" style={{ fontSize: '0.70rem' }}>
+                <span
+                  className="badge rounded-pill fw-medium px-2.5 py-1"
+                  style={{ backgroundColor: '#F8FAFC', color: '#475569', border: '1px solid #E2E8F0', fontSize: '0.71rem' }}
+                >
                   Central Super Admin Authority
                 </span>
               </div>
-              <span className="text-muted small d-block mt-0.5" style={{ fontSize: '0.79rem' }}>
+              <p className="text-muted m-0 mt-1" style={{ fontSize: '0.8rem', lineHeight: 1.45 }}>
                 Concessions offered by Admission Admins during student onboarding are held as pending. You can Accept, Edit, or Decline before fees are finalized.
-              </span>
+              </p>
             </div>
           </div>
 
-          <div className="d-flex flex-column flex-sm-row align-items-stretch align-items-sm-center gap-2 w-100 w-md-auto mt-2 mt-md-0">
+          <div className="d-flex flex-wrap align-items-center gap-2 flex-shrink-0">
             <button
               type="button"
               onClick={() => {
@@ -572,11 +564,19 @@ export default function DiscountApprovals() {
                 const el = document.getElementById('discount-approvals-table');
                 if (el) el.scrollIntoView({ behavior: 'smooth' });
               }}
-              className="btn btn-sm btn-warning text-dark fw-bold px-3 py-2 d-inline-flex align-items-center justify-content-center gap-1.5 rounded-2 shadow-xs w-100 w-sm-auto text-nowrap"
-              style={{ fontSize: '0.78rem' }}
+              className="btn btn-sm fw-bold d-inline-flex align-items-center justify-content-center gap-1.5 text-nowrap shadow-xs"
+              style={{
+                height: '36px',
+                padding: '0 14px',
+                borderRadius: '9px',
+                fontSize: '12.5px',
+                backgroundColor: '#FBBF24',
+                border: '1px solid #F59E0B',
+                color: '#1E293B'
+              }}
               title="Display all pending discounts on the approval console"
             >
-              <Clock size={13} />
+              <Clock size={14} />
               <span>Display All Pending Discounts ({pendingList.length})</span>
             </button>
             <button
@@ -587,11 +587,19 @@ export default function DiscountApprovals() {
                 const el = document.getElementById('discount-approvals-table');
                 if (el) el.scrollIntoView({ behavior: 'smooth' });
               }}
-              className="btn btn-sm btn-light border px-3 py-2 fw-semibold text-secondary d-inline-flex align-items-center justify-content-center gap-1.5 rounded-2 w-100 w-sm-auto text-nowrap"
-              style={{ fontSize: '0.78rem' }}
+              className="btn btn-sm fw-semibold d-inline-flex align-items-center justify-content-center gap-1.5 text-nowrap"
+              style={{
+                height: '36px',
+                padding: '0 14px',
+                borderRadius: '9px',
+                fontSize: '12.5px',
+                backgroundColor: '#FFFFFF',
+                border: '1px solid #CBD5E1',
+                color: '#334155'
+              }}
             >
               <span>View Full Approval Registry</span>
-              <ChevronRight size={13} />
+              <ChevronRight size={14} />
             </button>
             <button
               type="button"
@@ -599,8 +607,16 @@ export default function DiscountApprovals() {
                 exportDiscountsToExcel(filteredStudents, 'Kolhapur Campuses');
                 toast.success(`Exported ${filteredStudents.length} discount records to Excel (.xlsx)!`);
               }}
-              className="btn btn-sm btn-outline-success px-3 py-2 fw-semibold d-inline-flex align-items-center justify-content-center gap-1.5 rounded-2 w-100 w-sm-auto text-nowrap shadow-xs"
-              style={{ fontSize: '0.78rem' }}
+              className="btn btn-sm fw-semibold d-inline-flex align-items-center justify-content-center gap-1.5 text-nowrap"
+              style={{
+                height: '36px',
+                padding: '0 14px',
+                borderRadius: '9px',
+                fontSize: '12.5px',
+                backgroundColor: '#ECFDF5',
+                border: '1px solid #A7F3D0',
+                color: '#047857'
+              }}
               title="Download Excel report for concessions"
             >
               <FileSpreadsheet size={14} />
@@ -609,23 +625,41 @@ export default function DiscountApprovals() {
           </div>
         </div>
 
-        {/* Authority Guidelines Alert Banner (Requirements 32 & 33) */}
-        <div className="px-3 px-sm-4 py-2.5 bg-light border-bottom d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-2 text-muted" style={{ fontSize: '0.78rem' }}>
-          <div className="d-flex align-items-center gap-2 flex-wrap">
-            <span className="badge rounded-pill bg-success-subtle text-success border border-success-subtle fw-bold px-2 py-0.5">
-              Admin Permitted Limit: ≤ ₹10,000
-            </span>
-            <span>
-              Campus Admins can approve concessions up to <strong>₹10,000</strong> directly. Super Admin is automatically notified.
-            </span>
-          </div>
-          <div className="d-flex align-items-center gap-2 flex-wrap">
-            <span className="badge rounded-pill bg-warning-subtle text-warning-emphasis border border-warning-subtle fw-bold px-2 py-0.5">
-              Super Admin Exclusive: &gt; ₹10,000
-            </span>
-            <span>
-              Concessions exceeding ₹10,000 are critical exceptions requiring Super Admin sign-off.
-            </span>
+        {/* Authority Guidelines Banner */}
+        <div className="px-3.5 px-sm-4 py-2.5 border-bottom" style={{ backgroundColor: '#F8FAFC', borderColor: '#F1F5F9' }}>
+          <div className="row g-2">
+            <div className="col-12 col-lg-6">
+              <div
+                className="d-flex align-items-center gap-2.5 px-3 py-2 rounded-3 h-100"
+                style={{ backgroundColor: '#F0FDF4', border: '1px solid #BBF7D0', fontSize: '0.78rem', color: '#334155' }}
+              >
+                <span
+                  className="badge rounded-pill fw-bold px-2.5 py-1 flex-shrink-0"
+                  style={{ backgroundColor: '#DCFCE7', color: '#166534', border: '1px solid #86EFAC', fontSize: '0.72rem' }}
+                >
+                  Admin Permitted Limit: ≤ ₹10,000
+                </span>
+                <span>
+                  Campus Admins can approve concessions up to <strong>₹10,000</strong> directly. Super Admin is automatically notified.
+                </span>
+              </div>
+            </div>
+            <div className="col-12 col-lg-6">
+              <div
+                className="d-flex align-items-center gap-2.5 px-3 py-2 rounded-3 h-100"
+                style={{ backgroundColor: '#FFFBEB', border: '1px solid #FDE68A', fontSize: '0.78rem', color: '#334155' }}
+              >
+                <span
+                  className="badge rounded-pill fw-bold px-2.5 py-1 flex-shrink-0"
+                  style={{ backgroundColor: '#FEF3C7', color: '#92400E', border: '1px solid #FCD34D', fontSize: '0.72rem' }}
+                >
+                  Super Admin Exclusive: &gt; ₹10,000
+                </span>
+                <span>
+                  Concessions exceeding <strong>₹10,000</strong> are critical exceptions requiring Super Admin sign-off.
+                </span>
+              </div>
+            </div>
           </div>
         </div>
 

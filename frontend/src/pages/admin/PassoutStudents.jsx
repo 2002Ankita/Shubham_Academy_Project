@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import {
   GraduationCap,
-  Building2,
   Plus,
   Search,
   Download,
@@ -275,24 +274,21 @@ export default function PassoutStudents() {
   return (
     <div className="d-flex flex-column gap-4">
       {/* Header */}
-      <div className="d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-3">
-        <div>
+      <div className="d-flex flex-column flex-xl-row align-items-xl-center justify-content-between gap-3">
+        <div style={{ minWidth: 0 }}>
           <BackButton to="/admin/students" label="Back to Students" />
           <div className="d-flex align-items-center gap-2 flex-wrap">
             <h3 className="brand-font fw-extrabold text-sa-charcoal m-0 fs-4">
               Passout Students & College Admissions
             </h3>
-            <span className="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-2.5 py-1">
-              Alumni Tracker
-            </span>
           </div>
           <span className="small text-sa-muted">
             Track graduated students, admitted colleges, entrance scores, attendance history & daily activity logs
           </span>
         </div>
 
-        <div className="d-flex flex-column flex-sm-row flex-wrap align-items-stretch align-items-sm-center gap-2">
-          {isSuperAdmin ? (
+        <div className="d-flex flex-wrap flex-md-nowrap align-items-center gap-2 flex-shrink-0">
+          {isSuperAdmin && (
             <select
               className="form-select form-select-sm fw-semibold"
               style={{ minWidth: '175px', height: '38px' }}
@@ -303,17 +299,12 @@ export default function PassoutStudents() {
               <option value={CAMPUS.TARABAI_PARK}>Tarabai Park Campus</option>
               <option value={CAMPUS.MANGALVAR_PETH}>Mangalvar Peth Campus</option>
             </select>
-          ) : (
-            <span className="badge bg-light text-dark border px-3 py-2 d-inline-flex align-items-center gap-1.5" style={{ height: '38px' }}>
-              <Building2 size={14} className="text-danger" />
-              <span>{userBranch} Campus</span>
-            </span>
           )}
 
-          <Button variant="outline" icon={Download} onClick={handleExportCsv} style={{ height: '38px' }}>
+          <Button variant="outline" icon={Download} onClick={handleExportCsv} className="text-nowrap" style={{ height: '38px', whiteSpace: 'nowrap' }}>
             Export CSV
           </Button>
-          <Button variant="primary" icon={Plus} onClick={openAddModal} style={{ height: '38px' }}>
+          <Button variant="primary" icon={Plus} onClick={openAddModal} className="text-nowrap" style={{ height: '38px', whiteSpace: 'nowrap' }}>
             Record Passout Student
           </Button>
         </div>

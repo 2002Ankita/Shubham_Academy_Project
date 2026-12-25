@@ -14,7 +14,6 @@ import {
   RotateCcw,
   CheckCircle2,
   AlertCircle,
-  Building2,
   Eye,
   Trash2
 } from 'lucide-react';
@@ -184,27 +183,6 @@ export default function BranchUpiScannerSettings() {
           <span className="small text-sa-muted">
             Official UPI QR scanner for {selectedBranch} Campus. Automatically configured for {selectedBranch} student payment screens.
           </span>
-        </div>
-
-        {/* Branch Selector / Automated Campus Indicator */}
-        <div className="d-flex align-items-center gap-2 bg-white px-3 py-2 rounded-2 border shadow-xs">
-          <Building2 size={16} className="text-danger" />
-          <span className="small fw-semibold text-sa-muted">Configuring Branch:</span>
-          {isSuperAdmin ? (
-            <select
-              className="form-select form-select-sm border-0 bg-transparent fw-bold text-sa-charcoal shadow-none py-0"
-              style={{ width: 'auto', cursor: 'pointer' }}
-              value={selectedBranch}
-              onChange={(e) => setSelectedBranch(e.target.value)}
-            >
-              <option value="Tarabai Park">Tarabai Park Campus</option>
-              <option value="Mangalvar Peth">Mangalvar Peth Campus</option>
-            </select>
-          ) : (
-            <span className="fw-semibold text-sa-charcoal" style={{ fontSize: '0.84rem' }}>
-              {selectedBranch} Campus
-            </span>
-          )}
         </div>
       </div>
 

@@ -7,7 +7,7 @@ import examService from '../../services/examService';
 import teacherService from '../../services/teacherService';
 import studentService from '../../services/studentService';
 import notificationService from '../../services/notificationService';
-import { Calendar, Trash2, Bell, Building, Building2, ClipboardList } from 'lucide-react';
+import { Calendar, Trash2, Bell, Building2, ClipboardList, Plus, X, Pencil } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { useConfirm } from '../../context/ConfirmContext';
 import { getUserBranch, filterExamsByBranch, CAMPUS } from '../../utils/branchUtils';
@@ -196,7 +196,7 @@ export default function CreateExam() {
 
   return (
     <div className="d-flex flex-column gap-4">
-      <div className="d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-3">
+      <div className="d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-3">
         <div>
           <h3 className="brand-font fw-extrabold text-sa-charcoal m-0 fs-4">
             Test Scheduling & Examination Management
@@ -206,24 +206,7 @@ export default function CreateExam() {
           </span>
         </div>
 
-<div className="d-flex flex-wrap align-items-center gap-2 w-100 w-sm-auto">
-          {/* Branch badge for regular admin */}
-          {!isSuperAdmin && (
-            <div
-              className="d-inline-flex align-items-center gap-1.5 px-3 py-1.5 rounded-pill shadow-xs"
-              style={{
-                backgroundColor: effectiveBranch.toLowerCase().includes('mangal') ? '#FDF0F0' : '#EFF6FF',
-                border: effectiveBranch.toLowerCase().includes('mangal') ? '1px solid #FECACA' : '1px solid #BFDBFE',
-                color: effectiveBranch.toLowerCase().includes('mangal') ? '#8B1216' : '#1D4ED8',
-                fontSize: '12.5px',
-                fontWeight: 600
-              }}
-            >
-              <Building2 size={14} />
-              <span>{effectiveBranch}</span>
-            </div>
-          )}
-
+        <div className="d-flex flex-wrap align-items-center justify-content-lg-end gap-2 flex-shrink-0">
           {/* Unified Branch Filter Dropdown - Only shown to SuperAdmin */}
           {isSuperAdmin && (
             <div className="position-relative d-inline-flex align-items-center" style={{ minWidth: '220px' }}>
@@ -260,6 +243,7 @@ export default function CreateExam() {
               </select>
             </div>
           )}
+
           <Button
             variant="outline"
             icon={ClipboardList}
@@ -267,7 +251,7 @@ export default function CreateExam() {
               setSelectedTestExam(displayedExams[0] || null);
               setShowTestAttendanceModal(true);
             }}
-            className="flex-grow-1 flex-sm-grow-0 d-inline-flex align-items-center justify-content-center text-nowrap"
+            style={{ height: '40px', fontSize: '13.5px', padding: '0 14px' }}
             title="Mark and record test attendance for scheduled exams"
           >
             Test Attendance
@@ -277,17 +261,18 @@ export default function CreateExam() {
             variant="outline"
             icon={Bell}
             onClick={() => navigate('/admin/notifications?tab=history&type=test_schedule')}
-            className="flex-grow-1 flex-sm-grow-0 d-inline-flex align-items-center justify-content-center text-nowrap"
+            style={{ height: '40px', fontSize: '13.5px', padding: '0 14px' }}
           >
             SMS Dispatch History
           </Button>
 
           <Button
             variant="primary"
+            icon={showCreateForm ? X : Plus}
             onClick={() => setShowCreateForm(!showCreateForm)}
-            className="flex-grow-1 flex-sm-grow-0 d-inline-flex align-items-center justify-content-center text-nowrap"
+            style={{ height: '40px', fontSize: '13.5px', padding: '0 16px' }}
           >
-            {showCreateForm ? 'Close Form' : '+ Schedule Test'}
+            {showCreateForm ? 'Close Form' : 'Schedule Test'}
           </Button>
         </div>
       </div>
@@ -450,11 +435,11 @@ export default function CreateExam() {
               title: 'Action',
               align: 'end',
               render: (val, row) => (
-                <div className="d-flex gap-2 justify-content-end align-items-center">
+                <div className="d-flex gap-1.5 justify-content-end align-items-center">
                   <button
                     type="button"
-                    className="btn btn-sm btn-outline-success fw-semibold d-inline-flex align-items-center gap-1 px-2.5 py-1 rounded-2 shadow-2xs"
-                    style={{ fontSize: '11.5px', height: '29px' }}
+                    className="btn btn-sm btn-outline-success fw-semibold d-inline-flex align-items-center justify-content-center gap-1 px-2.5 rounded-2 text-nowrap"
+                    style={{ fontSize: '12px', height: '30px' }}
                     onClick={() => {
                       setSelectedTestExam(row);
                       setShowTestAttendanceModal(true);
@@ -466,19 +451,23 @@ export default function CreateExam() {
                   </button>
                   <button
                     type="button"
-                    className="btn btn-sm btn-light border p-1 text-primary"
+                    className="btn btn-sm btn-outline-primary fw-semibold d-inline-flex align-items-center justify-content-center gap-1 px-2.5 rounded-2 text-nowrap"
+                    style={{ fontSize: '12px', height: '30px' }}
                     onClick={() => setEditingExam(row)}
                     title="Edit Status"
                   >
-                    Edit
+                    <Pencil size={13} />
+                    <span>Edit</span>
                   </button>
                   <button
                     type="button"
-                    className="btn btn-sm btn-light border p-1 text-danger"
+                    className="btn btn-sm btn-outline-danger d-inline-flex align-items-center justify-content-center px-2 rounded-2"
+                    style={{ height: '30px', width: '30px' }}
                     onClick={() => handleDelete(val)}
                     title="Delete Exam"
+                    aria-label="Delete Exam"
                   >
-                    <Trash2 size={15} />
+                    <Trash2 size={14} />
                   </button>
                 </div>
               )

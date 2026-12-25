@@ -1250,129 +1250,171 @@ export default function DailyActivityReport() {
         </div>
 
         {/* Filter & Search Bar */}
-        <div className="d-flex flex-column flex-xl-row align-items-stretch align-items-xl-center justify-content-between gap-3 pb-3 border-bottom">
-          <div className="d-flex align-items-center gap-2 w-100" style={{ maxWidth: '380px' }}>
+        <div className="row g-2 align-items-center pb-3 border-bottom">
+          <div className="col-12 col-xl-3">
             <div className="position-relative w-100">
-              <Search size={15} className="position-absolute text-muted" style={{ top: '10px', left: '12px' }} />
+              <Search size={15} className="position-absolute text-muted" style={{ top: '11px', left: '12px', pointerEvents: 'none' }} />
               <input
                 type="text"
-                className="form-control form-control-sm ps-5"
+                className="form-control form-control-sm ps-5 w-100"
                 placeholder="Search by topic, subject, or batch..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                style={{ height: '36px', fontSize: '12.5px', borderRadius: '8px' }}
+                style={{ height: '38px', fontSize: '12.5px', borderRadius: '8px', borderColor: '#E2E8F0' }}
               />
             </div>
           </div>
 
-          {/* 4 Responsive Filters: 2x2 grid on mobile (col-6), clean horizontal row on tablet/desktop (col-sm-auto) */}
-          <div className="row g-2 align-items-center justify-content-xl-end flex-grow-1">
-            {/* 1. Branch Filter */}
-            <div className="col-6 col-sm-auto">
-              <select
-                className="form-select form-select-sm border shadow-xs w-100"
-                value={selectedBranchFilter}
-                onChange={(e) => {
-                  setSelectedBranchFilter(e.target.value);
-                  setSelectedBatchFilter('All');
-                }}
-                style={{ height: '36px', fontSize: '12px', borderRadius: '8px', minWidth: '135px' }}
-                title="Filter teaching activities by campus"
-              >
-                <option value="All">🏛️ All Campuses</option>
-                <option value="Mangalwar Peth">🏛️ Mangalwar Peth</option>
-                <option value="Tarabai Park">🏛️ Tarabai Park</option>
-              </select>
-            </div>
+          {/* 1. Branch Filter */}
+          <div className="col-6 col-sm-4 col-xl">
+            <select
+              className="form-select form-select-sm border shadow-xs w-100"
+              value={selectedBranchFilter}
+              onChange={(e) => {
+                setSelectedBranchFilter(e.target.value);
+                setSelectedBatchFilter('All');
+              }}
+              style={{
+                height: '38px',
+                fontSize: '12.5px',
+                borderRadius: '8px',
+                backgroundColor: selectedBranchFilter !== 'All' ? '#FFF5F5' : '#FFFFFF',
+                borderColor: selectedBranchFilter !== 'All' ? '#FCA5A5' : '#E2E8F0',
+                color: selectedBranchFilter !== 'All' ? '#8B1216' : '#334155',
+                fontWeight: selectedBranchFilter !== 'All' ? 600 : 500,
+                cursor: 'pointer'
+              }}
+              title="Filter teaching activities by campus"
+            >
+              <option value="All">🏛️ All Campuses</option>
+              <option value="Mangalwar Peth">🏛️ Mangalwar Peth</option>
+              <option value="Tarabai Park">🏛️ Tarabai Park</option>
+            </select>
+          </div>
 
-            {/* Standard Filter (11th & 12th) */}
-            <div className="col-6 col-sm-auto">
-              <select
-                className="form-select form-select-sm border shadow-xs w-100 fw-semibold"
-                value={selectedStandardFilter}
-                onChange={(e) => setSelectedStandardFilter(e.target.value)}
-                style={{ height: '36px', fontSize: '12px', borderRadius: '8px', minWidth: '140px', backgroundColor: selectedStandardFilter !== 'All' ? '#FFF5F5' : '#FFFFFF', borderColor: selectedStandardFilter !== 'All' ? '#FCA5A5' : '#E2E8F0', color: selectedStandardFilter !== 'All' ? '#8B1216' : '#334155' }}
-                title="Filter teaching activities by 11th or 12th Standard"
-              >
-                <option value="All">🎓 All Standards</option>
-                <option value="11th Standard">📘 11th Standard Only</option>
-                <option value="12th Standard">📙 12th Standard Only</option>
-              </select>
-            </div>
+          {/* 2. Standard Filter (11th & 12th) */}
+          <div className="col-6 col-sm-4 col-xl">
+            <select
+              className="form-select form-select-sm border shadow-xs w-100"
+              value={selectedStandardFilter}
+              onChange={(e) => setSelectedStandardFilter(e.target.value)}
+              style={{
+                height: '38px',
+                fontSize: '12.5px',
+                borderRadius: '8px',
+                backgroundColor: selectedStandardFilter !== 'All' ? '#FFF5F5' : '#FFFFFF',
+                borderColor: selectedStandardFilter !== 'All' ? '#FCA5A5' : '#E2E8F0',
+                color: selectedStandardFilter !== 'All' ? '#8B1216' : '#334155',
+                fontWeight: selectedStandardFilter !== 'All' ? 600 : 500,
+                cursor: 'pointer'
+              }}
+              title="Filter teaching activities by 11th or 12th Standard"
+            >
+              <option value="All">🎓 All Standards</option>
+              <option value="11th Standard">📘 11th Standard Only</option>
+              <option value="12th Standard">📙 12th Standard Only</option>
+            </select>
+          </div>
 
-            {/* 2. Activity Filter */}
-            <div className="col-6 col-sm-auto">
-              <select
-                className="form-select form-select-sm border shadow-xs w-100"
-                value={selectedActivityFilter}
-                onChange={(e) => setSelectedActivityFilter(e.target.value)}
-                style={{ height: '36px', fontSize: '12px', borderRadius: '8px', minWidth: '135px' }}
-              >
-                <option value="All">All Activities</option>
-                <option value="Classroom Lecture & Theory">Classroom Lecture</option>
-                <option value="Practical Lab Session">Practical Lab</option>
-                <option value="Doubt Clearing Masterclass">Doubt Clearing</option>
-                <option value="Revision & Numericals Solving">Revision Session</option>
-                <option value="Test / Exam Evaluation & Analysis">Test Evaluation</option>
-                <option value="Study Notes & Assignment Discussion">Study Notes Discussion</option>
-              </select>
-            </div>
+          {/* 3. Activity Filter */}
+          <div className="col-6 col-sm-4 col-xl">
+            <select
+              className="form-select form-select-sm border shadow-xs w-100"
+              value={selectedActivityFilter}
+              onChange={(e) => setSelectedActivityFilter(e.target.value)}
+              style={{
+                height: '38px',
+                fontSize: '12.5px',
+                borderRadius: '8px',
+                backgroundColor: selectedActivityFilter !== 'All' ? '#FFF5F5' : '#FFFFFF',
+                borderColor: selectedActivityFilter !== 'All' ? '#FCA5A5' : '#E2E8F0',
+                color: selectedActivityFilter !== 'All' ? '#8B1216' : '#334155',
+                fontWeight: selectedActivityFilter !== 'All' ? 600 : 500,
+                cursor: 'pointer'
+              }}
+            >
+              <option value="All">All Activities</option>
+              <option value="Classroom Lecture & Theory">Classroom Lecture</option>
+              <option value="Practical Lab Session">Practical Lab</option>
+              <option value="Doubt Clearing Masterclass">Doubt Clearing</option>
+              <option value="Revision & Numericals Solving">Revision Session</option>
+              <option value="Test / Exam Evaluation & Analysis">Test Evaluation</option>
+              <option value="Study Notes & Assignment Discussion">Study Notes Discussion</option>
+            </select>
+          </div>
 
-            {/* 3. Batch Filter */}
-            <div className="col-6 col-sm-auto">
-              <select
-                className="form-select form-select-sm border shadow-xs w-100"
-                value={selectedBatchFilter}
-                onChange={(e) => setSelectedBatchFilter(e.target.value)}
-                style={{ height: '36px', fontSize: '12px', borderRadius: '8px', minWidth: '160px' }}
-              >
-                <option value="All">All Batches</option>
-                {selectedBranchFilter === 'Tarabai Park' ? (
-                  TARABAI_BATCH_OPTIONS.map(grp => (
-                    <optgroup key={grp.group} label={grp.group}>
-                      {grp.list.map(b => (
-                        <option key={b} value={b}>{b}</option>
-                      ))}
-                    </optgroup>
-                  ))
-                ) : selectedBranchFilter === 'Mangalwar Peth' ? (
-                  MANGALWAR_BATCH_OPTIONS.map(grp => (
-                    <optgroup key={grp.group} label={grp.group}>
-                      {grp.list.map(b => (
-                        <option key={b} value={b}>{b}</option>
-                      ))}
-                    </optgroup>
-                  ))
-                ) : (
-                  <>
-                    <optgroup label="🏛️ Tarabai Park Batches">
-                      {TARABAI_BATCH_OPTIONS.flatMap(g => g.list).map(b => (
-                        <option key={b} value={b}>{b}</option>
-                      ))}
-                    </optgroup>
-                    <optgroup label="🏛️ Mangalwar Peth Batches">
-                      {MANGALWAR_BATCH_OPTIONS.flatMap(g => g.list).map(b => (
-                        <option key={b} value={b}>{b}</option>
-                      ))}
-                    </optgroup>
-                  </>
-                )}
-              </select>
-            </div>
+          {/* 4. Batch Filter */}
+          <div className="col-6 col-sm-6 col-xl">
+            <select
+              className="form-select form-select-sm border shadow-xs w-100"
+              value={selectedBatchFilter}
+              onChange={(e) => setSelectedBatchFilter(e.target.value)}
+              style={{
+                height: '38px',
+                fontSize: '12.5px',
+                borderRadius: '8px',
+                backgroundColor: selectedBatchFilter !== 'All' ? '#FFF5F5' : '#FFFFFF',
+                borderColor: selectedBatchFilter !== 'All' ? '#FCA5A5' : '#E2E8F0',
+                color: selectedBatchFilter !== 'All' ? '#8B1216' : '#334155',
+                fontWeight: selectedBatchFilter !== 'All' ? 600 : 500,
+                cursor: 'pointer'
+              }}
+            >
+              <option value="All">All Batches</option>
+              {selectedBranchFilter === 'Tarabai Park' ? (
+                TARABAI_BATCH_OPTIONS.map(grp => (
+                  <optgroup key={grp.group} label={grp.group}>
+                    {grp.list.map(b => (
+                      <option key={b} value={b}>{b}</option>
+                    ))}
+                  </optgroup>
+                ))
+              ) : selectedBranchFilter === 'Mangalwar Peth' ? (
+                MANGALWAR_BATCH_OPTIONS.map(grp => (
+                  <optgroup key={grp.group} label={grp.group}>
+                    {grp.list.map(b => (
+                      <option key={b} value={b}>{b}</option>
+                    ))}
+                  </optgroup>
+                ))
+              ) : (
+                <>
+                  <optgroup label="🏛️ Tarabai Park Batches">
+                    {TARABAI_BATCH_OPTIONS.flatMap(g => g.list).map(b => (
+                      <option key={b} value={b}>{b}</option>
+                    ))}
+                  </optgroup>
+                  <optgroup label="🏛️ Mangalwar Peth Batches">
+                    {MANGALWAR_BATCH_OPTIONS.flatMap(g => g.list).map(b => (
+                      <option key={b} value={b}>{b}</option>
+                    ))}
+                  </optgroup>
+                </>
+              )}
+            </select>
+          </div>
 
-            {/* 4. Status Filter */}
-            <div className="col-6 col-sm-auto">
-              <select
-                className="form-select form-select-sm border shadow-xs w-100"
-                value={selectedStatusFilter}
-                onChange={(e) => setSelectedStatusFilter(e.target.value)}
-                style={{ height: '36px', fontSize: '12px', borderRadius: '8px', minWidth: '125px' }}
-              >
-                <option value="All">All Statuses</option>
-                <option value="In Progress">⏳ In Progress</option>
-                <option value="Completed">✓ Completed</option>
-              </select>
-            </div>
+          {/* 5. Status Filter */}
+          <div className="col-12 col-sm-6 col-xl">
+            <select
+              className="form-select form-select-sm border shadow-xs w-100"
+              value={selectedStatusFilter}
+              onChange={(e) => setSelectedStatusFilter(e.target.value)}
+              style={{
+                height: '38px',
+                fontSize: '12.5px',
+                borderRadius: '8px',
+                backgroundColor: selectedStatusFilter !== 'All' ? '#FFF5F5' : '#FFFFFF',
+                borderColor: selectedStatusFilter !== 'All' ? '#FCA5A5' : '#E2E8F0',
+                color: selectedStatusFilter !== 'All' ? '#8B1216' : '#334155',
+                fontWeight: selectedStatusFilter !== 'All' ? 600 : 500,
+                cursor: 'pointer'
+              }}
+            >
+              <option value="All">All Statuses</option>
+              <option value="In Progress">⏳ In Progress</option>
+              <option value="Completed">✓ Completed</option>
+            </select>
           </div>
         </div>
 

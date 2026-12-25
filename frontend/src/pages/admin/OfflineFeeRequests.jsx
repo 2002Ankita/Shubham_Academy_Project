@@ -342,11 +342,11 @@ export default function OfflineFeeRequests() {
 
         {/* Branch Selector (Automated for Branch Admins) */}
         <div className="d-flex flex-column flex-sm-row flex-wrap align-items-stretch align-items-sm-center gap-2 w-100 w-md-auto">
-          <div className="d-flex align-items-center justify-content-between justify-content-sm-start gap-2 bg-white px-3 py-1.5 rounded-2 border shadow-xs w-100 w-sm-auto flex-grow-1 flex-md-grow-0" style={{ minHeight: '38px', maxWidth: '100%' }}>
-            <div className="d-flex align-items-center gap-2 flex-grow-1 flex-sm-grow-0">
-              <Building2 size={16} className="text-danger flex-shrink-0" />
-              <span className="small fw-semibold text-sa-muted text-nowrap">Branch:</span>
-              {isSuperAdmin ? (
+          {isSuperAdmin && (
+            <div className="d-flex align-items-center justify-content-between justify-content-sm-start gap-2 bg-white px-3 py-1.5 rounded-2 border shadow-xs w-100 w-sm-auto flex-grow-1 flex-md-grow-0" style={{ minHeight: '38px', maxWidth: '100%' }}>
+              <div className="d-flex align-items-center gap-2 flex-grow-1 flex-sm-grow-0">
+                <Building2 size={16} className="text-danger flex-shrink-0" />
+                <span className="small fw-semibold text-sa-muted text-nowrap">Branch:</span>
                 <select
                   className="form-select form-select-sm border-0 bg-transparent fw-bold text-sa-charcoal shadow-none py-0 flex-grow-1 flex-sm-grow-0"
                   style={{ width: 'auto', cursor: 'pointer', maxWidth: '100%' }}
@@ -357,13 +357,9 @@ export default function OfflineFeeRequests() {
                   <option value="Mangalvar Peth">Mangalvar Peth Campus</option>
                   <option value="ALL">All Campuses</option>
                 </select>
-              ) : (
-                <span className="fw-semibold text-sa-charcoal text-nowrap" style={{ fontSize: '0.84rem' }}>
-                  {selectedBranch} Campus
-                </span>
-              )}
+              </div>
             </div>
-          </div>
+          )}
 
           <Button
             variant="outline"

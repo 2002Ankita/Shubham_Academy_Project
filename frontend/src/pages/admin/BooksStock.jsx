@@ -25,8 +25,7 @@ import {
   User,
   ShieldCheck,
   RefreshCw,
-  Truck,
-  Building2
+  Truck
 } from 'lucide-react';
 import { toast } from 'react-toastify';
 import inventoryService from '../../services/inventoryService';
@@ -683,20 +682,6 @@ export default function BooksStock() {
               <h2 className="brand-font fw-extrabold text-sa-charcoal m-0 fs-4" style={{ letterSpacing: '-0.2px', lineHeight: 1.25 }}>
                 Books Stock & Handover Tracking
               </h2>
-              {userBranch && (
-                <span className="badge bg-danger-subtle text-danger border border-danger-subtle px-2.5 py-1 rounded-pill fw-bold d-inline-flex align-items-center gap-1" style={{ fontSize: '11.5px' }}>
-                  <Building2 size={13} />
-                  <span>{userBranch} Campus</span>
-                </span>
-              )}
-              <span className="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-0.5 rounded-pill fw-semibold" style={{ fontSize: '11px' }}>
-                Inventory & Distribution
-              </span>
-              {!isSuperAdmin && activeBranch && (
-                <span className="badge bg-primary-subtle text-primary border border-primary-subtle px-2.5 py-0.5 rounded-pill fw-bold" style={{ fontSize: '11px' }}>
-                  📍 Campus: {isMangal ? BRANCH_MANGALWAR : BRANCH_TARABAI}
-                </span>
-              )}
             </div>
             <span className="small text-sa-muted mt-1.5 d-block" style={{ fontSize: '13px' }}>
               Monitor physical stock levels, who handed over books, and to which students materials were distributed

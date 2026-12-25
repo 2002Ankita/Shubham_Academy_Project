@@ -329,26 +329,26 @@ export default function Notifications() {
 
           {/* Filters & Search Toolbar */}
           <div className="sa-card p-3.5 bg-white border shadow-2xs">
-            <div className="row g-2.5 align-items-center">
-              <div className="col-12 col-md-3.5">
+            <div className="row g-2 align-items-center">
+              <div className="col-12 col-xl-3">
                 <div className="position-relative">
                   <Search
-                    size={16}
+                    size={15}
                     className="position-absolute top-50 translate-middle-y text-sa-muted"
-                    style={{ left: '12px' }}
+                    style={{ left: '12px', pointerEvents: 'none' }}
                   />
                   <input
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Search student, roll, parent phone, test, subject..."
-                    className="form-control form-control-sm ps-5 py-2 rounded-3"
-                    style={{ fontSize: '13px' }}
+                    className="form-control form-control-sm ps-5 rounded-3"
+                    style={{ height: '38px', fontSize: '12.5px' }}
                   />
                 </div>
               </div>
 
-              <div className="col-6 col-md-2">
+              <div className="col-6 col-sm-6 col-lg-3 col-xl-2">
                 <select
                   value={filterChannel}
                   onChange={(e) => {
@@ -360,16 +360,16 @@ export default function Notifications() {
                       return p;
                     });
                   }}
-                  className="form-select form-select-sm py-2 rounded-3"
-                  style={{ fontSize: '13px' }}
+                  className="form-select form-select-sm rounded-3"
+                  style={{ height: '38px', fontSize: '12.5px', cursor: 'pointer' }}
                 >
-                  <option value="all">All Channels (WhatsApp & SMS)</option>
+                  <option value="all">All Channels (WA & SMS)</option>
                   <option value="whatsapp">💬 WhatsApp Only</option>
                   <option value="sms">📱 SMS Only</option>
                 </select>
               </div>
 
-              <div className="col-6 col-md-2">
+              <div className="col-6 col-sm-6 col-lg-3 col-xl-2">
                 <select
                   value={filterType}
                   onChange={(e) => {
@@ -381,8 +381,8 @@ export default function Notifications() {
                       return p;
                     });
                   }}
-                  className="form-select form-select-sm py-2 rounded-3"
-                  style={{ fontSize: '13px' }}
+                  className="form-select form-select-sm rounded-3"
+                  style={{ height: '38px', fontSize: '12.5px', cursor: 'pointer' }}
                 >
                   <option value="all">All Notification Types</option>
                   <option value="absence_alert">Absence Alerts Only</option>
@@ -391,12 +391,12 @@ export default function Notifications() {
                 </select>
               </div>
 
-              <div className="col-6 col-md-2">
+              <div className="col-6 col-sm-6 col-lg-2 col-xl-2">
                 <select
                   value={filterStatus}
                   onChange={(e) => setFilterStatus(e.target.value)}
-                  className="form-select form-select-sm py-2 rounded-3"
-                  style={{ fontSize: '13px' }}
+                  className="form-select form-select-sm rounded-3"
+                  style={{ height: '38px', fontSize: '12.5px', cursor: 'pointer' }}
                 >
                   <option value="all">All Delivery Statuses</option>
                   <option value="Delivered">Delivered</option>
@@ -405,12 +405,12 @@ export default function Notifications() {
                 </select>
               </div>
 
-              <div className="col-6 col-md-1.5">
+              <div className="col-6 col-sm-6 col-lg-2 col-xl-2">
                 <select
                   value={filterLecture}
                   onChange={(e) => setFilterLecture(e.target.value)}
-                  className="form-select form-select-sm py-2 rounded-3"
-                  style={{ fontSize: '13px' }}
+                  className="form-select form-select-sm rounded-3"
+                  style={{ height: '38px', fontSize: '12.5px', cursor: 'pointer' }}
                 >
                   <option value="all">All Lectures</option>
                   <option value="1">Lecture 1 (Morning)</option>
@@ -418,7 +418,7 @@ export default function Notifications() {
                 </select>
               </div>
 
-              <div className="col-12 col-md-1 d-flex justify-content-end">
+              <div className="col-12 col-lg-2 col-xl-1">
                 <button
                   type="button"
                   onClick={() => {
@@ -428,8 +428,8 @@ export default function Notifications() {
                     setFilterLecture('all');
                     setSearchQuery('');
                   }}
-                  className="btn btn-sm btn-outline-secondary py-2 px-3 rounded-3 w-100"
-                  style={{ fontSize: '12px' }}
+                  className="btn btn-sm btn-outline-secondary rounded-3 w-100 d-inline-flex align-items-center justify-content-center fw-semibold"
+                  style={{ height: '38px', fontSize: '12.5px' }}
                   title="Reset all filters"
                 >
                   Reset
