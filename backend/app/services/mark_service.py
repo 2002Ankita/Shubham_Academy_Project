@@ -469,7 +469,7 @@ async def create_exam(exam_in: ExamCreate, user=None) -> dict:
             except Exception as e:
                 print(f"Teacher exam SMS alert skipped: {e}")
 
-        # Dispatch Fast2SMS WhatsApp Template 47904 (test_schedule_notification) to Parents
+        # Dispatch Fast2SMS WhatsApp Template 55802 (test_schedule) to Parents
         whatsapp_sent_count = 0
         whatsapp_attempted_count = 0
         whatsapp_status = "Pending"
@@ -879,7 +879,28 @@ async def send_marks_notifications(user, req) -> dict:
         )
 
         if req.channel == "whatsapp":
-            dispatch_result = await notification_service.send_whatsapp(parent_mobile, msg)
+            if notification_service.fast2sms_api_key:
+                raw_exam_dt = getattr(exam, "date", None) or getattr(exam, "exam_date", None)
+                exam_date_str = (
+                    raw_exam_dt.strftime("%d %B %Y")
+                    if hasattr(raw_exam_dt, "strftime")
+                    else str(raw_exam_dt or "")
+                ) or datetime.now().strftime("%d %B %Y")
+                std_val = getattr(exam, "standard", None) or getattr(student_obj, "standard", None) or "Science"
+                topic_val = getattr(exam, "topic", None) or getattr(exam, "exam_name", None) or (req.subject or exam.subject)
+                target_nums = notification_service.collect_student_parent_numbers(student_obj) or ([parent_mobile] if parent_mobile else [])
+                dispatch_result = await notification_service.send_test_marks_whatsapp(
+                    numbers=target_nums,
+                    standard=std_val,
+                    student_name=student_name,
+                    subject=req.subject or exam.subject,
+                    topic_name=topic_val,
+                    date_str=exam_date_str,
+                    marks_obtained=mark.marks_obtained,
+                    max_marks=max_marks,
+                )
+            else:
+                dispatch_result = await notification_service.send_whatsapp(parent_mobile, msg)
         else:
             dispatch_result = await notification_service.send_sms(parent_mobile, msg)
 

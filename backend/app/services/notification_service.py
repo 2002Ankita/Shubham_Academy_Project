@@ -286,7 +286,7 @@ class NotificationProviderService:
             sender = (
                 os.getenv("FAST2SMS_SENDER_PHONE", "").strip()
                 or (getattr(settings, "FAST2SMS_SENDER_PHONE", "") or "").strip()
-                or "+919527605805"
+                or "+918888200091"
             )
             err_text = (
                 f"{err_text} (Check Fast2SMS -> WhatsApp Manager -> Numbers: "
@@ -313,8 +313,8 @@ class NotificationProviderService:
         test_time: str,
         test_duration: str,
     ) -> Dict[str, Any]:
-        """Template 47904: test_schedule_notification ({{1}}..{{8}})."""
-        template_id = os.getenv("FAST2SMS_TEMPLATE_TEST_SCHEDULE_ID", "").strip() or settings.FAST2SMS_TEMPLATE_TEST_SCHEDULE_ID or "47904"
+        """Template 55802: test_schedule ({{1}}..{{8}})."""
+        template_id = os.getenv("FAST2SMS_TEMPLATE_TEST_SCHEDULE_ID", "").strip() or settings.FAST2SMS_TEMPLATE_TEST_SCHEDULE_ID or "55802"
         return await self.send_fast2sms_whatsapp_template(
             numbers=numbers,
             message_id=template_id,
@@ -343,8 +343,8 @@ class NotificationProviderService:
         installment_amount_due: Any,
         due_date: str,
     ) -> Dict[str, Any]:
-        """Template 47895: fee_installment_reminder ({{1}}..{{9}})."""
-        template_id = os.getenv("FAST2SMS_TEMPLATE_FEE_REMINDER_ID", "").strip() or settings.FAST2SMS_TEMPLATE_FEE_REMINDER_ID or "47895"
+        """Template 55791: fee_installment ({{1}}..{{9}})."""
+        template_id = os.getenv("FAST2SMS_TEMPLATE_FEE_REMINDER_ID", "").strip() or settings.FAST2SMS_TEMPLATE_FEE_REMINDER_ID or "55791"
         return await self.send_fast2sms_whatsapp_template(
             numbers=numbers,
             message_id=template_id,
@@ -372,8 +372,8 @@ class NotificationProviderService:
         date_str: str,
         lecture_time: str,
     ) -> Dict[str, Any]:
-        """Template 47906: student_absence_notification ({{1}}..{{7}})."""
-        template_id = os.getenv("FAST2SMS_TEMPLATE_ABSENCE_ID", "").strip() or settings.FAST2SMS_TEMPLATE_ABSENCE_ID or "47906"
+        """Template 55812: student_absence ({{1}}..{{7}})."""
+        template_id = os.getenv("FAST2SMS_TEMPLATE_ABSENCE_ID", "").strip() or settings.FAST2SMS_TEMPLATE_ABSENCE_ID or "55812"
         return await self.send_fast2sms_whatsapp_template(
             numbers=numbers,
             message_id=template_id,
@@ -385,6 +385,161 @@ class NotificationProviderService:
                 subject_or_lecture,
                 date_str,
                 lecture_time,
+            ],
+        )
+
+    async def send_admission_confirmation_consent_whatsapp(
+        self,
+        numbers: Union[str, List[str]],
+        admission_date: str,
+        student_name: str,
+        address: str,
+        mobile: str,
+        branch: str,
+        subjects_11th: str,
+        subjects_12th: str,
+        cet_opted: str,
+        total_fee: Any,
+        paid_fee: Any,
+        pending_fee: Any,
+        pdc_details: str,
+        parent_name: str,
+        parent_mobile: str,
+        consent_status: str = "मान्य",
+    ) -> Dict[str, Any]:
+        """Template 55836: admission_confirmation_consent ({{1}}..{{16}})."""
+        template_id = (
+            os.getenv("FAST2SMS_TEMPLATE_ADMISSION_CONSENT_ID", "").strip()
+            or getattr(settings, "FAST2SMS_TEMPLATE_ADMISSION_CONSENT_ID", "")
+            or "55836"
+        )
+        return await self.send_fast2sms_whatsapp_template(
+            numbers=numbers,
+            message_id=template_id,
+            variables=[
+                admission_date,
+                student_name,
+                address,
+                mobile,
+                branch,
+                subjects_11th,
+                subjects_12th,
+                cet_opted,
+                self.format_amount_no_symbol(total_fee),
+                self.format_amount_no_symbol(paid_fee),
+                self.format_amount_no_symbol(pending_fee),
+                pdc_details,
+                parent_name,
+                student_name,
+                parent_mobile,
+                consent_status,
+            ],
+        )
+
+    async def send_test_marks_whatsapp(
+        self,
+        numbers: Union[str, List[str]],
+        standard: str,
+        student_name: str,
+        subject: str,
+        topic_name: str,
+        date_str: str,
+        marks_obtained: Any,
+        max_marks: Any,
+    ) -> Dict[str, Any]:
+        """Template 56396: test_marks_notification ({{1}}..{{7}})."""
+        template_id = (
+            os.getenv("FAST2SMS_TEMPLATE_TEST_MARKS_ID", "").strip()
+            or getattr(settings, "FAST2SMS_TEMPLATE_TEST_MARKS_ID", "")
+            or "56396"
+        )
+        m_obt = (
+            str(int(marks_obtained))
+            if isinstance(marks_obtained, (int, float)) and float(marks_obtained).is_integer()
+            else str(marks_obtained)
+        )
+        m_max = (
+            str(int(max_marks))
+            if isinstance(max_marks, (int, float)) and float(max_marks).is_integer()
+            else str(max_marks)
+        )
+        return await self.send_fast2sms_whatsapp_template(
+            numbers=numbers,
+            message_id=template_id,
+            variables=[
+                standard,
+                student_name,
+                subject,
+                topic_name,
+                date_str,
+                m_obt,
+                m_max,
+            ],
+        )
+
+    async def send_early_leave_whatsapp(
+        self,
+        numbers: Union[str, List[str]],
+        student_name: str,
+        branch: str,
+        standard: str,
+        batch: str,
+        subject_or_lecture: str,
+        date_str: str,
+        leaving_time: str,
+        reason: str,
+        faculty_in_charge: str,
+    ) -> Dict[str, Any]:
+        """Template 56394: early_leave_notification ({{1}}..{{9}})."""
+        template_id = (
+            os.getenv("FAST2SMS_TEMPLATE_EARLY_LEAVE_ID", "").strip()
+            or getattr(settings, "FAST2SMS_TEMPLATE_EARLY_LEAVE_ID", "")
+            or "56394"
+        )
+        return await self.send_fast2sms_whatsapp_template(
+            numbers=numbers,
+            message_id=template_id,
+            variables=[
+                student_name,
+                branch,
+                standard,
+                batch,
+                subject_or_lecture,
+                date_str,
+                leaving_time,
+                reason,
+                faculty_in_charge,
+            ],
+        )
+
+    async def send_full_fee_payment_confirmation_whatsapp(
+        self,
+        numbers: Union[str, List[str]],
+        student_name: str,
+        branch: str,
+        standard: str,
+        batch: str,
+        total_fees: Any,
+        payment_date: str,
+        payment_mode: str,
+    ) -> Dict[str, Any]:
+        """Template 56393: full_fee_payment_confirmation ({{1}}..{{7}})."""
+        template_id = (
+            os.getenv("FAST2SMS_TEMPLATE_FULL_FEE_ID", "").strip()
+            or getattr(settings, "FAST2SMS_TEMPLATE_FULL_FEE_ID", "")
+            or "56393"
+        )
+        return await self.send_fast2sms_whatsapp_template(
+            numbers=numbers,
+            message_id=template_id,
+            variables=[
+                student_name,
+                branch,
+                standard,
+                batch,
+                self.format_amount_no_symbol(total_fees),
+                payment_date,
+                payment_mode,
             ],
         )
 

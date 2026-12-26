@@ -141,11 +141,15 @@ async def run_scheduler(token: str = Depends(oauth2_scheme)):
 async def send_whatsapp_template_test(payload: dict, token: str = Depends(oauth2_scheme)):
     """
     Dispatch a Fast2SMS approved WhatsApp template directly for verification:
-    - template: "test_schedule" (47904), "fee_reminder" (47895), or "absence" (47906)
+    - template: "test_schedule" (55802), "fee_installment" / "fee_reminder" (55791),
+      "student_absence" / "absence" (55812), "admission_confirmation_consent" (55836),
+      "test_marks" (56396), "early_leave" (56394), or "full_fee" (56393)
     - numbers: comma-separated or list of mobile numbers
     - variables: optional list of template variables (uses sample defaults if omitted)
     """
+    import os
     from fastapi import HTTPException
+    from app.core.config import settings
     from app.services.notification_service import notification_service
 
     user = await get_current_user(token)
@@ -166,9 +170,17 @@ async def send_whatsapp_template_test(payload: dict, token: str = Depends(oauth2
         raise HTTPException(status_code=400, detail="Target mobile number(s) are required")
 
     custom_vars = payload.get("variables")
-    if tpl in ("47904", "test_schedule", "test_schedule_notification"):
+    test_tpl_id = os.getenv("FAST2SMS_TEMPLATE_TEST_SCHEDULE_ID", "").strip() or settings.FAST2SMS_TEMPLATE_TEST_SCHEDULE_ID or "55802"
+    fee_tpl_id = os.getenv("FAST2SMS_TEMPLATE_FEE_REMINDER_ID", "").strip() or settings.FAST2SMS_TEMPLATE_FEE_REMINDER_ID or "55791"
+    abs_tpl_id = os.getenv("FAST2SMS_TEMPLATE_ABSENCE_ID", "").strip() or settings.FAST2SMS_TEMPLATE_ABSENCE_ID or "55812"
+    adm_tpl_id = os.getenv("FAST2SMS_TEMPLATE_ADMISSION_CONSENT_ID", "").strip() or getattr(settings, "FAST2SMS_TEMPLATE_ADMISSION_CONSENT_ID", "") or "55836"
+    marks_tpl_id = os.getenv("FAST2SMS_TEMPLATE_TEST_MARKS_ID", "").strip() or getattr(settings, "FAST2SMS_TEMPLATE_TEST_MARKS_ID", "") or "56396"
+    early_leave_tpl_id = os.getenv("FAST2SMS_TEMPLATE_EARLY_LEAVE_ID", "").strip() or getattr(settings, "FAST2SMS_TEMPLATE_EARLY_LEAVE_ID", "") or "56394"
+    full_fee_tpl_id = os.getenv("FAST2SMS_TEMPLATE_FULL_FEE_ID", "").strip() or getattr(settings, "FAST2SMS_TEMPLATE_FULL_FEE_ID", "") or "56393"
+
+    if tpl in (test_tpl_id, "55802", "test_schedule", "test_schedule_notification"):
         if isinstance(custom_vars, list) and len(custom_vars) >= 8:
-            return await notification_service.send_fast2sms_whatsapp_template(numbers, "47904", custom_vars[:8])
+            return await notification_service.send_fast2sms_whatsapp_template(numbers, test_tpl_id, custom_vars[:8])
         return await notification_service.send_test_schedule_whatsapp(
             numbers=numbers,
             student_name=str(payload.get("student_name") or "Student"),
@@ -180,9 +192,9 @@ async def send_whatsapp_template_test(payload: dict, token: str = Depends(oauth2
             test_time=str(payload.get("test_time") or "10:00 AM - 01:00 PM"),
             test_duration=str(payload.get("test_duration") or "3 Hours"),
         )
-    if tpl in ("47895", "fee_reminder", "fee_installment_reminder"):
+    if tpl in (fee_tpl_id, "55791", "fee_installment", "fee_reminder", "fee_installment_reminder"):
         if isinstance(custom_vars, list) and len(custom_vars) >= 9:
-            return await notification_service.send_fast2sms_whatsapp_template(numbers, "47895", custom_vars[:9])
+            return await notification_service.send_fast2sms_whatsapp_template(numbers, fee_tpl_id, custom_vars[:9])
         return await notification_service.send_fee_installment_reminder_whatsapp(
             numbers=numbers,
             student_name=str(payload.get("student_name") or "Student"),
@@ -195,9 +207,9 @@ async def send_whatsapp_template_test(payload: dict, token: str = Depends(oauth2
             installment_amount_due=payload.get("installment_amount_due") or 15000,
             due_date=str(payload.get("due_date") or "25-12-2026"),
         )
-    if tpl in ("47906", "absence", "student_absence_notification"):
+    if tpl in (abs_tpl_id, "55812", "student_absence", "absence", "student_absence_notification"):
         if isinstance(custom_vars, list) and len(custom_vars) >= 7:
-            return await notification_service.send_fast2sms_whatsapp_template(numbers, "47906", custom_vars[:7])
+            return await notification_service.send_fast2sms_whatsapp_template(numbers, abs_tpl_id, custom_vars[:7])
         return await notification_service.send_student_absence_whatsapp(
             numbers=numbers,
             student_name=str(payload.get("student_name") or "Student"),
@@ -208,4 +220,73 @@ async def send_whatsapp_template_test(payload: dict, token: str = Depends(oauth2
             date_str=str(payload.get("date") or "18-12-2026"),
             lecture_time=str(payload.get("lecture_time") or "09:00 AM - 11:00 AM"),
         )
-    raise HTTPException(status_code=400, detail="Unknown template. Use test_schedule (47904), fee_reminder (47895), or absence (47906).")
+    if tpl in (adm_tpl_id, "55836", "admission_confirmation_consent", "admission_consent"):
+        if isinstance(custom_vars, list) and len(custom_vars) >= 16:
+            return await notification_service.send_fast2sms_whatsapp_template(numbers, adm_tpl_id, custom_vars[:16])
+        return await notification_service.send_admission_confirmation_consent_whatsapp(
+            numbers=numbers,
+            admission_date=str(payload.get("admission_date") or "23/12/2026"),
+            student_name=str(payload.get("student_name") or "Student"),
+            address=str(payload.get("address") or "Kolhapur"),
+            mobile=str(payload.get("student_mobile") or numbers[0]),
+            branch=str(payload.get("branch") or "Mangalvar Peth, Kolhapur"),
+            subjects_11th=str(payload.get("subjects_11th") or "PCM"),
+            subjects_12th=str(payload.get("subjects_12th") or "लागू नाही"),
+            cet_opted=str(payload.get("cet_opted") or "होय"),
+            total_fee=payload.get("total_fee") or 60000,
+            paid_fee=payload.get("paid_fee") or 20000,
+            pending_fee=payload.get("pending_fee") or 40000,
+            pdc_details=str(payload.get("pdc_details") or "नाही"),
+            parent_name=str(payload.get("parent_name") or "Parent"),
+            parent_mobile=str(payload.get("parent_mobile") or numbers[0]),
+            consent_status=str(payload.get("consent_status") or "मान्य"),
+        )
+    if tpl in (marks_tpl_id, "56396", "test_marks", "test_marks_notification"):
+        if isinstance(custom_vars, list) and len(custom_vars) >= 7:
+            return await notification_service.send_fast2sms_whatsapp_template(numbers, marks_tpl_id, custom_vars[:7])
+        return await notification_service.send_test_marks_whatsapp(
+            numbers=numbers,
+            standard=str(payload.get("standard") or "11th Science"),
+            student_name=str(payload.get("student_name") or "Student"),
+            subject=str(payload.get("subject") or "Mathematics"),
+            topic_name=str(payload.get("topic_name") or "Trigonometry"),
+            date_str=str(payload.get("date") or "26 December 2026"),
+            marks_obtained=payload.get("marks_obtained") if payload.get("marks_obtained") is not None else 42,
+            max_marks=payload.get("max_marks") if payload.get("max_marks") is not None else 50,
+        )
+    if tpl in (early_leave_tpl_id, "56394", "early_leave", "early_leave_notification"):
+        if isinstance(custom_vars, list) and len(custom_vars) >= 9:
+            return await notification_service.send_fast2sms_whatsapp_template(numbers, early_leave_tpl_id, custom_vars[:9])
+        return await notification_service.send_early_leave_whatsapp(
+            numbers=numbers,
+            student_name=str(payload.get("student_name") or "Student"),
+            branch=str(payload.get("branch") or "Tarabai Park"),
+            standard=str(payload.get("standard") or "11th Science"),
+            batch=str(payload.get("batch") or "Batch A"),
+            subject_or_lecture=str(payload.get("subject_or_lecture") or "Mathematics"),
+            date_str=str(payload.get("date") or "26 December 2026"),
+            leaving_time=str(payload.get("leaving_time") or "08:15 AM"),
+            reason=str(payload.get("reason") or "Family emergency"),
+            faculty_in_charge=str(payload.get("faculty_in_charge") or "Prof. Kulkarni"),
+        )
+    if tpl in (full_fee_tpl_id, "56393", "full_fee", "full_fee_payment_confirmation"):
+        if isinstance(custom_vars, list) and len(custom_vars) >= 7:
+            return await notification_service.send_fast2sms_whatsapp_template(numbers, full_fee_tpl_id, custom_vars[:7])
+        return await notification_service.send_full_fee_payment_confirmation_whatsapp(
+            numbers=numbers,
+            student_name=str(payload.get("student_name") or "Student"),
+            branch=str(payload.get("branch") or "Tarabai Park"),
+            standard=str(payload.get("standard") or "11th Science"),
+            batch=str(payload.get("batch") or "Batch A"),
+            total_fees=payload.get("total_fees") or 25000,
+            payment_date=str(payload.get("payment_date") or "26 December 2026"),
+            payment_mode=str(payload.get("payment_mode") or "UPI"),
+        )
+    raise HTTPException(
+        status_code=400,
+        detail=(
+            f"Unknown template. Use test_schedule ({test_tpl_id}), fee_installment ({fee_tpl_id}), "
+            f"student_absence ({abs_tpl_id}), admission_confirmation_consent ({adm_tpl_id}), "
+            f"test_marks ({marks_tpl_id}), early_leave ({early_leave_tpl_id}), or full_fee ({full_fee_tpl_id})."
+        ),
+    )

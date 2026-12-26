@@ -12,7 +12,7 @@ logger = logging.getLogger(__name__)
 
 
 async def _resolve_student_fee_details(student: Optional[Student], fallback_pending: float = 0.0) -> Dict[str, Any]:
-    """Compute real fee breakdown for Fast2SMS fee_installment_reminder template (47895)."""
+    """Compute real fee breakdown for Fast2SMS fee_installment template (55791)."""
     from app.core.branch_config import parse_student_branch_batch
 
     if not student:
@@ -205,7 +205,7 @@ async def process_reminders():
                 due_date=due_date.strftime("%d-%m-%Y"),
             )
             history.delivery_status = "Sent" if wa_res.get("success") else "Failed"
-            history.provider_response = f"Fast2SMS WhatsApp (47895): {wa_res.get('message', '')}"
+            history.provider_response = f"Fast2SMS WhatsApp ({wa_res.get('message_id', '55791')}): {wa_res.get('message', '')}"
         else:
             res = await provider.send_sms(f"+91{p_mobile}", message)
             history.delivery_status = res["status"]
@@ -325,7 +325,7 @@ async def trigger_manual_reminder(
             due_date=due_date_str,
         )
         history.delivery_status = "Sent" if wa_res.get("success") else "Failed"
-        history.provider_response = f"Fast2SMS WhatsApp (47895): {wa_res.get('message', '')}"
+        history.provider_response = f"Fast2SMS WhatsApp ({wa_res.get('message_id', '55791')}): {wa_res.get('message', '')}"
     else:
         res = await provider.send_sms(f"+91{clean_mobile}", message)
         history.delivery_status = res.get("status", "Sent")

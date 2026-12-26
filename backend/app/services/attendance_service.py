@@ -1980,24 +1980,59 @@ async def record_emergency_early_leave_service(payload: dict, current_user) -> d
     )
     await rec.insert()
 
-    # Send SMS notification to parent
+    # Send SMS & Fast2SMS WhatsApp (Template 56394: early_leave_notification) to parent
     msg = (
         f"Dear Parent, your ward {student_name} (Roll: {roll_number}, Batch: {batch}) "
         f"has been granted Emergency Early Leave from Shubham Academy ({branch}) on {date_val.strftime('%d-%m-%Y')} "
         f"at {departure_time} due to: {reason}. Authorized by staff: {staff_name}. "
         f"Please ensure their safe arrival. - Shubham Academy"
     )
-    if parent_mobile:
-        try:
-            from app.services.notification_service import notification_service
-            await notification_service.send_sms(parent_mobile, msg)
-        except Exception as e:
-            print(f"[EarlyLeave] SMS alert notification dispatch notice: {e}")
+    whatsapp_status = "skipped"
+    whatsapp_message = ""
+    standard_val = payload.get("standard") or (getattr(student_doc, "standard", None) if student_doc else None) or "Science"
+    subject_or_lecture = payload.get("subject") or payload.get("lecture") or "Regular Lecture"
+    try:
+        from app.services.notification_service import notification_service
+        parent_nums = []
+        if parent_mobile:
+            parent_nums.append(parent_mobile)
+        if student_doc:
+            for num in notification_service.collect_student_parent_numbers(student_doc):
+                if num not in parent_nums:
+                    parent_nums.append(num)
+
+        if parent_mobile:
+            try:
+                await notification_service.send_sms(parent_mobile, msg)
+            except Exception as sms_err:
+                print(f"[EarlyLeave] SMS alert notification dispatch notice: {sms_err}")
+
+        if parent_nums and notification_service.fast2sms_api_key:
+            wa_res = await notification_service.send_early_leave_whatsapp(
+                numbers=parent_nums,
+                student_name=student_name,
+                branch=branch,
+                standard=standard_val,
+                batch=batch,
+                subject_or_lecture=subject_or_lecture,
+                date_str=date_val.strftime("%d %B %Y"),
+                leaving_time=departure_time,
+                reason=reason,
+                faculty_in_charge=staff_name,
+            )
+            whatsapp_status = wa_res.get("status", "failed")
+            whatsapp_message = wa_res.get("message", "")
+    except Exception as e:
+        whatsapp_status = "failed"
+        whatsapp_message = str(e)
+        print(f"[EarlyLeave] WhatsApp alert notification dispatch notice: {e}")
 
     return {
         "success": True,
         "id": str(rec.id),
-        "message": f"Emergency early leave recorded and parent SMS dispatched. Authorized by {staff_name}."
+        "whatsapp_status": whatsapp_status,
+        "whatsapp_message": whatsapp_message,
+        "message": f"Emergency early leave recorded and parent alert dispatched. Authorized by {staff_name}."
     }
 
 

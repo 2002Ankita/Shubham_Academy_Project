@@ -724,6 +724,41 @@ async def add_fee_payment(payment_in: FeePaymentCreate, current_user=None) -> di
     except Exception as notify_err:
         print("Fee collection notice dispatch warning:", notify_err)
 
+    # Automatic Full Fee Payment Confirmation WhatsApp (Template 56393) when balance reaches 0
+    full_fee_wa_status = None
+    if new_pending <= 0 and total_fees > 0:
+        try:
+            from app.services.notification_service import notification_service
+            if notification_service.fast2sms_api_key:
+                parent_nums = notification_service.collect_student_parent_numbers(student)
+                if parent_nums:
+                    s_name = getattr(student, "full_name", None) or getattr(student, "name", None)
+                    if not s_name and getattr(student, "user", None):
+                        try:
+                            from app.models.user import User
+                            u_id = student.user.ref.id if hasattr(student.user, "ref") and student.user.ref else getattr(student.user, "id", None)
+                            if u_id:
+                                u_doc = await User.get(u_id)
+                                if u_doc:
+                                    s_name = u_doc.full_name
+                        except Exception:
+                            pass
+                    pay_dt = getattr(payment, "payment_date", None) or datetime.now()
+                    pay_dt_str = pay_dt.strftime("%d %B %Y") if hasattr(pay_dt, "strftime") else str(pay_dt)
+                    wa_res = await notification_service.send_full_fee_payment_confirmation_whatsapp(
+                        numbers=parent_nums,
+                        student_name=s_name or getattr(student, "student_id", "Student"),
+                        branch=payment.branch or getattr(student, "branch", "Tarabai Park") or "Tarabai Park",
+                        standard=payment.standard or getattr(student, "standard", "Science") or "Science",
+                        batch=getattr(student, "academic_batch", None) or getattr(student, "batch", None) or payment.standard or "Science",
+                        total_fees=total_fees,
+                        payment_date=pay_dt_str,
+                        payment_mode=payment.payment_method or "Online",
+                    )
+                    full_fee_wa_status = wa_res.get("status")
+        except Exception as wa_err:
+            print("Full fee payment WhatsApp confirmation warning:", wa_err)
+
     res["total_fees"] = total_fees
     res["pending_fees"] = new_pending
     res["cumulative_paid"] = new_total_paid
@@ -733,6 +768,8 @@ async def add_fee_payment(payment_in: FeePaymentCreate, current_user=None) -> di
     res["discount_status"] = getattr(student, "discount_status", "NONE") or "NONE"
     res["discount_approved_by"] = getattr(student, "discount_approved_by", None)
     res["is_fully_paid"] = new_pending <= 0
+    if full_fee_wa_status:
+        res["full_fee_whatsapp_status"] = full_fee_wa_status
     return res
 
 async def get_all_fee_payments(
