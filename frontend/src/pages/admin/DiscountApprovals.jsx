@@ -630,32 +630,48 @@ export default function DiscountApprovals() {
           <div className="row g-2">
             <div className="col-12 col-lg-6">
               <div
-                className="d-flex align-items-center gap-2.5 px-3 py-2 rounded-3 h-100"
-                style={{ backgroundColor: '#F0FDF4', border: '1px solid #BBF7D0', fontSize: '0.78rem', color: '#334155' }}
+                className="d-flex flex-column flex-sm-row align-items-start align-items-sm-center gap-2 px-3 py-2.5 rounded-3 h-100"
+                style={{ backgroundColor: '#F0FDF4', border: '1px solid #BBF7D0', fontSize: '0.78rem', color: '#334155', minWidth: 0 }}
               >
                 <span
                   className="badge rounded-pill fw-bold px-2.5 py-1 flex-shrink-0"
-                  style={{ backgroundColor: '#DCFCE7', color: '#166534', border: '1px solid #86EFAC', fontSize: '0.72rem' }}
+                  style={{
+                    backgroundColor: '#DCFCE7',
+                    color: '#166534',
+                    border: '1px solid #86EFAC',
+                    fontSize: '0.72rem',
+                    maxWidth: '100%',
+                    whiteSpace: 'normal',
+                    textAlign: 'left'
+                  }}
                 >
                   Admin Permitted Limit: ≤ ₹10,000
                 </span>
-                <span>
+                <span className="min-w-0" style={{ lineHeight: 1.4 }}>
                   Campus Admins can approve concessions up to <strong>₹10,000</strong> directly. Super Admin is automatically notified.
                 </span>
               </div>
             </div>
             <div className="col-12 col-lg-6">
               <div
-                className="d-flex align-items-center gap-2.5 px-3 py-2 rounded-3 h-100"
-                style={{ backgroundColor: '#FFFBEB', border: '1px solid #FDE68A', fontSize: '0.78rem', color: '#334155' }}
+                className="d-flex flex-column flex-sm-row align-items-start align-items-sm-center gap-2 px-3 py-2.5 rounded-3 h-100"
+                style={{ backgroundColor: '#FFFBEB', border: '1px solid #FDE68A', fontSize: '0.78rem', color: '#334155', minWidth: 0 }}
               >
                 <span
                   className="badge rounded-pill fw-bold px-2.5 py-1 flex-shrink-0"
-                  style={{ backgroundColor: '#FEF3C7', color: '#92400E', border: '1px solid #FCD34D', fontSize: '0.72rem' }}
+                  style={{
+                    backgroundColor: '#FEF3C7',
+                    color: '#92400E',
+                    border: '1px solid #FCD34D',
+                    fontSize: '0.72rem',
+                    maxWidth: '100%',
+                    whiteSpace: 'normal',
+                    textAlign: 'left'
+                  }}
                 >
                   Super Admin Exclusive: &gt; ₹10,000
                 </span>
-                <span>
+                <span className="min-w-0" style={{ lineHeight: 1.4 }}>
                   Concessions exceeding <strong>₹10,000</strong> are critical exceptions requiring Super Admin sign-off.
                 </span>
               </div>

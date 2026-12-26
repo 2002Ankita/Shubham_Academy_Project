@@ -92,35 +92,37 @@ function KpiCard({
   const displayVal = raw ? value : (isInt ? Number(value || 0).toLocaleString('en-IN') : fmtINR(value));
   return (
     <div
-      className={`h-100 rounded-3 border transition-all ${hero ? 'p-3 shadow-xs' : 'p-2.5 bg-white shadow-2xs'}`}
+      className={`h-100 rounded-3 border transition-all overflow-hidden ${hero ? 'p-3 shadow-xs' : 'p-2.5 bg-white shadow-2xs'}`}
       style={{
         background: hero ? `linear-gradient(135deg, ${bgTint} 0%, #FFFFFF 100%)` : '#FFFFFF',
         borderColor: hero ? `${color}35` : '#E2E8F0',
-        borderLeft: `3.5px solid ${color}`
+        borderLeft: `3.5px solid ${color}`,
+        minWidth: 0
       }}
     >
-      <div className="d-flex align-items-start justify-content-between gap-2">
-        <div className="min-w-0 flex-grow-1">
+      <div className="d-flex align-items-start justify-content-between gap-2" style={{ minWidth: 0 }}>
+        <div className="flex-grow-1" style={{ minWidth: 0 }}>
           <div
-            className="text-muted fw-semibold text-truncate"
-            style={{ fontSize: hero ? '11.5px' : '11px', letterSpacing: '0.01em' }}
+            className="text-muted fw-semibold"
+            style={{ fontSize: hero ? '11.5px' : '11px', letterSpacing: '0.01em', lineHeight: 1.25, wordBreak: 'break-word' }}
             title={label}
           >
             {label}
           </div>
           <div
-            className="fw-extrabold mt-1 text-truncate"
+            className="fw-extrabold mt-1"
             style={{
               color,
               fontSize: hero ? '1.18rem' : (raw ? '12.5px' : '1.02rem'),
-              lineHeight: 1.25
+              lineHeight: 1.25,
+              wordBreak: 'break-word'
             }}
             title={String(displayVal)}
           >
             {displayVal}
           </div>
           {subtext && (
-            <div className="text-muted mt-1 text-truncate" style={{ fontSize: '10.5px' }}>
+            <div className="text-muted mt-1" style={{ fontSize: '10.5px', lineHeight: 1.3 }}>
               {subtext}
             </div>
           )}
@@ -873,15 +875,15 @@ export default function FirmFinancialReportsPanel({
       {showTeacherSection && (
         <div className="sa-card p-3.5 bg-white border rounded-4 shadow-xs">
           <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3 pb-2 border-bottom">
-            <div className="d-flex align-items-center gap-2">
-              <div className="p-1.5 rounded-2 bg-danger-subtle text-danger">
+            <div className="d-flex align-items-start gap-2">
+              <div className="p-1.5 rounded-2 bg-danger-subtle text-danger flex-shrink-0 mt-0.5">
                 <UserCheck size={17} />
               </div>
-              <div>
+              <div style={{ minWidth: 0 }}>
                 <h6 className="fw-bold text-sa-charcoal m-0" style={{ fontSize: '13.5px' }}>
                   Teacher Salary KPIs
                 </h6>
-                <span className="text-muted" style={{ fontSize: '11px' }}>
+                <span className="text-muted d-block" style={{ fontSize: '11px', lineHeight: 1.35 }}>
                   Faculty payroll obligations, cash/online disbursements, and pending dues
                 </span>
               </div>
@@ -907,15 +909,15 @@ export default function FirmFinancialReportsPanel({
       {showStaffSection && (
         <div className="sa-card p-3.5 bg-white border rounded-4 shadow-xs">
           <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3 pb-2 border-bottom">
-            <div className="d-flex align-items-center gap-2">
-              <div className="p-1.5 rounded-2" style={{ backgroundColor: '#EDE9FE', color: '#7C3AED' }}>
+            <div className="d-flex align-items-start gap-2">
+              <div className="p-1.5 rounded-2 flex-shrink-0 mt-0.5" style={{ backgroundColor: '#EDE9FE', color: '#7C3AED' }}>
                 <Briefcase size={17} />
               </div>
-              <div>
+              <div style={{ minWidth: 0 }}>
                 <h6 className="fw-bold text-sa-charcoal m-0" style={{ fontSize: '13.5px' }}>
                   Non-Teaching Staff Salary KPIs
                 </h6>
-                <span className="text-muted" style={{ fontSize: '11px' }}>
+                <span className="text-muted d-block" style={{ fontSize: '11px', lineHeight: 1.35 }}>
                   Administrative &amp; support staff payroll summary
                 </span>
               </div>

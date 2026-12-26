@@ -390,54 +390,56 @@ export default function PendingFees() {
         <div className="card-body p-3">
           <div className="d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-3">
             {/* Left: Year Stepper, Selector & Full Year Toggle */}
-            <div className="d-flex flex-wrap align-items-center gap-2 flex-shrink-0">
+            <div className="d-flex flex-wrap align-items-center gap-2 w-100 w-lg-auto" style={{ minWidth: 0, maxWidth: '100%' }}>
               <div
-                className="rounded-circle d-flex align-items-center justify-content-center text-white"
+                className="rounded-circle d-flex align-items-center justify-content-center text-white flex-shrink-0"
                 style={{ width: '34px', height: '34px', backgroundColor: '#8B1216' }}
               >
                 <CalendarIcon size={17} />
               </div>
-              <div>
-                <div className="d-flex align-items-center gap-1.5">
-                  <span className="fw-bold text-sa-charcoal small">Academic Year:</span>
+              <div className="min-w-0 flex-grow-1 flex-sm-grow-0">
+                <div className="d-flex flex-wrap align-items-center gap-1.5">
+                  <span className="fw-bold text-sa-charcoal small text-nowrap">Academic Year:</span>
 
-                  {/* Previous Year Stepper */}
-                  <button
-                    type="button"
-                    onClick={handlePreviousYear}
-                    className="btn btn-xs btn-outline-secondary p-0.5 px-1 rounded"
-                    title="Previous Academic Year"
-                    style={{ fontSize: '10px' }}
-                  >
-                    <ChevronLeft size={12} />
-                  </button>
+                  <div className="d-inline-flex align-items-center gap-1 flex-nowrap">
+                    {/* Previous Year Stepper */}
+                    <button
+                      type="button"
+                      onClick={handlePreviousYear}
+                      className="btn btn-xs btn-outline-secondary p-0.5 px-1 rounded flex-shrink-0"
+                      title="Previous Academic Year"
+                      style={{ fontSize: '10px' }}
+                    >
+                      <ChevronLeft size={12} />
+                    </button>
 
-                  {/* Year Dropdown */}
-                  <select
-                    value={academicYear}
-                    onChange={(e) => handleYearChange(e.target.value)}
-                    className="form-select form-select-sm fw-bold border-danger py-0.5 px-2 text-danger"
-                    style={{ width: 'auto', minWidth: '115px', height: '28px', fontSize: '11.5px' }}
-                  >
-                    {DEFAULT_ACADEMIC_YEARS.map((yr) => (
-                      <option key={yr} value={yr}>
-                        {yr === 'ALL' ? '⭐ All Years (Consolidated)' : `AY ${yr}`}
-                      </option>
-                    ))}
-                  </select>
+                    {/* Year Dropdown */}
+                    <select
+                      value={academicYear}
+                      onChange={(e) => handleYearChange(e.target.value)}
+                      className="form-select form-select-sm fw-bold border-danger py-0.5 px-2 text-danger"
+                      style={{ width: 'auto', maxWidth: '145px', height: '28px', fontSize: '11.5px' }}
+                    >
+                      {DEFAULT_ACADEMIC_YEARS.map((yr) => (
+                        <option key={yr} value={yr}>
+                          {yr === 'ALL' ? '⭐ All Years (Consolidated)' : `AY ${yr}`}
+                        </option>
+                      ))}
+                    </select>
 
-                  {/* Next Year Stepper */}
-                  <button
-                    type="button"
-                    onClick={handleNextYear}
-                    className="btn btn-xs btn-outline-secondary p-0.5 px-1 rounded"
-                    title="Next Academic Year"
-                    style={{ fontSize: '10px' }}
-                  >
-                    <ChevronRight size={12} />
-                  </button>
+                    {/* Next Year Stepper */}
+                    <button
+                      type="button"
+                      onClick={handleNextYear}
+                      className="btn btn-xs btn-outline-secondary p-0.5 px-1 rounded flex-shrink-0"
+                      title="Next Academic Year"
+                      style={{ fontSize: '10px' }}
+                    >
+                      <ChevronRight size={12} />
+                    </button>
+                  </div>
                 </div>
-                <div className="small text-muted" style={{ fontSize: '11px' }}>
+                <div className="small text-muted mt-0.5" style={{ fontSize: '11px' }}>
                   {isAllMonths ? 'Showing Full Year Defaulters & Dues' : `Viewing Overdue As Of: ${selectedMonth}`}
                 </div>
               </div>
@@ -446,7 +448,7 @@ export default function PendingFees() {
               <button
                 type="button"
                 onClick={() => setSelectedMonth('ALL')}
-                className={`btn btn-sm ms-1 py-1 px-2.5 rounded-pill fw-semibold ${
+                className={`btn btn-sm py-1 px-2.5 rounded-pill fw-semibold text-nowrap ${
                   isAllMonths
                     ? 'btn-danger text-white shadow-sm'
                     : 'btn-outline-secondary'

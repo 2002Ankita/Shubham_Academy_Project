@@ -845,11 +845,11 @@ export default function AdminTopicDurationReport() {
   return (
     <div className="d-flex flex-column gap-4 pb-5">
       {/* Top Header */}
-      <div className="d-flex flex-column flex-md-row align-items-start align-items-md-center justify-content-between gap-3">
-        <div className="d-flex align-items-start gap-2.5">
+      <div className="d-flex flex-column flex-md-row align-items-start align-items-md-center justify-content-between gap-3 w-100" style={{ minWidth: 0 }}>
+        <div className="d-flex align-items-start gap-2.5 w-100" style={{ minWidth: 0 }}>
           <BookOpen className="text-sa-primary flex-shrink-0 mt-0.5" size={24} />
-          <div>
-            <h3 className="brand-font fw-extrabold text-sa-charcoal m-0 fs-4" style={{ letterSpacing: '-0.2px', lineHeight: 1.25 }}>
+          <div className="flex-grow-1" style={{ minWidth: 0 }}>
+            <h3 className="brand-font fw-extrabold text-sa-charcoal m-0 fs-4" style={{ letterSpacing: '-0.2px', lineHeight: 1.25, wordBreak: 'break-word' }}>
               Topic Duration &amp; Period Allocation Report
             </h3>
             <span className="small text-muted d-block mt-1" style={{ fontSize: '13px', lineHeight: 1.4 }}>
@@ -857,25 +857,43 @@ export default function AdminTopicDurationReport() {
             </span>
 
             {/* Requirement 34: Super Admin Syllabus Authority Indicator */}
-            <div className="mt-2">
+            <div className="mt-2" style={{ maxWidth: '100%' }}>
               {isSuper ? (
-                <div className="d-inline-flex align-items-center gap-2 flex-wrap">
-                  <span className="badge rounded-pill bg-warning text-dark fw-bold px-3 py-1.5 shadow-2xs d-inline-flex align-items-center gap-1">
+                <div className="d-flex flex-wrap align-items-center gap-2" style={{ maxWidth: '100%' }}>
+                  <span
+                    className="badge rounded-pill bg-warning text-dark fw-bold px-3 py-1.5 shadow-2xs d-inline-flex align-items-center gap-1"
+                    style={{
+                      fontSize: 'clamp(0.68rem, 2.5vw, 0.74rem)',
+                      maxWidth: '100%',
+                      whiteSpace: 'normal',
+                      textAlign: 'left',
+                      lineHeight: 1.35
+                    }}
+                  >
                     <span>👑 SUPER ADMIN AUTHORITY: SYLLABUS MANAGEMENT &amp; APPROVAL</span>
                   </span>
                   <button
                     type="button"
                     onClick={() => toast.success('Master syllabus and academic topic pacing matrix officially approved by Super Admin!')}
                     className="btn btn-sm btn-dark text-white fw-bold px-3 py-1 rounded-pill shadow-xs d-inline-flex align-items-center gap-1.5"
-                    style={{ fontSize: '0.74rem' }}
+                    style={{ fontSize: '0.74rem', maxWidth: '100%', whiteSpace: 'normal' }}
                   >
-                    <CheckCircle2 size={13} className="text-warning" />
+                    <CheckCircle2 size={13} className="text-warning flex-shrink-0" />
                     <span>Approve Master Syllabus Pacing</span>
                   </button>
                 </div>
               ) : (
-                <span className="badge rounded-pill bg-light text-secondary border px-3 py-1.5 fw-semibold d-inline-flex align-items-center gap-1.5" style={{ fontSize: '0.74rem' }}>
-                  <ShieldCheck size={14} className="text-danger" />
+                <span
+                  className="badge rounded-pill bg-light text-secondary border px-3 py-1.5 fw-semibold d-inline-flex align-items-center gap-1.5"
+                  style={{
+                    fontSize: '0.74rem',
+                    maxWidth: '100%',
+                    whiteSpace: 'normal',
+                    textAlign: 'left',
+                    lineHeight: 1.35
+                  }}
+                >
+                  <ShieldCheck size={14} className="text-danger flex-shrink-0" />
                   <span>Syllabus management &amp; curriculum approval is strictly reserved for Super Admin authority</span>
                 </span>
               )}

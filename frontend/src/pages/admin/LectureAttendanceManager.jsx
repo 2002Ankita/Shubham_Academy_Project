@@ -756,15 +756,16 @@ export default function LectureAttendanceManager() {
           </div>
 
           {/* Right: View Switcher + Primary Save */}
-          <div className="d-flex flex-wrap align-items-center gap-2.5 flex-shrink-0">
+          <div className="d-flex flex-column flex-sm-row flex-wrap align-items-stretch align-items-sm-center gap-2.5 w-100 w-lg-auto" style={{ maxWidth: '100%' }}>
             {/* Segmented View Mode Toggle */}
             <div
-              className="d-inline-flex align-items-center gap-1 rounded-pill"
+              className="d-flex align-items-center gap-1 rounded-pill w-100 w-sm-auto"
               style={{
                 backgroundColor: '#F1F5F9',
                 border: '1px solid #E2E8F0',
                 padding: '3px',
-                height: '38px'
+                minHeight: '38px',
+                maxWidth: '100%'
               }}
               role="group"
               aria-label="Attendance view mode"
@@ -791,11 +792,11 @@ export default function LectureAttendanceManager() {
                     type="button"
                     onClick={() => setViewMode(mode.key)}
                     title={mode.title}
-                    className="btn btn-sm border-0 rounded-pill d-inline-flex align-items-center gap-1.5"
+                    className="btn btn-sm border-0 rounded-pill d-inline-flex align-items-center justify-content-center gap-1.5 flex-grow-1 flex-sm-grow-0"
                     style={{
-                      height: '30px',
-                      padding: '0 14px',
-                      fontSize: '12.5px',
+                      minHeight: '30px',
+                      padding: '4px 10px',
+                      fontSize: 'clamp(11.5px, 3vw, 12.5px)',
                       fontWeight: isActive ? 700 : 500,
                       whiteSpace: 'nowrap',
                       backgroundColor: isActive ? '#FFFFFF' : 'transparent',
@@ -804,7 +805,7 @@ export default function LectureAttendanceManager() {
                       transition: 'all 0.2s ease'
                     }}
                   >
-                    <ModeIcon size={14} />
+                    <ModeIcon size={14} className="flex-shrink-0" />
                     <span>{mode.label}</span>
                   </button>
                 );
@@ -817,6 +818,7 @@ export default function LectureAttendanceManager() {
               loading={savingAttendance}
               onClick={handleSaveAttendance}
               disabled={attendanceRows.length === 0}
+              className="w-100 w-sm-auto justify-content-center"
               style={{ height: '38px', borderRadius: '10px', fontSize: '12.5px', fontWeight: 600, whiteSpace: 'nowrap' }}
               title="Save attendance records for the selected date"
             >

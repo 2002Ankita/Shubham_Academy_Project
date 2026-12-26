@@ -779,22 +779,25 @@ export default function AdminDashboard() {
             >
               Welcome back, {user?.name?.split(' ')[0] || 'Admin'}
             </h1>
-            <div className="d-flex align-items-center gap-2.5 mt-2.5 flex-wrap">
+            <div className="d-flex align-items-center gap-2.5 mt-2.5 flex-wrap w-100" style={{ maxWidth: '100%' }}>
               <span
-                className="badge px-3 rounded-pill fw-bold d-inline-flex align-items-center gap-1.5 text-nowrap flex-shrink-0"
+                className="badge px-2.5 py-1.5 rounded-pill fw-bold d-inline-flex flex-wrap align-items-center gap-1.5"
                 style={{
                   backgroundColor: '#8B1216',
                   color: '#FFFFFF',
-                  fontSize: '0.80rem',
-                  letterSpacing: '0.02em',
-                  height: '32px',
+                  fontSize: 'clamp(0.70rem, 2.6vw, 0.80rem)',
+                  letterSpacing: '0.01em',
+                  minHeight: '32px',
+                  maxWidth: '100%',
+                  whiteSpace: 'normal',
+                  lineHeight: 1.3,
                   boxShadow: '0 2px 6px rgba(139,18,22,0.18)'
                 }}
               >
                 <span>{selectedCampus === BRANCH_MANGALWAR ? '🏛️ Mangalvar Peth Campus' : '🌲 Tarabai Park Campus'}</span>
                 <span
                   className="badge bg-white text-dark px-1.5 py-0.5 rounded-pill d-inline-flex align-items-center justify-content-center"
-                  style={{ fontSize: '0.68rem', fontWeight: 600, lineHeight: 1 }}
+                  style={{ fontSize: '0.66rem', fontWeight: 600, lineHeight: 1 }}
                 >
                   Active Campus
                 </span>

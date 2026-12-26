@@ -175,10 +175,10 @@ export default function FeeReceiptsList() {
           />
         </div>
 
-        <div className="d-flex align-items-center gap-2 flex-wrap">
+        <div className="d-flex flex-column flex-sm-row align-items-stretch align-items-sm-center gap-2 flex-wrap w-100 w-md-auto" style={{ maxWidth: '100%' }}>
           <select
-            className="form-select form-select-sm py-2 px-3"
-            style={{ width: 'auto' }}
+            className="form-select form-select-sm py-2 px-3 w-100 w-sm-auto"
+            style={{ maxWidth: '100%' }}
             value={firmFilter}
             onChange={(e) => setFirmFilter(e.target.value)}
           >
@@ -189,8 +189,8 @@ export default function FeeReceiptsList() {
           </select>
 
           <select
-            className="form-select form-select-sm py-2 px-3"
-            style={{ width: 'auto' }}
+            className="form-select form-select-sm py-2 px-3 w-100 w-sm-auto"
+            style={{ maxWidth: '100%' }}
             value={feeTypeFilter}
             onChange={(e) => setFeeTypeFilter(e.target.value)}
           >
@@ -200,8 +200,8 @@ export default function FeeReceiptsList() {
           </select>
 
           <select
-            className="form-select form-select-sm py-2 px-3"
-            style={{ width: 'auto' }}
+            className="form-select form-select-sm py-2 px-3 w-100 w-sm-auto"
+            style={{ maxWidth: '100%' }}
             value={modeFilter}
             onChange={(e) => setModeFilter(e.target.value)}
           >
@@ -216,6 +216,7 @@ export default function FeeReceiptsList() {
             variant="outline"
             size="sm"
             icon={Download}
+            className="w-100 w-sm-auto justify-content-center"
             onClick={() => window.print()}
           >
             Export Table

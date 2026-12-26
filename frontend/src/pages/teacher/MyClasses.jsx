@@ -1317,7 +1317,7 @@ export default function MyClasses() {
                       key={idx}
                       style={{
                         width: `${100 / (currentWeekDays.length + 1)}%`,
-                        minWidth: '135px',
+                        minWidth: '185px',
                         backgroundColor: isCurrentDay ? '#FFF5F5' : '#F8FAFC',
                         borderBottom: isCurrentDay ? '2.5px solid #8B1216' : '2px solid #E2E8F0',
                         borderRight: idx === currentWeekDays.length - 1 ? 'none' : '1px solid #E2E8F0',
@@ -1461,14 +1461,15 @@ export default function MyClasses() {
                             title={`${entry.class_code} (${entry.subject}) • ${entry.room || 'Room 201'} • ${slotBranch} - Click to view class roster & details`}
                           >
                             {/* Row 1: Class Code + Room Pill */}
-                            <div className="d-flex align-items-center justify-content-between gap-1 mb-1">
+                            <div className="d-flex align-items-center justify-content-between flex-wrap gap-1 mb-1">
                               <span
-                                className="fw-bold brand-font"
+                                className="fw-bold brand-font flex-shrink-0"
                                 style={{
                                   fontSize: '13px',
                                   color: style.color,
                                   letterSpacing: '0.02em',
-                                  lineHeight: 1.1
+                                  lineHeight: 1.1,
+                                  whiteSpace: 'nowrap'
                                 }}
                               >
                                 {entry.class_code}
@@ -1481,10 +1482,11 @@ export default function MyClasses() {
                                     fontWeight: 600,
                                     backgroundColor: '#FFFFFF',
                                     color: '#475569',
-                                    border: '1px solid #E2E8F0'
+                                    border: '1px solid #E2E8F0',
+                                    maxWidth: '100%'
                                   }}
                                 >
-                                  <DoorOpen size={9.5} style={{ color: '#64748B' }} />
+                                  <DoorOpen size={9.5} className="flex-shrink-0" style={{ color: '#64748B' }} />
                                   <span>{entry.room}</span>
                                 </span>
                               )}
@@ -1513,7 +1515,7 @@ export default function MyClasses() {
                             </div>
 
                             {/* Row 3: Campus Badge with MapPin */}
-                            <div className="d-flex align-items-center justify-content-between">
+                            <div className="d-flex align-items-center justify-content-between flex-wrap gap-1">
                               <span
                                 className="d-inline-flex align-items-center gap-1 px-2 py-0.5 rounded-pill"
                                 style={{
@@ -1526,13 +1528,13 @@ export default function MyClasses() {
                                   whiteSpace: 'nowrap'
                                 }}
                               >
-                                <MapPin size={9.5} style={{ color: isMangalwar ? '#0D9488' : style.color }} />
+                                <MapPin size={9.5} className="flex-shrink-0" style={{ color: isMangalwar ? '#0D9488' : style.color }} />
                                 <span>{slotBranch}</span>
                               </span>
 
                               <span
-                                className="text-muted small fw-medium"
-                                style={{ fontSize: '9px' }}
+                                className="text-muted small fw-medium flex-shrink-0"
+                                style={{ fontSize: '9.5px', whiteSpace: 'nowrap' }}
                               >
                                 {getSlotDurationShort(entry.time || slot)}
                               </span>

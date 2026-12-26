@@ -257,9 +257,9 @@ export default function AdminProfile() {
       </div>
 
       {/* Profile Overview Banner Card */}
-      <div className="sa-card p-4 bg-white border rounded-3 shadow-xs">
-        <div className="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-4">
-          <div className="d-flex align-items-center gap-4">
+      <div className="sa-card p-3 p-md-4 bg-white border rounded-3 shadow-xs">
+        <div className="d-flex flex-column flex-md-row align-items-center align-items-md-center justify-content-between gap-4">
+          <div className="d-flex flex-column flex-sm-row align-items-center align-items-sm-start text-center text-sm-start gap-3 gap-sm-4 w-100" style={{ minWidth: 0 }}>
             {/* Avatar with Camera Upload Badge */}
             <div className="position-relative flex-shrink-0">
               <img
@@ -291,8 +291,8 @@ export default function AdminProfile() {
               </label>
             </div>
 
-            <div>
-              <div className="d-flex align-items-center gap-2 flex-wrap">
+            <div className="w-100" style={{ minWidth: 0 }}>
+              <div className="d-flex align-items-center justify-content-center justify-content-sm-start gap-2 flex-wrap">
                 <h4 className="brand-font fw-bold m-0 text-sa-charcoal fs-5">
                   {profileData.name}
                 </h4>
@@ -300,25 +300,25 @@ export default function AdminProfile() {
                   <BadgeCheck size={13} /> Active Admin
                 </span>
               </div>
-              <span className="text-sa-primary fw-semibold small d-block mt-0.5">
+              <span className="text-sa-primary fw-semibold small d-block mt-1">
                 {profileData.title}
               </span>
-              <div className="d-flex align-items-center gap-3 mt-1.5 flex-wrap text-sa-muted small" style={{ fontSize: '0.82rem' }}>
-                <span className="d-inline-flex align-items-center gap-1">
-                  <Mail size={13} /> {profileData.email}
+              <div className="d-flex align-items-center justify-content-center justify-content-sm-start column-gap-3 row-gap-1 mt-2 flex-wrap text-sa-muted small" style={{ fontSize: '0.82rem' }}>
+                <span className="d-inline-flex align-items-center gap-1 text-break" style={{ maxWidth: '100%' }}>
+                  <Mail size={13} className="flex-shrink-0" /> <span className="text-break">{profileData.email}</span>
                 </span>
                 <span className="d-inline-flex align-items-center gap-1">
-                  <Phone size={13} /> {profileData.phone}
+                  <Phone size={13} className="flex-shrink-0" /> {profileData.phone}
                 </span>
                 <span className="d-inline-flex align-items-center gap-1">
-                  <MapPin size={13} /> {profileData.branch}
+                  <MapPin size={13} className="flex-shrink-0" /> {profileData.branch}
                 </span>
               </div>
             </div>
           </div>
 
           {/* Quick Preset Selector */}
-          <div className="d-flex flex-column align-items-md-end gap-1.5">
+          <div className="d-flex flex-column align-items-center align-items-md-end gap-1.5 flex-shrink-0">
             <span className="small text-sa-muted" style={{ fontSize: '0.78rem' }}>
               Choose Sample Avatar:
             </span>
@@ -386,17 +386,17 @@ export default function AdminProfile() {
 
       {/* Tab 1: Profile & Center Details */}
       {activeTab === 'profile' && (
-        <form onSubmit={handleSaveProfile} className="sa-card p-4 bg-white border rounded-3 shadow-xs">
-          <div className="d-flex align-items-center justify-content-between pb-3 mb-3 border-bottom">
+        <form onSubmit={handleSaveProfile} className="sa-card p-3 p-md-4 bg-white border rounded-3 shadow-xs">
+          <div className="d-flex flex-column flex-sm-row align-items-start align-items-sm-center justify-content-between gap-2 pb-3 mb-3 border-bottom">
             <div>
               <h5 className="brand-font fw-bold m-0 text-sa-charcoal fs-6">
                 Administrative Identity & Campus Details
               </h5>
-              <span className="small text-sa-muted" style={{ fontSize: '0.80rem' }}>
+              <span className="small text-sa-muted d-block mt-1" style={{ fontSize: '0.80rem' }}>
                 Update your administrative contact record and academy assignment
               </span>
             </div>
-            <span className="small text-sa-muted">
+            <span className="small text-sa-muted flex-shrink-0">
               Fields marked with <span className="text-danger">*</span> are mandatory
             </span>
           </div>
@@ -565,10 +565,11 @@ export default function AdminProfile() {
             </div>
           </div>
 
-          <div className="d-flex align-items-center justify-content-end gap-2 mt-4 pt-3 border-top">
+          <div className="d-flex flex-column-reverse flex-sm-row align-items-stretch align-items-sm-center justify-content-end gap-2 mt-4 pt-3 border-top">
             <Button
               type="button"
               variant="light"
+              className="w-100 w-sm-auto"
               onClick={() => navigate('/admin/dashboard')}
             >
               Cancel
@@ -576,6 +577,7 @@ export default function AdminProfile() {
             <Button
               type="submit"
               variant="primary"
+              className="w-100 w-sm-auto"
               loading={isSaving}
               icon={Save}
             >

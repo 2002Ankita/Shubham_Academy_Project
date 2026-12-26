@@ -452,7 +452,7 @@ export default function SuperAdminDashboard() {
                 <span>Super Admin Executive Portal</span>
               </span>
               <span
-                className="badge rounded-pill px-2.5 py-1.5 fw-semibold d-inline-flex align-items-center gap-1 shadow-xs"
+                className="badge rounded-pill px-2.5 py-1.5 fw-semibold d-inline-flex align-items-center gap-1.5 shadow-xs text-start"
                 style={{
                   backgroundColor: '#FFFFFF',
                   color: '#8B1216',
@@ -460,7 +460,7 @@ export default function SuperAdminDashboard() {
                   fontSize: 'clamp(0.72rem, 2.5vw, 0.78rem)',
                   maxWidth: '100%',
                   whiteSpace: 'normal',
-                  lineHeight: 1.3
+                  lineHeight: 1.35
                 }}
               >
                 <Building2 size={12} className="flex-shrink-0" style={{ color: '#8B1216' }} />
@@ -469,40 +469,43 @@ export default function SuperAdminDashboard() {
             </div>
 
             {/* Cross-Campus Filter Switcher */}
-            <div className="d-inline-flex align-items-center p-1 rounded-pill mt-2.5 bg-white border shadow-xs" style={{ gap: '4px' }}>
+            <div
+              className="d-flex flex-column flex-sm-row flex-wrap align-items-stretch align-items-sm-center p-1.5 rounded-4 mt-2.5 bg-white border shadow-xs w-100 w-sm-auto"
+              style={{ gap: '4px', maxWidth: '100%', width: 'fit-content' }}
+            >
               <button
                 type="button"
                 onClick={() => setSelectedCampusFilter('ALL')}
-                className={`btn btn-sm rounded-pill px-2.5 py-1 fw-bold transition-all ${
+                className={`btn btn-sm rounded-pill px-3 py-1.5 fw-bold transition-all text-nowrap flex-grow-1 flex-sm-grow-0 ${
                   selectedCampusFilter === 'ALL'
                     ? 'btn-danger text-white shadow-xs'
                     : 'btn-light text-secondary border-0'
                 }`}
-                style={{ fontSize: '0.72rem', backgroundColor: selectedCampusFilter === 'ALL' ? '#8B1216' : 'transparent', borderColor: '#8B1216' }}
+                style={{ fontSize: '0.74rem', backgroundColor: selectedCampusFilter === 'ALL' ? '#8B1216' : 'transparent', borderColor: '#8B1216' }}
               >
                 🌐 Both Campuses (Consolidated)
               </button>
               <button
                 type="button"
                 onClick={() => setSelectedCampusFilter('Mangalvar Peth')}
-                className={`btn btn-sm rounded-pill px-2.5 py-1 fw-bold transition-all ${
+                className={`btn btn-sm rounded-pill px-3 py-1.5 fw-bold transition-all text-nowrap flex-grow-1 flex-sm-grow-0 ${
                   selectedCampusFilter === 'Mangalvar Peth'
                     ? 'btn-danger text-white shadow-xs'
                     : 'btn-light text-secondary border-0'
                 }`}
-                style={{ fontSize: '0.72rem', backgroundColor: selectedCampusFilter === 'Mangalvar Peth' ? '#8B1216' : 'transparent', borderColor: '#8B1216' }}
+                style={{ fontSize: '0.74rem', backgroundColor: selectedCampusFilter === 'Mangalvar Peth' ? '#8B1216' : 'transparent', borderColor: '#8B1216' }}
               >
                 🏛️ Mangalvar Peth
               </button>
               <button
                 type="button"
                 onClick={() => setSelectedCampusFilter('Tarabai Park')}
-                className={`btn btn-sm rounded-pill px-2.5 py-1 fw-bold transition-all ${
+                className={`btn btn-sm rounded-pill px-3 py-1.5 fw-bold transition-all text-nowrap flex-grow-1 flex-sm-grow-0 ${
                   selectedCampusFilter === 'Tarabai Park'
                     ? 'btn-danger text-white shadow-xs'
                     : 'btn-light text-secondary border-0'
                 }`}
-                style={{ fontSize: '0.72rem', backgroundColor: selectedCampusFilter === 'Tarabai Park' ? '#8B1216' : 'transparent', borderColor: '#8B1216' }}
+                style={{ fontSize: '0.74rem', backgroundColor: selectedCampusFilter === 'Tarabai Park' ? '#8B1216' : 'transparent', borderColor: '#8B1216' }}
               >
                 🌲 Tarabai Park
               </button>
@@ -674,28 +677,27 @@ export default function SuperAdminDashboard() {
         <div className="col-12">
           <div className="sa-card bg-white p-3.5 p-xl-4 rounded-3 border h-100 d-flex flex-column">
             {/* Header */}
-            <div className="d-flex align-items-center justify-content-between mb-3">
-              <div>
+            <div className="d-flex flex-column flex-sm-row align-items-start align-items-sm-center justify-content-between gap-2 mb-3">
+              <div className="min-w-0">
                 <div className="d-flex align-items-center gap-2">
-                  <BarChart2 size={18} style={{ color: '#8B1216' }} />
-                  <h2 className="m-0 fw-bold text-sa-charcoal" style={{ fontSize: '1.02rem' }}>
+                  <BarChart2 size={18} className="flex-shrink-0" style={{ color: '#8B1216' }} />
+                  <h2 className="m-0 fw-bold text-sa-charcoal" style={{ fontSize: '1.02rem', lineHeight: 1.25 }}>
                     Student Enrollment &amp; Growth
                   </h2>
                 </div>
-                <span className="text-sa-muted d-block mt-0.5" style={{ fontSize: '0.76rem' }}>
+                <span className="text-sa-muted d-block mt-1" style={{ fontSize: '0.76rem' }}>
                   Total students enrolled on the platform ({timeRange})
                 </span>
               </div>
-              <div>
+              <div className="w-100 w-sm-auto flex-shrink-0">
                 <select
                   value={timeRange}
                   onChange={(e) => setTimeRange(e.target.value)}
-                  className="form-select form-select-sm py-1 px-2.5 rounded-2 fw-semibold"
+                  className="form-select form-select-sm py-1 px-2.5 rounded-2 fw-semibold w-100 w-sm-auto"
                   style={{
                     fontSize: '0.76rem',
                     borderColor: '#E2E8F0',
                     color: '#475569',
-                    width: 'auto',
                     cursor: 'pointer',
                     backgroundColor: '#FFFFFF'
                   }}
@@ -1281,85 +1283,93 @@ export default function SuperAdminDashboard() {
               Frequently used administrative tasks & shortcuts
             </span>
 
-            {/* 4 Action Buttons in 2x2 grid with clear spacing */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '12px' }}>
-              <button
-                onClick={() => navigate('/super-admin/academies')}
-                className="btn w-100 d-flex align-items-center justify-content-between rounded-3 transition-all"
-                style={{
-                  backgroundColor: '#8B1216',
-                  color: '#FFFFFF',
-                  border: 'none',
-                  padding: '10px 12px',
-                  fontSize: '0.80rem',
-                  fontWeight: 600,
-                  boxShadow: '0 2px 8px rgba(139, 18, 22, 0.22)'
-                }}
-              >
-                <div className="d-flex align-items-center" style={{ gap: '7px' }}>
-                  <Building2 size={16} className="flex-shrink-0" />
-                  <span className="text-nowrap">Add Academy</span>
-                </div>
-                <ChevronRight size={14} className="flex-shrink-0" />
-              </button>
+            {/* 4 Action Buttons: stacked cleanly on narrow mobile, 2x2 grid on sm+ */}
+            <div className="row g-2.5">
+              <div className="col-12 col-sm-6">
+                <button
+                  onClick={() => navigate('/super-admin/academies')}
+                  className="btn w-100 h-100 d-flex align-items-center justify-content-between gap-2 rounded-3 transition-all"
+                  style={{
+                    backgroundColor: '#8B1216',
+                    color: '#FFFFFF',
+                    border: 'none',
+                    padding: '10px 12px',
+                    fontSize: '0.80rem',
+                    fontWeight: 600,
+                    boxShadow: '0 2px 8px rgba(139, 18, 22, 0.22)'
+                  }}
+                >
+                  <div className="d-flex align-items-center min-w-0" style={{ gap: '7px' }}>
+                    <Building2 size={16} className="flex-shrink-0" />
+                    <span className="text-truncate">Add Academy</span>
+                  </div>
+                  <ChevronRight size={14} className="flex-shrink-0" />
+                </button>
+              </div>
 
-              <button
-                onClick={() => navigate('/super-admin/admins')}
-                className="btn w-100 d-flex align-items-center justify-content-between rounded-3 transition-all"
-                style={{
-                  backgroundColor: '#D97706',
-                  color: '#FFFFFF',
-                  border: 'none',
-                  padding: '10px 12px',
-                  fontSize: '0.80rem',
-                  fontWeight: 600,
-                  boxShadow: '0 2px 8px rgba(217, 119, 6, 0.22)'
-                }}
-              >
-                <div className="d-flex align-items-center" style={{ gap: '7px' }}>
-                  <UserPlus size={16} className="flex-shrink-0" />
-                  <span className="text-nowrap">Create Admin</span>
-                </div>
-                <ChevronRight size={14} className="flex-shrink-0" />
-              </button>
+              <div className="col-12 col-sm-6">
+                <button
+                  onClick={() => navigate('/super-admin/admins')}
+                  className="btn w-100 h-100 d-flex align-items-center justify-content-between gap-2 rounded-3 transition-all"
+                  style={{
+                    backgroundColor: '#D97706',
+                    color: '#FFFFFF',
+                    border: 'none',
+                    padding: '10px 12px',
+                    fontSize: '0.80rem',
+                    fontWeight: 600,
+                    boxShadow: '0 2px 8px rgba(217, 119, 6, 0.22)'
+                  }}
+                >
+                  <div className="d-flex align-items-center min-w-0" style={{ gap: '7px' }}>
+                    <UserPlus size={16} className="flex-shrink-0" />
+                    <span className="text-truncate">Create Admin</span>
+                  </div>
+                  <ChevronRight size={14} className="flex-shrink-0" />
+                </button>
+              </div>
 
-              <button
-                onClick={() => navigate('/super-admin/subscriptions')}
-                className="btn w-100 d-flex align-items-center justify-content-between rounded-3 transition-all"
-                style={{
-                  backgroundColor: 'rgba(255, 255, 255, 0.95)',
-                  color: '#8B1216',
-                  border: '1.5px solid rgba(220, 38, 38, 0.25)',
-                  padding: '10px 12px',
-                  fontSize: '0.80rem',
-                  fontWeight: 600
-                }}
-              >
-                <div className="d-flex align-items-center" style={{ gap: '7px' }}>
-                  <CreditCard size={16} className="flex-shrink-0" />
-                  <span className="text-nowrap">Manage Plans</span>
-                </div>
-                <ChevronRight size={14} className="flex-shrink-0" />
-              </button>
+              <div className="col-12 col-sm-6">
+                <button
+                  onClick={() => navigate('/super-admin/subscriptions')}
+                  className="btn w-100 h-100 d-flex align-items-center justify-content-between gap-2 rounded-3 transition-all"
+                  style={{
+                    backgroundColor: 'rgba(255, 255, 255, 0.95)',
+                    color: '#8B1216',
+                    border: '1.5px solid rgba(220, 38, 38, 0.25)',
+                    padding: '10px 12px',
+                    fontSize: '0.80rem',
+                    fontWeight: 600
+                  }}
+                >
+                  <div className="d-flex align-items-center min-w-0" style={{ gap: '7px' }}>
+                    <CreditCard size={16} className="flex-shrink-0" />
+                    <span className="text-truncate">Manage Plans</span>
+                  </div>
+                  <ChevronRight size={14} className="flex-shrink-0" />
+                </button>
+              </div>
 
-              <button
-                onClick={() => navigate('/super-admin/audit-logs')}
-                className="btn w-100 d-flex align-items-center justify-content-between rounded-3 transition-all"
-                style={{
-                  backgroundColor: 'rgba(255, 255, 255, 0.95)',
-                  color: '#8B1216',
-                  border: '1.5px solid rgba(220, 38, 38, 0.25)',
-                  padding: '10px 12px',
-                  fontSize: '0.80rem',
-                  fontWeight: 600
-                }}
-              >
-                <div className="d-flex align-items-center" style={{ gap: '7px' }}>
-                  <FileText size={16} className="flex-shrink-0" />
-                  <span className="text-nowrap">View Audit Logs</span>
-                </div>
-                <ChevronRight size={14} className="flex-shrink-0" />
-              </button>
+              <div className="col-12 col-sm-6">
+                <button
+                  onClick={() => navigate('/super-admin/audit-logs')}
+                  className="btn w-100 h-100 d-flex align-items-center justify-content-between gap-2 rounded-3 transition-all"
+                  style={{
+                    backgroundColor: 'rgba(255, 255, 255, 0.95)',
+                    color: '#8B1216',
+                    border: '1.5px solid rgba(220, 38, 38, 0.25)',
+                    padding: '10px 12px',
+                    fontSize: '0.80rem',
+                    fontWeight: 600
+                  }}
+                >
+                  <div className="d-flex align-items-center min-w-0" style={{ gap: '7px' }}>
+                    <FileText size={16} className="flex-shrink-0" />
+                    <span className="text-truncate">View Audit Logs</span>
+                  </div>
+                  <ChevronRight size={14} className="flex-shrink-0" />
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -1372,15 +1382,15 @@ export default function SuperAdminDashboard() {
             {/* Header & Filter Controls */}
             <div className="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 pb-3 border-bottom mb-3">
               <div>
-                <div className="d-flex align-items-center gap-2">
-                  <div className="p-1.5 rounded-2" style={{ backgroundColor: '#FDF0F0', color: '#8B1216' }}>
-                    <Bell size={20} />
+                <div className="d-flex align-items-start gap-2.5">
+                  <div className="p-2 rounded-2 flex-shrink-0 mt-0.5" style={{ backgroundColor: '#FDF0F0', color: '#8B1216' }}>
+                    <Bell size={18} />
                   </div>
-                  <div>
-                    <h2 className="m-0 fw-bold text-sa-charcoal" style={{ fontSize: '1.08rem' }}>
+                  <div className="min-w-0">
+                    <h2 className="m-0 fw-bold text-sa-charcoal" style={{ fontSize: '1.05rem', lineHeight: 1.25 }}>
                       Live Cross-Campus Audit &amp; Notifications Register
                     </h2>
-                    <span className="text-sa-muted d-block mt-0.5" style={{ fontSize: '0.78rem' }}>
+                    <span className="text-sa-muted d-block mt-1" style={{ fontSize: '0.78rem', lineHeight: 1.4 }}>
                       Oversee real-time fee payments, teacher salary disbursements, and concession requests across <strong>Mangalvar Peth</strong> &amp; <strong>Tarabai Park</strong>.
                     </span>
                   </div>
@@ -1388,8 +1398,8 @@ export default function SuperAdminDashboard() {
               </div>
 
               {/* Campus & Category Filter Chips */}
-              <div className="d-flex flex-wrap align-items-center gap-2">
-                <div className="d-inline-flex align-items-center p-1 rounded-pill bg-light border" style={{ gap: '4px' }}>
+              <div className="d-flex flex-wrap align-items-center gap-2 w-100 w-md-auto">
+                <div className="d-flex flex-wrap align-items-center p-1 rounded-4 bg-light border w-100 w-sm-auto" style={{ gap: '4px' }}>
                   <button
                     type="button"
                     onClick={() => setSelectedCampusFilter('ALL')}

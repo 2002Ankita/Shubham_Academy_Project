@@ -1327,16 +1327,30 @@ export default function StudentRegistration() {
                   </div>
                 )}
 
-                <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-3 pt-2 border-top">
-                  <div className="small text-sa-charcoal">
-                    <span className="text-muted">Enrolled Program:</span>{' '}
-                    <span className="badge bg-white text-dark border px-2 py-1 fw-bold">
+                <div className="d-flex flex-column flex-md-row flex-wrap align-items-start align-items-md-center justify-content-between gap-2 mt-3 pt-2 border-top w-100" style={{ minWidth: 0 }}>
+                  <div className="small text-sa-charcoal d-flex flex-wrap align-items-center gap-1.5" style={{ maxWidth: '100%', minWidth: 0 }}>
+                    <span className="text-muted">Enrolled Program:</span>
+                    <span
+                      className="badge bg-white text-dark border px-2 py-1 fw-bold"
+                      style={{ whiteSpace: 'normal', textAlign: 'left', maxWidth: '100%', lineHeight: 1.35 }}
+                    >
                       {formData.admissionType}
                     </span>
                   </div>
-                  <div className="small text-sa-charcoal">
-                    <span className="text-muted">Primary Active Placement:</span>{' '}
-                    <span className="badge py-1 px-2.5 rounded-pill fw-bold" style={{ backgroundColor: '#8B1216', color: '#FFFFFF' }}>
+                  <div className="small text-sa-charcoal d-flex flex-wrap align-items-center gap-1.5" style={{ maxWidth: '100%', minWidth: 0 }}>
+                    <span className="text-muted">Primary Active Placement:</span>
+                    <span
+                      className="badge py-1.5 px-2.5 rounded-pill fw-bold"
+                      style={{
+                        backgroundColor: '#8B1216',
+                        color: '#FFFFFF',
+                        whiteSpace: 'normal',
+                        textAlign: 'left',
+                        maxWidth: '100%',
+                        lineHeight: 1.35,
+                        wordBreak: 'break-word'
+                      }}
+                    >
                       {formData.branch} • {formData.centerType ? `${formData.centerType} • ` : ''}{formData.session ? `${formData.session} • ` : ''}{formData.academicBatch}
                     </span>
                   </div>

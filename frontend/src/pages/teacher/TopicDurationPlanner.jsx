@@ -517,12 +517,12 @@ export default function TopicDurationPlanner() {
   return (
     <div className="d-flex flex-column w-100" style={{ gap: '20px' }}>
       {/* 1. Header with Back button and actions */}
-      <div className="d-flex flex-column flex-sm-row align-items-start align-items-sm-center justify-content-between gap-3 pt-1">
-        <div className="d-flex align-items-center gap-3">
+      <div className="d-flex flex-column flex-lg-row align-items-start align-items-lg-center justify-content-between gap-3 pt-1 w-100" style={{ minWidth: 0 }}>
+        <div className="d-flex align-items-start align-items-sm-center gap-3 w-100" style={{ minWidth: 0 }}>
           <button
             type="button"
             onClick={() => navigate('/teacher/daily-activity')}
-            className="btn btn-light d-inline-flex align-items-center justify-content-center border shadow-sm"
+            className="btn btn-light d-inline-flex align-items-center justify-content-center border shadow-sm flex-shrink-0"
             style={{
               width: '40px',
               height: '40px',
@@ -539,12 +539,12 @@ export default function TopicDurationPlanner() {
             <ArrowLeft size={18} />
           </button>
 
-          <div>
-            <div className="d-flex align-items-center gap-2">
-              <h1 className="fw-bold brand-font text-sa-charcoal m-0" style={{ fontSize: '22px', lineHeight: 1.25 }}>
+          <div className="w-100" style={{ minWidth: 0 }}>
+            <div className="d-flex align-items-center flex-wrap gap-2">
+              <h1 className="fw-bold brand-font text-sa-charcoal m-0" style={{ fontSize: 'clamp(1.1rem, 4vw, 1.375rem)', lineHeight: 1.25, wordBreak: 'break-word' }}>
                 Topic Duration & Period Allocation Matrix
               </h1>
-              <span className="badge rounded-pill fw-semibold" style={{ backgroundColor: '#EEF2FF', color: '#4338CA', fontSize: '11px', border: '1px solid #C7D2FE' }}>
+              <span className="badge rounded-pill fw-semibold" style={{ backgroundColor: '#EEF2FF', color: '#4338CA', fontSize: '11px', border: '1px solid #C7D2FE', whiteSpace: 'normal', maxWidth: '100%' }}>
                 Course Curriculum Pacing
               </span>
             </div>
@@ -554,11 +554,11 @@ export default function TopicDurationPlanner() {
           </div>
         </div>
 
-        <div className="d-flex align-items-center gap-2 flex-nowrap flex-shrink-0">
+        <div className="d-flex align-items-center flex-wrap gap-2 w-100 w-lg-auto flex-lg-shrink-0 justify-content-start justify-content-lg-end">
           <button
             type="button"
             onClick={() => navigate('/teacher/daily-activity')}
-            className="btn btn-sm btn-light border d-inline-flex align-items-center gap-1.5 fw-medium text-sa-charcoal shadow-xs"
+            className="btn btn-sm btn-light border d-inline-flex align-items-center justify-content-center gap-1.5 fw-medium text-sa-charcoal shadow-xs flex-grow-1 flex-sm-grow-0"
             style={{
               height: '38px',
               borderRadius: '8px',
@@ -569,14 +569,14 @@ export default function TopicDurationPlanner() {
               whiteSpace: 'nowrap'
             }}
           >
-            <CalendarDays size={15} style={{ color: '#8B1216' }} />
+            <CalendarDays size={15} className="flex-shrink-0" style={{ color: '#8B1216' }} />
             <span>Daily Activity Log</span>
           </button>
 
           <button
             type="button"
             onClick={() => window.print()}
-            className="btn btn-sm btn-light border d-inline-flex align-items-center gap-1.5 fw-medium text-sa-charcoal shadow-xs"
+            className="btn btn-sm btn-light border d-inline-flex align-items-center justify-content-center gap-1.5 fw-medium text-sa-charcoal shadow-xs flex-grow-1 flex-sm-grow-0"
             style={{
               height: '38px',
               borderRadius: '8px',
@@ -588,14 +588,14 @@ export default function TopicDurationPlanner() {
             }}
             title="Print report"
           >
-            <Printer size={15} style={{ color: '#64748B' }} />
+            <Printer size={15} className="flex-shrink-0" style={{ color: '#64748B' }} />
             <span>Print</span>
           </button>
 
           <button
             type="button"
             onClick={handleOpenAdd}
-            className="btn btn-sm text-white d-inline-flex align-items-center gap-1.5 fw-semibold shadow-xs"
+            className="btn btn-sm text-white d-inline-flex align-items-center justify-content-center gap-1.5 fw-semibold shadow-xs flex-grow-1 flex-sm-grow-0"
             style={{
               height: '38px',
               backgroundColor: '#8B1216',
@@ -607,7 +607,7 @@ export default function TopicDurationPlanner() {
               whiteSpace: 'nowrap'
             }}
           >
-            <Plus size={16} />
+            <Plus size={16} className="flex-shrink-0" />
             <span>Plan New Topic Duration</span>
           </button>
         </div>
@@ -794,8 +794,8 @@ export default function TopicDurationPlanner() {
 
       {/* 3. Topics Table Card */}
       <div
-        className="sa-card bg-white border rounded-4 p-4 shadow-xs d-flex flex-column gap-3"
-        style={{ borderColor: '#E2E8F0' }}
+        className="sa-card bg-white border rounded-4 p-3 p-md-4 shadow-xs d-flex flex-column gap-3"
+        style={{ borderColor: '#E2E8F0', minWidth: 0 }}
       >
         <div className="pb-2 border-bottom">
           <h2 className="brand-font fw-bold m-0" style={{ fontSize: '18px', color: '#0F172A' }}>
@@ -807,12 +807,12 @@ export default function TopicDurationPlanner() {
         </div>
 
         {/* Filter and Search for Topics */}
-        <div className="d-flex flex-column flex-sm-row align-items-center justify-content-between gap-3 flex-wrap">
-          <div className="position-relative w-100" style={{ maxWidth: '340px' }}>
+        <div className="d-flex flex-column flex-md-row align-items-stretch align-items-md-center justify-content-between gap-2 gap-md-3 w-100" style={{ minWidth: 0 }}>
+          <div className="position-relative w-100" style={{ maxWidth: '340px', minWidth: 0 }}>
             <Search size={15} className="position-absolute text-muted" style={{ top: '10px', left: '12px' }} />
             <input
               type="text"
-              className="form-control form-control-sm ps-5"
+              className="form-control form-control-sm ps-5 w-100"
               placeholder="Search topic name, chapter, or batch..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
@@ -820,12 +820,12 @@ export default function TopicDurationPlanner() {
             />
           </div>
 
-          <div className="d-flex align-items-center gap-2">
+          <div className="d-flex flex-column flex-sm-row align-items-stretch align-items-sm-center gap-2 w-100 w-md-auto" style={{ minWidth: 0 }}>
             <select
-              className="form-select form-select-sm fw-semibold"
+              className="form-select form-select-sm fw-semibold w-100 w-sm-auto"
               value={branchFilter}
               onChange={(e) => setBranchFilter(e.target.value)}
-              style={{ height: '36px', fontSize: '12.5px', borderRadius: '8px', minWidth: '175px' }}
+              style={{ height: '36px', fontSize: '12.5px', borderRadius: '8px' }}
               title="Filter topic plans by campus"
             >
               <option value="All">🏛️ All Campuses</option>
@@ -834,10 +834,10 @@ export default function TopicDurationPlanner() {
             </select>
 
             <select
-              className="form-select form-select-sm"
+              className="form-select form-select-sm w-100 w-sm-auto"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              style={{ height: '36px', fontSize: '12.5px', borderRadius: '8px', minWidth: '175px' }}
+              style={{ height: '36px', fontSize: '12.5px', borderRadius: '8px' }}
             >
               <option value="All">All Statuses</option>
               <option value="Pending">⏳ Pending Lectures Only</option>

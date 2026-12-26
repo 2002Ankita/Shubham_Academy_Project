@@ -824,17 +824,17 @@ export default function FeeStructure() {
       {/* 4. Side-by-Side Campus Fee Comparison Matrix */}
       {isSuperAdmin && showComparison && (
         <div className="sa-card p-4 border shadow-sm">
-          <div className="d-flex align-items-center justify-content-between mb-3 border-bottom pb-2">
-            <div>
-              <h5 className="fw-bold text-sa-charcoal m-0 d-flex align-items-center gap-2">
-                <TrendingUp size={18} className="text-danger" />
-                Campus Fee Matrix: Tarabai Park vs Mangalwar Peth
+          <div className="d-flex flex-column flex-sm-row align-items-start align-items-sm-center justify-content-between gap-2 mb-3 border-bottom pb-2">
+            <div className="min-w-0">
+              <h5 className="fw-bold text-sa-charcoal m-0 d-flex align-items-start align-items-sm-center gap-2">
+                <TrendingUp size={18} className="text-danger flex-shrink-0 mt-0.5 mt-sm-0" />
+                <span>Campus Fee Matrix: Tarabai Park vs Mangalwar Peth</span>
               </h5>
-              <span className="small text-sa-muted">
+              <span className="small text-sa-muted d-block mt-0.5">
                 Quick comparative benchmark across major streams and batches
               </span>
             </div>
-            <span className="badge bg-light text-dark border px-2 py-1 small">
+            <span className="badge bg-light text-dark border px-2.5 py-1 small flex-shrink-0 text-nowrap">
               Academic Year 2025-2026
             </span>
           </div>

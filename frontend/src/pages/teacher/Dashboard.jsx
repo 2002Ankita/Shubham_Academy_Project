@@ -570,12 +570,13 @@ export default function TeacherDashboard() {
                 style={{
                   backgroundColor: 'rgba(255, 255, 255, 0.7)',
                   border: '1px solid rgba(220, 38, 38, 0.12)',
-                  fontSize: '0.85rem',
+                  fontSize: '0.78rem',
                   color: '#8B1216',
-                  fontWeight: 600
+                  fontWeight: 600,
+                  maxWidth: '100%'
                 }}
               >
-                <span>✨</span>
+                <span className="flex-shrink-0">✨</span>
                 <span>"Better Teachers • Brighter Futures"</span>
               </div>
               <span
@@ -584,19 +585,25 @@ export default function TeacherDashboard() {
                   backgroundColor: '#FFFFFF',
                   color: '#8B1216',
                   border: '1px solid rgba(220, 38, 38, 0.25)',
-                  fontSize: '0.85rem',
-                  fontWeight: '600'
+                  fontSize: '0.78rem',
+                  fontWeight: '600',
+                  maxWidth: '100%'
                 }}
               >
-                <Building2 size={14} />
+                <Building2 size={14} className="flex-shrink-0" />
                 <span>{userBranch || 'All'} Campus</span>
               </span>
+            </div>
 
+            <div
+              className="d-grid d-sm-flex flex-sm-wrap align-items-center gap-2 mt-3"
+              style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}
+            >
               <button
                 type="button"
                 onClick={() => navigate('/teacher/daily-activity', { state: { prefillBranch: 'Mangalwar Peth', prefillSession: 'Morning' } })}
-                className="btn btn-sm fw-semibold d-inline-flex align-items-center gap-1.5 shadow-xs"
-                style={{ fontSize: '0.82rem', padding: '5px 12px', borderRadius: '8px', backgroundColor: '#FFFBEB', border: '1px solid #FDE68A', color: '#92400E' }}
+                className="btn btn-sm fw-semibold d-inline-flex align-items-center justify-content-center gap-1.5 shadow-xs"
+                style={{ fontSize: '0.80rem', padding: '7px 12px', borderRadius: '8px', backgroundColor: '#FFFBEB', border: '1px solid #FDE68A', color: '#92400E' }}
                 title="Log teaching activity for Mangalwar Peth Morning Session"
               >
                 <span>☀️ MP Morning Log</span>
@@ -605,8 +612,8 @@ export default function TeacherDashboard() {
               <button
                 type="button"
                 onClick={() => navigate('/teacher/daily-activity', { state: { prefillBranch: 'Mangalwar Peth', prefillSession: 'Afternoon' } })}
-                className="btn btn-sm fw-semibold d-inline-flex align-items-center gap-1.5 shadow-xs"
-                style={{ fontSize: '0.82rem', padding: '5px 12px', borderRadius: '8px', backgroundColor: '#EFF6FF', border: '1px solid #BFDBFE', color: '#1E40AF' }}
+                className="btn btn-sm fw-semibold d-inline-flex align-items-center justify-content-center gap-1.5 shadow-xs"
+                style={{ fontSize: '0.80rem', padding: '7px 12px', borderRadius: '8px', backgroundColor: '#EFF6FF', border: '1px solid #BFDBFE', color: '#1E40AF' }}
                 title="Log teaching activity for Mangalwar Peth Afternoon Session"
               >
                 <span>🌅 MP Afternoon Log</span>
@@ -615,33 +622,33 @@ export default function TeacherDashboard() {
               <button
                 type="button"
                 onClick={() => navigate('/teacher/daily-activity')}
-                className="btn btn-sm btn-light border text-sa-charcoal fw-semibold d-inline-flex align-items-center gap-1.5 shadow-xs"
-                style={{ fontSize: '0.82rem', padding: '5px 13px', borderRadius: '8px' }}
+                className="btn btn-sm btn-light border text-sa-charcoal fw-semibold d-inline-flex align-items-center justify-content-center gap-1.5 shadow-xs"
+                style={{ fontSize: '0.80rem', padding: '7px 12px', borderRadius: '8px' }}
                 title="Log topics taught, class batch, and teaching duration"
               >
-                <BookOpen size={14} style={{ color: '#8B1216' }} />
+                <BookOpen size={14} className="flex-shrink-0" style={{ color: '#8B1216' }} />
                 <span>Log Topic & Activity</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setShowHomeworkModal(true)}
-                className="btn btn-sm fw-semibold d-inline-flex align-items-center gap-1.5 shadow-xs text-white border-0"
-                style={{ fontSize: '0.82rem', padding: '5px 13px', borderRadius: '8px', backgroundColor: '#16A34A' }}
+                className="btn btn-sm fw-semibold d-inline-flex align-items-center justify-content-center gap-1.5 shadow-xs text-white border-0"
+                style={{ fontSize: '0.80rem', padding: '7px 12px', borderRadius: '8px', backgroundColor: '#16A34A' }}
                 title="Create & assign homework for students"
               >
-                <FileText size={14} />
+                <FileText size={14} className="flex-shrink-0" />
                 <span>+ Create Homework</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setShowAnnounceClassModal(true)}
-                className="btn btn-sm fw-semibold d-inline-flex align-items-center gap-1.5 shadow-xs text-white border-0"
-                style={{ fontSize: '0.82rem', padding: '5px 13px', borderRadius: '8px', backgroundColor: '#8B1216' }}
+                className="btn btn-sm fw-semibold d-inline-flex align-items-center justify-content-center gap-1.5 shadow-xs text-white border-0"
+                style={{ fontSize: '0.80rem', padding: '7px 13px', borderRadius: '8px', backgroundColor: '#8B1216', gridColumn: '1 / -1' }}
                 title="Announce a class & notify Admin"
               >
-                <Bell size={14} />
+                <Bell size={14} className="flex-shrink-0" />
                 <span>Announce Class</span>
               </button>
             </div>

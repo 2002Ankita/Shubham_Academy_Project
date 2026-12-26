@@ -492,8 +492,15 @@ export default function Contact() {
               </div>
             </div>
 
-            <div className="d-flex justify-content-end pt-3 border-top mt-2">
-              <Button type="submit" variant="primary" icon={Send} disabled={isSubmitting}>
+            <div className="d-flex justify-content-stretch justify-content-sm-end pt-3 border-top mt-2">
+              <Button
+                type="submit"
+                variant="primary"
+                icon={Send}
+                className="w-100 w-sm-auto"
+                style={{ maxWidth: '100%', whiteSpace: 'normal' }}
+                disabled={isSubmitting}
+              >
                 {isSubmitting ? 'Transmitting Request...' : 'Send Message / Raise Ticket'}
               </Button>
             </div>

@@ -642,12 +642,12 @@ export default function StudentFees() {
       </div>
 
       {/* 1. Header */}
-      <div className="d-flex justify-content-between align-items-end">
-        <div>
+      <div className="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-end gap-3 w-100">
+        <div className="w-100" style={{ minWidth: 0 }}>
           <h3 className="brand-font fw-extrabold text-sa-charcoal m-0 fs-4">
             My Academic Fees & Receipts
           </h3>
-          <span className="small text-sa-muted">
+          <span className="small text-sa-muted d-block mt-1">
             Tuition installments, fee structure details, and official fee receipt downloads
           </span>
         </div>
@@ -655,12 +655,13 @@ export default function StudentFees() {
           <Button 
             variant="primary" 
             icon={CreditCard} 
+            className="w-100 w-md-auto flex-shrink-0"
             onClick={handleOpenPaymentModal}
           >
             Pay Installment (₹ {pendingFeesCalculated.toLocaleString()} Left)
           </Button>
         ) : (
-          <div className="badge bg-success-subtle text-success border border-success-subtle px-3 py-2 fw-semibold d-flex align-items-center gap-1.5 fs-7">
+          <div className="badge bg-success-subtle text-success border border-success-subtle px-3 py-2 fw-semibold d-inline-flex align-items-center gap-1.5 fs-7 flex-shrink-0">
             <CheckCircle2 size={16} /> All Fees Cleared
           </div>
         )}

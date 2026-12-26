@@ -135,19 +135,19 @@ export default function SignIn() {
       </div>
 
       {/* Campus / Department Selection (Preserved as Required) */}
-      <div className="d-flex align-items-center justify-content-between mb-2.5 pb-1">
+      <div className="d-flex flex-column flex-sm-row align-items-stretch align-items-sm-center justify-content-between gap-2 mb-3 pb-1">
         <label
-          className="form-label d-block text-start mb-0 fw-bold"
+          className="form-label d-block text-start mb-0 fw-bold text-nowrap"
           style={{ fontSize: '0.78rem', fontWeight: 700, color: '#1F2937' }}
         >
           Campus / Department
         </label>
-        <div className="d-flex gap-1.5" role="group">
+        <div className="d-flex gap-2 w-100 w-sm-auto" role="group">
           <button
             type="button"
-            className="btn btn-sm py-1 px-2.5 transition-all d-flex align-items-center gap-1.5"
+            className="btn btn-sm py-1.5 px-2.5 transition-all d-flex align-items-center justify-content-center gap-1.5 flex-grow-1 flex-sm-grow-0 text-nowrap"
             style={{
-              fontSize: '0.72rem',
+              fontSize: '0.74rem',
               fontWeight: '700',
               backgroundColor: selectedCampus === 'Mangalvar Peth' ? '#800F19' : '#FFFFFF',
               color: selectedCampus === 'Mangalvar Peth' ? '#FFFFFF' : '#374151',
@@ -157,14 +157,14 @@ export default function SignIn() {
             }}
             onClick={() => handleCampusChange('Mangalvar Peth')}
           >
-            <Building2 size={13} />
+            <Building2 size={13} className="flex-shrink-0" />
             <span>Mangalvar Peth</span>
           </button>
           <button
             type="button"
-            className="btn btn-sm py-1 px-2.5 transition-all d-flex align-items-center gap-1.5"
+            className="btn btn-sm py-1.5 px-2.5 transition-all d-flex align-items-center justify-content-center gap-1.5 flex-grow-1 flex-sm-grow-0 text-nowrap"
             style={{
-              fontSize: '0.72rem',
+              fontSize: '0.74rem',
               fontWeight: '700',
               backgroundColor: selectedCampus === 'Tarabai Park' ? '#800F19' : '#FFFFFF',
               color: selectedCampus === 'Tarabai Park' ? '#FFFFFF' : '#374151',
@@ -174,13 +174,13 @@ export default function SignIn() {
             }}
             onClick={() => handleCampusChange('Tarabai Park')}
           >
-            <TreePine size={13} />
+            <TreePine size={13} className="flex-shrink-0" />
             <span>Tarabai Park</span>
           </button>
         </div>
       </div>
 
-      {/* Role Selector: Sign in as (4 Roles in One Row - No Truncation) */}
+      {/* Role Selector: Sign in as (2x2 on mobile, 4 in a row on sm+) */}
       <div className="mb-3">
         <label
           className="form-label d-block text-start mb-1.5 fw-bold"
@@ -193,10 +193,10 @@ export default function SignIn() {
             const Icon = r.icon;
             const isSelected = selectedRole === r.id;
             return (
-              <div key={r.id} className="col-3">
+              <div key={r.id} className="col-6 col-sm-3">
                 <button
                   type="button"
-                  className="btn w-100 d-flex flex-column align-items-center justify-content-center p-2 rounded-3 transition-all"
+                  className="btn w-100 h-100 d-flex flex-column align-items-center justify-content-center p-2 rounded-3 transition-all"
                   style={{
                     backgroundColor: isSelected ? '#FDF2F2' : '#FFFFFF',
                     border: isSelected ? '1.5px solid #800F19' : '1px solid #DDE2EA',
@@ -215,12 +215,12 @@ export default function SignIn() {
                   <span
                     className="w-100 text-center d-block px-0.5"
                     style={{
-                      fontSize: '0.71rem',
+                      fontSize: '0.72rem',
                       fontWeight: isSelected ? '700' : '600',
-                      lineHeight: 1.15,
+                      lineHeight: 1.2,
                       whiteSpace: 'normal',
                       overflow: 'visible',
-                      wordBreak: 'break-word'
+                      wordBreak: 'normal'
                     }}
                   >
                     {r.label}

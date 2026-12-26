@@ -319,23 +319,24 @@ export default function Accounts() {
               </span>
 
               {/* Dynamic Academic Year Selector in Header */}
-              <div ref={yearDropdownRef} className="position-relative d-inline-block">
+              <div ref={yearDropdownRef} className="position-relative d-inline-block" style={{ maxWidth: '100%' }}>
                 <div
-                  className="d-inline-flex align-items-center gap-2 rounded-pill"
+                  className="d-inline-flex flex-wrap align-items-center gap-1.5 rounded-pill"
                   style={{
                     backgroundColor: 'rgba(255,255,255,0.14)',
                     border: '1px solid rgba(255,255,255,0.22)',
-                    padding: '3px 3px 3px 10px'
+                    padding: '3px 4px 3px 10px',
+                    maxWidth: '100%'
                   }}
                 >
-                  <span className="d-inline-flex align-items-center gap-1.5" style={{ fontSize: '11.5px', color: 'rgba(255,255,255,0.9)', fontWeight: 500 }}>
-                    <CalendarIcon size={12} className="text-warning" />
-                    Academic Year:
+                  <span className="d-inline-flex align-items-center gap-1 text-nowrap" style={{ fontSize: '11.5px', color: 'rgba(255,255,255,0.9)', fontWeight: 500 }}>
+                    <CalendarIcon size={12} className="text-warning flex-shrink-0" />
+                    <span>Academic Year:</span>
                   </span>
                   <button
                     type="button"
                     onClick={() => setYearMenuOpen((prev) => !prev)}
-                    className="btn btn-sm border-0 rounded-pill d-inline-flex align-items-center gap-1.5 bg-white fw-bold shadow-sm"
+                    className="btn btn-sm border-0 rounded-pill d-inline-flex align-items-center gap-1 bg-white fw-bold shadow-sm text-nowrap flex-shrink-0"
                     style={{
                       height: '24px',
                       padding: '0 10px',
@@ -350,6 +351,7 @@ export default function Accounts() {
                     <span>{academicYear === 'ALL' ? 'All Academic Years' : `AY ${academicYear}`}</span>
                     <ChevronDown
                       size={13}
+                      className="flex-shrink-0"
                       style={{
                         transform: yearMenuOpen ? 'rotate(180deg)' : 'rotate(0deg)',
                         transition: 'transform 0.2s ease'
@@ -419,14 +421,14 @@ export default function Accounts() {
             </span>
           </div>
 
-          <div className="d-flex flex-wrap align-items-center gap-2">
+          <div className="d-flex flex-wrap align-items-center gap-2 w-100 w-lg-auto" style={{ maxWidth: '100%' }}>
             {/* Campus Switcher for Superadmin */}
             {isSuperAdmin && (
               <select
                 value={activeBranch}
                 onChange={(e) => setActiveBranch(e.target.value)}
-                className="form-select form-select-sm bg-white text-dark border-0 fw-semibold"
-                style={{ height: '36px', minWidth: '170px' }}
+                className="form-select form-select-sm bg-white text-dark border-0 fw-semibold w-100 w-sm-auto"
+                style={{ height: '36px', maxWidth: '100%' }}
               >
                 <option value={BRANCH_MANGALWAR}>🏛️ Mangalvar Peth</option>
                 <option value={BRANCH_TARABAI}>🌲 Tarabai Park</option>
@@ -435,12 +437,13 @@ export default function Accounts() {
 
             {/* View Mode Toggle */}
             <div
-              className="d-inline-flex align-items-center gap-1 rounded-pill"
+              className="d-flex align-items-center gap-1 rounded-pill w-100 w-sm-auto"
               style={{
                 backgroundColor: 'rgba(255, 255, 255, 0.12)',
                 border: '1px solid rgba(255, 255, 255, 0.2)',
                 padding: '3px',
-                height: '36px'
+                height: '36px',
+                maxWidth: '100%'
               }}
               role="group"
               aria-label="Accounts view mode"
@@ -457,11 +460,11 @@ export default function Accounts() {
                     type="button"
                     onClick={() => setViewMode(mode.key)}
                     title={mode.title}
-                    className="btn btn-sm border-0 rounded-pill d-inline-flex align-items-center justify-content-center"
+                    className="btn btn-sm border-0 rounded-pill d-inline-flex align-items-center justify-content-center flex-grow-1 flex-sm-grow-0"
                     style={{
                       height: '28px',
-                      padding: '0 14px',
-                      fontSize: '12px',
+                      padding: '0 10px',
+                      fontSize: 'clamp(11px, 2.8vw, 12px)',
                       fontWeight: isActive ? 700 : 500,
                       letterSpacing: '0.01em',
                       whiteSpace: 'nowrap',
@@ -508,54 +511,56 @@ export default function Accounts() {
         <div className="card-body p-3">
           <div className="d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-3">
             {/* Left: Year Stepper, Selector & Full Year Toggle */}
-            <div className="d-flex flex-wrap align-items-center gap-2 flex-shrink-0">
+            <div className="d-flex flex-wrap align-items-center gap-2 w-100 w-lg-auto" style={{ minWidth: 0, maxWidth: '100%' }}>
               <div
-                className="rounded-circle d-flex align-items-center justify-content-center text-white"
+                className="rounded-circle d-flex align-items-center justify-content-center text-white flex-shrink-0"
                 style={{ width: '34px', height: '34px', backgroundColor: '#8B1216' }}
               >
                 <CalendarIcon size={17} />
               </div>
-              <div>
-                <div className="d-flex align-items-center gap-1.5">
-                  <span className="fw-bold text-sa-charcoal small">Academic Year:</span>
+              <div className="min-w-0 flex-grow-1 flex-sm-grow-0">
+                <div className="d-flex flex-wrap align-items-center gap-1.5">
+                  <span className="fw-bold text-sa-charcoal small text-nowrap">Academic Year:</span>
                   
-                  {/* Previous Year Stepper */}
-                  <button
-                    type="button"
-                    onClick={handlePreviousYear}
-                    className="btn btn-xs btn-outline-secondary p-0.5 px-1 rounded"
-                    title="Previous Academic Year"
-                    style={{ fontSize: '10px' }}
-                  >
-                    <ChevronLeft size={12} />
-                  </button>
+                  <div className="d-inline-flex align-items-center gap-1 flex-nowrap">
+                    {/* Previous Year Stepper */}
+                    <button
+                      type="button"
+                      onClick={handlePreviousYear}
+                      className="btn btn-xs btn-outline-secondary p-0.5 px-1 rounded flex-shrink-0"
+                      title="Previous Academic Year"
+                      style={{ fontSize: '10px' }}
+                    >
+                      <ChevronLeft size={12} />
+                    </button>
 
-                  {/* Year Dropdown */}
-                  <select
-                    value={academicYear}
-                    onChange={(e) => handleYearChange(e.target.value)}
-                    className="form-select form-select-sm fw-bold border-danger py-0.5 px-2 text-danger"
-                    style={{ width: 'auto', minWidth: '115px', height: '28px', fontSize: '11.5px' }}
-                  >
-                    {allYearOptions.map((yr) => (
-                      <option key={yr} value={yr}>
-                        {yr === 'ALL' ? '⭐ All Years (Consolidated)' : `AY ${yr}`}
-                      </option>
-                    ))}
-                  </select>
+                    {/* Year Dropdown */}
+                    <select
+                      value={academicYear}
+                      onChange={(e) => handleYearChange(e.target.value)}
+                      className="form-select form-select-sm fw-bold border-danger py-0.5 px-2 text-danger"
+                      style={{ width: 'auto', maxWidth: '145px', height: '28px', fontSize: '11.5px' }}
+                    >
+                      {allYearOptions.map((yr) => (
+                        <option key={yr} value={yr}>
+                          {yr === 'ALL' ? '⭐ All Years (Consolidated)' : `AY ${yr}`}
+                        </option>
+                      ))}
+                    </select>
 
-                  {/* Next Year Stepper */}
-                  <button
-                    type="button"
-                    onClick={handleNextYear}
-                    className="btn btn-xs btn-outline-secondary p-0.5 px-1 rounded"
-                    title="Next Academic Year"
-                    style={{ fontSize: '10px' }}
-                  >
-                    <ChevronRight size={12} />
-                  </button>
+                    {/* Next Year Stepper */}
+                    <button
+                      type="button"
+                      onClick={handleNextYear}
+                      className="btn btn-xs btn-outline-secondary p-0.5 px-1 rounded flex-shrink-0"
+                      title="Next Academic Year"
+                      style={{ fontSize: '10px' }}
+                    >
+                      <ChevronRight size={12} />
+                    </button>
+                  </div>
                 </div>
-                <div className="small text-muted" style={{ fontSize: '11px' }}>
+                <div className="small text-muted mt-0.5" style={{ fontSize: '11px' }}>
                   {isAllMonths ? 'Showing Full Year Totals' : `Viewing: ${selectedMonth}`}
                 </div>
               </div>
@@ -564,7 +569,7 @@ export default function Accounts() {
               <button
                 type="button"
                 onClick={() => setSelectedMonth('ALL')}
-                className={`btn btn-sm ms-1 py-1 px-2.5 rounded-pill fw-semibold ${
+                className={`btn btn-sm py-1 px-2.5 rounded-pill fw-semibold text-nowrap ${
                   isAllMonths
                     ? 'btn-danger text-white shadow-sm'
                     : 'btn-outline-secondary'
@@ -926,17 +931,17 @@ export default function Accounts() {
             <div>
               {/* Executive Dual-Comparison Metrics Matrix */}
               <div className="mb-4 p-3 rounded-3 border bg-white shadow-sm">
-                <div className="d-flex justify-content-between align-items-center mb-3">
-                  <div>
-                    <h6 className="fw-bold m-0 text-sa-charcoal d-flex align-items-center gap-2">
-                      <BarChart3 size={17} className="text-danger" />
-                      Monthly vs Yearly Financial Snapshot ({activeBranch})
+                <div className="d-flex flex-column flex-sm-row justify-content-between align-items-start align-items-sm-center gap-2 mb-3">
+                  <div className="min-w-0">
+                    <h6 className="fw-bold m-0 text-sa-charcoal d-flex align-items-start align-items-sm-center gap-2">
+                      <BarChart3 size={17} className="text-danger flex-shrink-0 mt-0.5 mt-sm-0" />
+                      <span>Monthly vs Yearly Financial Snapshot ({activeBranch})</span>
                     </h6>
-                    <span className="text-muted small" style={{ fontSize: '11.5px' }}>
+                    <span className="text-muted small d-block mt-0.5" style={{ fontSize: '11.5px' }}>
                       Comparing {selectedMonth} with Full Academic Year ({academicYear})
                     </span>
                   </div>
-                  <span className="badge bg-light text-dark border">Live Data Synced</span>
+                  <span className="badge bg-light text-dark border flex-shrink-0 text-nowrap">Live Data Synced</span>
                 </div>
 
                 <div className="table-responsive">
@@ -1098,21 +1103,21 @@ export default function Accounts() {
                       </button>
                     </div>
                     <ul className="list-unstyled mb-0 d-flex flex-column gap-2.5 small">
-                      <li className="d-flex justify-content-between align-items-center p-2 rounded bg-white border">
+                      <li className="d-flex flex-column flex-sm-row justify-content-between align-items-start align-items-sm-center gap-1 p-2.5 rounded bg-white border">
                         <span>Month's Faculty Liability ({selectedMonth})</span>
-                        <strong className="text-primary">₹{Number(monthlySalary.total_liability || 0).toLocaleString('en-IN')}</strong>
+                        <strong className="text-primary text-nowrap">₹{Number(monthlySalary.total_liability || 0).toLocaleString('en-IN')}</strong>
                       </li>
-                      <li className="d-flex justify-content-between align-items-center p-2 rounded bg-white border">
+                      <li className="d-flex flex-column flex-sm-row justify-content-between align-items-start align-items-sm-center gap-1 p-2.5 rounded bg-white border">
                         <span>Already Disbursed (NEFT)</span>
-                        <strong className="text-success">₹{Number(monthlySalary.total_disbursed || 0).toLocaleString('en-IN')}</strong>
+                        <strong className="text-success text-nowrap">₹{Number(monthlySalary.total_disbursed || 0).toLocaleString('en-IN')}</strong>
                       </li>
-                      <li className="d-flex justify-content-between align-items-center p-2 rounded bg-white border">
+                      <li className="d-flex flex-column flex-sm-row justify-content-between align-items-start align-items-sm-center gap-1 p-2.5 rounded bg-white border">
                         <span>Remaining Salary Balance</span>
-                        <strong className="text-warning-emphasis">₹{Number(monthlySalary.total_pending || 0).toLocaleString('en-IN')}</strong>
+                        <strong className="text-warning-emphasis text-nowrap">₹{Number(monthlySalary.total_pending || 0).toLocaleString('en-IN')}</strong>
                       </li>
-                      <li className="d-flex justify-content-between align-items-center p-2 rounded bg-white border">
+                      <li className="d-flex flex-column flex-sm-row justify-content-between align-items-start align-items-sm-center gap-1.5 p-2.5 rounded bg-white border">
                         <span>Super Admin Notification Rule</span>
-                        <span className="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25" style={{ fontSize: '10.5px' }}>
+                        <span className="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 flex-shrink-0" style={{ fontSize: '10.5px' }}>
                           Auto-Notifies on Disburse
                         </span>
                       </li>

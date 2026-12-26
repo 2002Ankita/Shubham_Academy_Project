@@ -839,46 +839,46 @@ export default function TeacherAttendanceTracker() {
           </div>
 
         {/* View Mode Segmented Controls */}
-        <div className="d-flex align-items-center bg-light p-1 rounded-3 border flex-shrink-0 w-100 w-lg-auto justify-content-center justify-content-lg-start">
+        <div className="d-flex flex-column flex-sm-row flex-wrap align-items-stretch align-items-sm-center bg-light p-1.5 rounded-3 border w-100 w-lg-auto gap-1" style={{ maxWidth: '100%' }}>
           <button
             type="button"
             onClick={() => setViewMode('daily')}
-            className={`btn btn-sm d-inline-flex align-items-center justify-content-center gap-1.5 px-3 py-1.5 rounded-2 fw-semibold transition-all flex-grow-1 flex-lg-grow-0 text-nowrap ${
+            className={`btn btn-sm d-inline-flex align-items-center justify-content-center gap-1.5 px-2.5 py-1.5 rounded-2 fw-semibold transition-all w-100 w-sm-auto flex-grow-1 flex-lg-grow-0 text-nowrap ${
               viewMode === 'daily'
                 ? 'bg-white text-sa-charcoal shadow-xs border'
                 : 'text-sa-muted border-0'
             }`}
-            style={{ fontSize: '12.5px' }}
+            style={{ fontSize: 'clamp(11.5px, 2.8vw, 12.5px)' }}
           >
-            <Calendar size={14} className={viewMode === 'daily' ? 'text-sa-primary' : ''} />
+            <Calendar size={14} className={viewMode === 'daily' ? 'text-sa-primary flex-shrink-0' : 'flex-shrink-0'} />
             <span>Daily Punch Ledger</span>
           </button>
 
           <button
             type="button"
             onClick={() => setViewMode('monthly')}
-            className={`btn btn-sm d-inline-flex align-items-center justify-content-center gap-1.5 px-3 py-1.5 rounded-2 fw-semibold transition-all flex-grow-1 flex-lg-grow-0 text-nowrap ${
+            className={`btn btn-sm d-inline-flex align-items-center justify-content-center gap-1.5 px-2.5 py-1.5 rounded-2 fw-semibold transition-all w-100 w-sm-auto flex-grow-1 flex-lg-grow-0 text-nowrap ${
               viewMode === 'monthly'
                 ? 'bg-white text-sa-charcoal shadow-xs border'
                 : 'text-sa-muted border-0'
             }`}
-            style={{ fontSize: '12.5px' }}
+            style={{ fontSize: 'clamp(11.5px, 2.8vw, 12.5px)' }}
           >
-            <Calculator size={14} className={viewMode === 'monthly' ? 'text-sa-primary' : ''} />
+            <Calculator size={14} className={viewMode === 'monthly' ? 'text-sa-primary flex-shrink-0' : 'flex-shrink-0'} />
             <span>Monthly Hours & Salary</span>
           </button>
 
           <button
             type="button"
             onClick={() => setViewMode('leaves')}
-            className={`btn btn-sm d-inline-flex align-items-center justify-content-center gap-1.5 px-3 py-1.5 rounded-2 fw-semibold transition-all flex-grow-1 flex-lg-grow-0 text-nowrap ${
+            className={`btn btn-sm d-inline-flex align-items-center justify-content-center gap-1.5 px-2.5 py-1.5 rounded-2 fw-semibold transition-all w-100 w-sm-auto flex-grow-1 flex-lg-grow-0 text-nowrap ${
               viewMode === 'leaves'
                 ? 'bg-white text-sa-charcoal shadow-xs border'
                 : 'text-sa-muted border-0'
             }`}
-            style={{ fontSize: '12.5px' }}
+            style={{ fontSize: 'clamp(11.5px, 2.8vw, 12.5px)' }}
           >
-            <FileText size={14} className={viewMode === 'leaves' ? 'text-sa-primary' : ''} />
+            <FileText size={14} className={viewMode === 'leaves' ? 'text-sa-primary flex-shrink-0' : 'flex-shrink-0'} />
             <span>Leave & Approvals</span>
             {pendingLeavesCount > 0 && (
               <span className="badge bg-danger text-white rounded-pill" style={{ fontSize: '10px', padding: '2px 6px' }}>
