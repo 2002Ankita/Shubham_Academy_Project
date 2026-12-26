@@ -34,31 +34,59 @@ export const buildAdmissionConfirmationMessage = (studentData = {}, parentLabel 
   const confirmUrl = getAdmissionConfirmUrl(token);
 
   if (isWhatsApp) {
+    const rawAdmDate = studentData.admission_date || studentData.admissionDate || new Date();
+    const admDateObj = new Date(rawAdmDate);
+    const admDateStr = Number.isNaN(admDateObj.getTime())
+      ? new Date().toLocaleDateString('en-GB')
+      : admDateObj.toLocaleDateString('en-GB');
+    const addressVal = studentData.address || 'कोल्हापूर';
+    const parentNameVal = studentData.parent_name || studentData.parentName || studentData.father_name || studentData.fatherName || `${parentLabel}`;
+    const parentMobileDisplay = (parentLabel === 'Mother' ? motherMobile : fatherMobile) || fatherMobile || motherMobile || studentMobile || '-';
+    const stdLow = `${standard} ${batch} ${program}`.toLowerCase();
+    const isTwoYear = stdLow.includes('two') || stdLow.includes('2-year') || stdLow.includes('11th + 12th') || stdLow.includes('integrated');
+    const is12th = stdLow.includes('12');
+    const subj11 = (isTwoYear || !is12th) ? (batch || standard || 'Science') : 'लागू नाही';
+    const subj12 = (isTwoYear || is12th) ? (batch || standard || 'Science') : 'लागू नाही';
+    const cetVal = (studentData.cet_opted === false || studentData.cetOpted === false) ? 'नाही' : 'होय';
+    const pdcVal = studentData.pdc_details || studentData.pdcDetails || studentData.cheque_details || 'नाही';
+    const consentStatus = (studentData.admission_confirmation_status || '').toUpperCase() === 'CONFIRMED' ? 'मान्य' : 'प्रलंबित';
+    const branchMarathi = String(branch).toLowerCase().includes('mangal')
+      ? 'मंगळवार पेठ, कोल्हापूर'
+      : String(branch).toLowerCase().includes('tarabai')
+        ? 'ताराबाई पार्क, कोल्हापूर'
+        : `${branch}, कोल्हापूर`;
+
     return (
-      `*Shubham Academy • Admission Confirmation & Terms Acceptance* 🎓\n\n` +
-      `Dear Parent (${parentLabel}),\n` +
-      `Please verify the admission & inquiry details filled for your ward and accept the Terms & Conditions to confirm admission:\n\n` +
-      `👤 *Student Name:* ${name}\n` +
-      `🆔 *Roll / Admission ID:* ${roll}\n` +
-      `📧 *Email (User ID):* ${email}\n` +
-      `📱 *Student Mobile:* ${studentMobile}\n` +
-      `👨 *Father Mobile:* ${fatherMobile}\n` +
-      `👩 *Mother Mobile:* ${motherMobile || 'Not provided'}\n` +
-      `🏫 *Campus / Branch:* ${branch}\n` +
-      `📘 *Program:* ${program}\n` +
-      `📚 *Standard / Batch:* ${standard} • ${batch} (${session})\n` +
-      `💰 *Gross Fee:* ₹${origFees.toLocaleString()}\n` +
-      (discAmt > 0 ? `🏷️ *Recommended Discount:* -₹${discAmt.toLocaleString()}\n` : '') +
-      `💵 *Net Payable Fees:* ₹${netFees.toLocaleString()}\n` +
-      `✅ *Amount Paid:* ₹${paidFees.toLocaleString()}\n` +
-      `⏳ *Remaining Balance:* ₹${remFees.toLocaleString()}\n\n` +
-      `📜 *Terms & Conditions Summary:*\n` +
-      `• Admission confirms ONLY after parent verification & acceptance.\n` +
-      `• Fees once paid are non-refundable & non-transferable.\n` +
-      `• Min. 85% attendance is mandatory; core records are read-only.\n\n` +
-      `👉 *Review Full Details, Terms & Confirm Admission:*\n${confirmUrl}\n\n` +
-      `_Note: Admission status remains PENDING until accepted by the parent._\n` +
-      `_Shubham Academy Admissions Office_`
+      `🙏 शुभम क्लासेस – The Path of Success\n\n` +
+      `नमस्कार पालक/विद्यार्थी,\n\n` +
+      `प्रवेश चौकशी/नोंदणीबद्दल धन्यवाद! आपल्या फॉर्ममधील माहिती:\n\n` +
+      `📋 विद्यार्थ्यांची माहिती\n` +
+      `प्रवेश दिनांक: ${admDateStr}\n` +
+      `नाव: ${name}\n` +
+      `पत्ता: ${addressVal}\n` +
+      `मोबाईल: ${studentMobile}\n` +
+      `शाखा: ${branchMarathi}\n\n` +
+      `📚 निवडलेले कोर्स\n` +
+      `11 वी: ${subj11} | 12 वी: ${subj12}\n` +
+      `CET: ${cetVal}\n\n` +
+      `💰 फी तपशील\n` +
+      `एकूण फी: ₹${netFees.toLocaleString('en-IN')}\n` +
+      `भरलेली फी: ₹${paidFees.toLocaleString('en-IN')}\n` +
+      `बाकी फी: ₹${remFees.toLocaleString('en-IN')}\n\n` +
+      `📝 P.D.C./चेक तपशील: ${pdcVal}\n\n` +
+      `📌 नियम व अटी:\n\n` +
+      `1. एकदा घेतलेला प्रवेश रद्द होणार नाही.\n` +
+      `2. भरलेली फी परत मिळणार नाही.\n` +
+      `3. मुदतीत फी भरणे बंधनकारक आहे.\n` +
+      `4. विद्यार्थ्यांनी क्लासचे सर्व नियम पाळणे आवश्यक आहे.\n\n` +
+      `👨‍👩‍👧 पालकांची संमती\n` +
+      `मी, ${parentNameVal}, माझ्या पाल्याच्या ${name} प्रवेशासाठी वरील सर्व नियम व अटी वाचून मान्य करीत आहे.\n\n` +
+      `मोबाईल: ${parentMobileDisplay}\n` +
+      `संमती: ${consentStatus}\n\n` +
+      (confirmUrl ? `👉 ऑनलाइन संमती देण्यासाठी लिंक:\n${confirmUrl}\n\n` : '') +
+      `धन्यवाद!\n` +
+      `शुभम क्लासेस, कोल्हापूर\n` +
+      `The Path of Success`
     );
   }
 

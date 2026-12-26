@@ -975,7 +975,59 @@ async def create_student(student_in: Any, current_user: Optional[User] = None) -
         except Exception:
             pass
 
-    return await _format_student(student)
+    # 5. Automatically send Marathi Admission Confirmation & Consent WhatsApp (Template 55836)
+    admission_wa_status = None
+    try:
+        from app.services.notification_service import notification_service
+        if notification_service.fast2sms_api_key:
+            parent_nums = notification_service.collect_student_parent_numbers(student)
+            if parent_nums:
+                adm_dt = getattr(student, "admission_date", None) or datetime.utcnow()
+                adm_dt_str = adm_dt.strftime("%d/%m/%Y") if hasattr(adm_dt, "strftime") else str(adm_dt)
+                stu_full_name = full_name or getattr(student, "student_id", "Student")
+                stu_addr = getattr(student, "address", None) or data.get("address") or "कोल्हापूर"
+                stu_mob = getattr(student, "mobile_number", None) or parent_nums[0]
+                branch_mr = (
+                    "मंगळवार पेठ, कोल्हापूर" if "mangal" in str(norm_branch).lower()
+                    else "ताराबाई पार्क, कोल्हापूर" if "tarabai" in str(norm_branch).lower()
+                    else f"{norm_branch}, कोल्हापूर"
+                )
+                adm_type_low = str(admission_type or "").lower()
+                is_two_yr = any(k in adm_type_low for k in ("two", "2-year", "11th + 12th", "integrated"))
+                is_12th_stu = "12" in str(norm_std or "").lower() or "12" in str(norm_batch or "").lower()
+                subj_11 = (norm_batch or norm_std or "Science") if (is_two_yr or not is_12th_stu) else "लागू नाही"
+                subj_12 = (norm_batch or norm_std or "Science") if (is_two_yr or is_12th_stu) else "लागू नाही"
+                cet_val = "नाही" if data.get("cet_opted") is False or data.get("cetOpted") is False else "होय"
+                pdc_val = str(data.get("pdc_details") or data.get("pdcDetails") or data.get("cheque_details") or "नाही").strip() or "नाही"
+                parent_name_val = getattr(student, "parent_name", None) or data.get("parent_name") or data.get("father_name") or "पालक"
+                parent_mob_val = getattr(student, "father_mobile", None) or getattr(student, "parent_mobile", None) or parent_nums[0]
+
+                wa_res = await notification_service.send_admission_confirmation_consent_whatsapp(
+                    numbers=parent_nums,
+                    admission_date=adm_dt_str,
+                    student_name=stu_full_name,
+                    address=stu_addr,
+                    mobile=stu_mob,
+                    branch=branch_mr,
+                    subjects_11th=subj_11,
+                    subjects_12th=subj_12,
+                    cet_opted=cet_val,
+                    total_fee=float(total_fees or 0.0),
+                    paid_fee=float(paid_fees or 0.0),
+                    pending_fee=max(0.0, float(remaining_fees or 0.0)),
+                    pdc_details=pdc_val,
+                    parent_name=parent_name_val,
+                    parent_mobile=parent_mob_val,
+                    consent_status="प्रलंबित",
+                )
+                admission_wa_status = wa_res.get("status")
+    except Exception as wa_err:
+        print(f"[AdmissionConsent] WhatsApp dispatch notice: {wa_err}")
+
+    formatted = await _format_student(student)
+    if admission_wa_status:
+        formatted["admission_whatsapp_status"] = admission_wa_status
+    return formatted
 
 def student_matches_branch(student: Student, branch_target: Optional[str]) -> bool:
     if not branch_target or branch_target.strip().upper() == "ALL":
