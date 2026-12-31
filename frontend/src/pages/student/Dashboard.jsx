@@ -47,6 +47,7 @@ import noticeService from '../../services/noticeService';
 import batchService from '../../services/batchService';
 import inventoryService from '../../services/inventoryService';
 import curriculumService from '../../services/curriculumService';
+import LiveScheduleCard from '../../components/batches/LiveScheduleCard';
 import notificationService, { isPermittedForStudent } from '../../services/notificationService';
 
 export default function StudentDashboard() {
@@ -128,60 +129,79 @@ export default function StudentDashboard() {
           const filteredNotices = noticesData.value
             .filter(n => isPermittedForStudent(n, user))
             .filter(n => {
-            const nAud = (n.targetAudience || n.target_audiences?.[0] || '').toLowerCase();
-            const nBranch = (n.branch || '').toLowerCase();
-            const nBatch = (n.batch || '').toLowerCase();
-            const nStd = (n.standard || '').toLowerCase();
-            const nTargetBatches = (n.target_batches || []).map(b => String(b).toLowerCase());
+              const nAud = (Array.isArray(n.target_audiences) && n.target_audiences.length > 0
+                ? n.target_audiences.join(' ')
+                : (n.targetAudience || '')).toLowerCase();
+              const nBranch = (n.branch || '').toLowerCase();
+              const nBatch = (n.batch || '').toLowerCase();
+              const nStd = (n.standard || '').toLowerCase();
+              const nTargetBatches = (n.target_batches || []).map(b => String(b).toLowerCase());
 
-            // 1. Exclude faculty-only notices
-            if (nAud.includes('teacher') && !nAud.includes('student') && !nAud.includes('all')) {
-              return false;
-            }
-
-            // 2. Branch filtering
-            if (isMangalvar) {
-              if (nAud.includes('tarabai') && !nAud.includes('mangal') && !nAud.includes('all branches')) return false;
-              if (nBranch && !nBranch.includes('mangal') && !nBranch.includes('all') && !nBranch.includes('both')) return false;
-            }
-            if (isTarabai) {
-              if ((nAud.includes('mangalvar') || nAud.includes('mangalwar')) && !nAud.includes('tarabai') && !nAud.includes('all branches')) return false;
-              if (nBranch && !nBranch.includes('tarabai') && !nBranch.includes('all') && !nBranch.includes('both')) return false;
-            }
-
-            // 3. Standard / Batch filtering (only when student has standard/batch assigned)
-            const hasAssignedStandard = sStd && sStd !== 'pending selection' && sStd !== 'null';
-            if (hasAssignedStandard && (sBatch || user?.standard)) {
-              if (is12th) {
-                if ((nAud.includes('11th') || nStd.includes('11')) && !nAud.includes('12') && !nAud.includes('all students') && !nAud.includes('all branches')) {
-                  return false;
-                }
-              } else {
-                if ((nAud.includes('12th') || nStd.includes('12')) && !nAud.includes('11') && !nAud.includes('all students') && !nAud.includes('all branches')) {
-                  return false;
-                }
-              }
-            }
-
-            // 4. Stream filtering if notice targets specific stream
-            if (sBatch && sBatch !== 'pending selection') {
-              if (sBatch.includes('pcm') && !sBatch.includes('pcmb')) {
-                if ((nAud.includes('pcb') || nBatch.includes('pcb')) && !nAud.includes('pcm') && !nAud.includes('all batches')) return false;
-              } else if (sBatch.includes('pcb') && !sBatch.includes('pcmb')) {
-                if ((nAud.includes('pcm') || nBatch.includes('pcm')) && !nAud.includes('pcb') && !nAud.includes('all batches')) return false;
-              }
-            }
-
-            // 5. Explicit target_batches match check
-            if (nTargetBatches.length > 0 && sBatch && sBatch !== 'pending selection') {
-              const matched = nTargetBatches.some(tb => tb.includes(sBatch) || sBatch.includes(tb) || tb.includes('all'));
-              if (!matched && !nAud.includes('all students') && !nAud.includes('all branches')) {
+              // 1. Exclude faculty-only notices
+              if (nAud.includes('teacher') && !nAud.includes('student') && !nAud.includes('all')) {
                 return false;
               }
-            }
 
-            return true;
-          });
+              // 2. Branch filtering
+              if (isMangalvar) {
+                if (nAud.includes('tarabai') && !nAud.includes('mangal') && !nAud.includes('all branches')) return false;
+                if (nBranch && !nBranch.includes('mangal') && !nBranch.includes('all') && !nBranch.includes('both')) return false;
+              }
+              if (isTarabai) {
+                if ((nAud.includes('mangalvar') || nAud.includes('mangalwar')) && !nAud.includes('tarabai') && !nAud.includes('all branches')) return false;
+                if (nBranch && !nBranch.includes('tarabai') && !nBranch.includes('all') && !nBranch.includes('both')) return false;
+              }
+
+              // 3. Standard / Batch filtering (only when student has standard/batch assigned)
+              const hasAssignedStandard = sStd && sStd !== 'pending selection' && sStd !== 'null';
+              if (hasAssignedStandard && (sBatch || user?.standard)) {
+                if (is12th) {
+                  if ((nAud.includes('11th') || nStd.includes('11')) && !nAud.includes('12') && !nAud.includes('all students') && !nAud.includes('all branches')) {
+                    return false;
+                  }
+                } else {
+                  if ((nAud.includes('12th') || nStd.includes('12')) && !nAud.includes('11') && !nAud.includes('all students') && !nAud.includes('all branches')) {
+                    return false;
+                  }
+                }
+              }
+
+              // 4. Exact Stream filtering (check PCMB before PCM/PCB so PCM students do NOT see PCMB notices!)
+              const extractStream = (txt) => {
+                const s = String(txt || '').toLowerCase();
+                if (s.includes('pcmb')) return 'pcmb';
+                if (s.includes('pcb')) return 'pcb';
+                if (s.includes('pcm')) return 'pcm';
+                return '';
+              };
+              const stuStream = extractStream(sBatch);
+              const noticeStream = extractStream(nBatch) || extractStream(nAud) || extractStream(n.title);
+              if (stuStream && noticeStream && stuStream !== noticeStream && !nAud.includes('all batches')) {
+                return false;
+              }
+
+              // 4b. Shift filtering (Morning vs Afternoon Batch on Mangalwar Peth)
+              const sShift = String(stu?.session || user?.session || (sBatch.includes('afternoon') ? 'afternoon' : (sBatch.includes('morning') ? 'morning' : ''))).toLowerCase();
+              const noticeTextForShift = `${nBatch} ${n.title || ''} ${nAud}`.toLowerCase();
+              const noticeShift = noticeTextForShift.includes('afternoon') ? 'afternoon' : (noticeTextForShift.includes('morning') ? 'morning' : '');
+              if (sShift && noticeShift && sShift !== noticeShift) {
+                return false;
+              }
+
+              // 5. Explicit target_batches match check
+              if (nTargetBatches.length > 0 && sBatch && sBatch !== 'pending selection') {
+                const matched = nTargetBatches.some(tb => {
+                  const tbStream = extractStream(tb);
+                  if (tbStream && stuStream) return tbStream === stuStream;
+                  return tb.includes(sBatch) || sBatch.includes(tb) || tb.includes('all');
+                });
+                if (!matched && !nAud.includes('all students') && !nAud.includes('all branches')) {
+                  return false;
+                }
+              }
+
+              return true;
+            });
 
           activeNotices = filteredNotices;
           setNotices(filteredNotices);
@@ -193,7 +213,7 @@ export default function StudentDashboard() {
           const isTarabai = activeBranch.toLowerCase().includes('tarabai');
           const sBatch = (stu?.batch || stu?.academic_batch || user?.batch || '').toLowerCase();
           const sStream = sBatch.split(' ')[1] || (sBatch.includes('pcmb') ? 'pcmb' : sBatch.includes('pcm') ? 'pcm' : sBatch.includes('pcb') ? 'pcb' : '');
-          
+
           const filteredExams = examsData.value.filter(e => {
             const combo = `${e.branch || ''} ${e.batch || ''} ${e.standard || ''} ${e.title || ''} ${e.exam_name || ''}`.toLowerCase();
             if (isMangalvar) {
@@ -208,12 +228,12 @@ export default function StudentDashboard() {
             const subj = (e.subject || e.title || '').toLowerCase();
             let hasSubjectCheck = false;
             let subjectMatched = false;
-            
+
             if (subj.includes('physics')) { hasSubjectCheck = true; if (sStream.includes('p')) subjectMatched = true; }
             if (subj.includes('chemistry')) { hasSubjectCheck = true; if (sStream.includes('c')) subjectMatched = true; }
             if (subj.includes('math')) { hasSubjectCheck = true; if (sStream.includes('m')) subjectMatched = true; }
             if (subj.includes('biology') || subj.includes('bio')) { hasSubjectCheck = true; if (sStream.includes('b')) subjectMatched = true; }
-            
+
             if (hasSubjectCheck && sStream) return subjectMatched;
             return true;
           });
@@ -227,93 +247,93 @@ export default function StudentDashboard() {
         if (feesData.status === 'fulfilled' && Array.isArray(feesData.value)) {
           const studentFees = feesData.value.filter(
             f => (stu?.id && String(f.studentId) === String(stu.id)) ||
-                 (user?.id && String(f.studentId) === String(user.id)) ||
-                 (stu?.rollNumber && f.rollNumber === stu.rollNumber) ||
-                 (stu?.student_id && f.rollNumber === stu.student_id) ||
-                 (user?.rollNumber && f.rollNumber === user.rollNumber)
+              (user?.id && String(f.studentId) === String(user.id)) ||
+              (stu?.rollNumber && f.rollNumber === stu.rollNumber) ||
+              (stu?.student_id && f.rollNumber === stu.student_id) ||
+              (user?.rollNumber && f.rollNumber === user.rollNumber)
           );
           setFees(studentFees);
         }
         if (attendanceData.status === 'fulfilled' && Array.isArray(attendanceData.value)) {
           setAttendanceLogs(attendanceData.value);
         }
-        
+
         if (detailsData?.status === 'fulfilled' && detailsData.value) {
-           setFeeDetails(detailsData.value);
+          setFeeDetails(detailsData.value);
         } else if (stu) {
-           setFeeDetails({
-             total_fees: stu.totalFees || stu.total_fees || 0,
-             amount_paid: stu.paidFees || stu.paid_fees || 0,
-             pending_fees: stu.remainingFees != null ? stu.remainingFees : (stu.remaining_fees || 0),
-             original_fees: stu.originalFees || stu.original_fees || 0,
-             discount_amount: stu.discountAmount || stu.discount_amount || 0,
-             discount_status: stu.discountStatus || stu.discount_status || 'NONE',
-             discount_reason: stu.discountReason || stu.discount_reason,
-             discount_approved_by: stu.discountApprovedBy || stu.discount_approved_by
-           });
+          setFeeDetails({
+            total_fees: stu.totalFees || stu.total_fees || 0,
+            amount_paid: stu.paidFees || stu.paid_fees || 0,
+            pending_fees: stu.remainingFees != null ? stu.remainingFees : (stu.remaining_fees || 0),
+            original_fees: stu.originalFees || stu.original_fees || 0,
+            discount_amount: stu.discountAmount || stu.discount_amount || 0,
+            discount_status: stu.discountStatus || stu.discount_status || 'NONE',
+            discount_reason: stu.discountReason || stu.discount_reason,
+            discount_approved_by: stu.discountApprovedBy || stu.discount_approved_by
+          });
         }
         if (batchesDataRes?.status === 'fulfilled' && Array.isArray(batchesDataRes.value)) {
-           const stu = studentData.status === 'fulfilled' ? studentData.value : null;
-           if (stu) {
-              const activeBranch = stu?.branch || user?.branch || (user?.email === 'priya@gmail.com' || user?.email === 'rucha@gmail.com' || (user?.email || '').includes('mangal') ? 'Mangalvar Peth' : 'Tarabai Park');
-              const isMangalvar = activeBranch.toLowerCase().includes('mangal');
-              const isTarabai = activeBranch.toLowerCase().includes('tarabai');
+          const stu = studentData.status === 'fulfilled' ? studentData.value : null;
+          if (stu) {
+            const activeBranch = stu?.branch || user?.branch || (user?.email === 'priya@gmail.com' || user?.email === 'rucha@gmail.com' || (user?.email || '').includes('mangal') ? 'Mangalvar Peth' : 'Tarabai Park');
+            const isMangalvar = activeBranch.toLowerCase().includes('mangal');
+            const isTarabai = activeBranch.toLowerCase().includes('tarabai');
 
-              const isMatch = (b, stu) => {
-                 const bName = (b.name || '').toLowerCase();
-                 const bBranch = (b.branch || '').toLowerCase();
+            const isMatch = (b, stu) => {
+              const bName = (b.name || '').toLowerCase();
+              const bBranch = (b.branch || '').toLowerCase();
 
-                 // Strict campus isolation: never show Tarabai Park to Mangalvar Peth students
-                 if (isMangalvar) {
-                    if (bName.includes('tarabai') || bName.includes(' tp ') || bName.endsWith(' tp') || bName.includes('-tp')) return false;
-                    if (bBranch && !bBranch.includes('mangal')) return false;
-                 }
-                 if (isTarabai) {
-                    if (bName.includes('mangalvar') || bName.includes('mangalwar') || bName.includes(' mp ') || bName.endsWith(' mp') || bName.includes('-mp')) return false;
-                    if (bBranch && !bBranch.includes('tarabai')) return false;
-                 }
+              // Strict campus isolation: never show Tarabai Park to Mangalvar Peth students
+              if (isMangalvar) {
+                if (bName.includes('tarabai') || bName.includes(' tp ') || bName.endsWith(' tp') || bName.includes('-tp')) return false;
+                if (bBranch && !bBranch.includes('mangal')) return false;
+              }
+              if (isTarabai) {
+                if (bName.includes('mangalvar') || bName.includes('mangalwar') || bName.includes(' mp ') || bName.endsWith(' mp') || bName.includes('-mp')) return false;
+                if (bBranch && !bBranch.includes('tarabai')) return false;
+              }
 
-                 const bStd = (b.standard || '').toLowerCase();
-                 const sBatch = (stu.batch || stu.academic_batch || '').toLowerCase();
-                 const sStd = (stu.standard || '').toLowerCase();
-                 const subj = (b.subject || '').toLowerCase();
-                 
-                 if (bName === sBatch && bName !== '') return true;
-                 
-                 const bStdPrefix = (bName.split(' ')[0] || bStd.split(' ')[0] || '').replace(/\s+/g, '').replace('th','').replace('st','').replace('nd','').replace('rd','');
-                 const sStdPrefix = (sBatch.split(' ')[0] || sStd.split(' ')[0] || '').replace(/\s+/g, '').replace('th','').replace('st','').replace('nd','').replace('rd','');
-                 const sStream = sBatch.split(' ')[1] || '';
-                 
-                 if (bStdPrefix === sStdPrefix && sStream) {
-                    let subjectMatched = false;
-                    let hasSubjectCheck = false;
-                    
-                    if (subj.includes('physics')) { hasSubjectCheck = true; if (sStream.includes('p')) subjectMatched = true; }
-                    if (subj.includes('chemistry')) { hasSubjectCheck = true; if (sStream.includes('c')) subjectMatched = true; }
-                    if (subj.includes('math')) { hasSubjectCheck = true; if (sStream.includes('m')) subjectMatched = true; }
-                    if (subj.includes('biology')) { hasSubjectCheck = true; if (sStream.includes('b')) subjectMatched = true; }
-                    
-                    if (hasSubjectCheck) return subjectMatched;
-                    
-                    if (sStream.includes('pcmb') && (bName.includes('pcm') || bName.includes('pcb'))) return true;
-                    if (bName.includes('pcmb') && (sStream.includes('pcm') || sStream.includes('pcb'))) return true;
-                 }
-                 
-                 if (bStd === sStd && bStd !== '' && !bName.includes('pcm') && !bName.includes('pcb')) return true;
-                 return false;
-              };
-              const matchedBatches = batchesDataRes.value.filter(b => isMatch(b, stu));
-               setTodaysClasses(matchedBatches.map(b => ({
-                 id: b.id || Math.random().toString(),
-                 time: b.time || '10:00 AM',
-                 date: b.date || '',
-                 subject: b.subject,
-                 teacher: b.teacher_name,
-                 room: b.room || 'N/A',
-                 status: 'Scheduled',
-                 isOngoing: false
-              })));
-           }
+              const bStd = (b.standard || '').toLowerCase();
+              const sBatch = (stu.batch || stu.academic_batch || '').toLowerCase();
+              const sStd = (stu.standard || '').toLowerCase();
+              const subj = (b.subject || '').toLowerCase();
+
+              if (bName === sBatch && bName !== '') return true;
+
+              const bStdPrefix = (bName.split(' ')[0] || bStd.split(' ')[0] || '').replace(/\s+/g, '').replace('th', '').replace('st', '').replace('nd', '').replace('rd', '');
+              const sStdPrefix = (sBatch.split(' ')[0] || sStd.split(' ')[0] || '').replace(/\s+/g, '').replace('th', '').replace('st', '').replace('nd', '').replace('rd', '');
+              const sStream = sBatch.split(' ')[1] || '';
+
+              if (bStdPrefix === sStdPrefix && sStream) {
+                let subjectMatched = false;
+                let hasSubjectCheck = false;
+
+                if (subj.includes('physics')) { hasSubjectCheck = true; if (sStream.includes('p')) subjectMatched = true; }
+                if (subj.includes('chemistry')) { hasSubjectCheck = true; if (sStream.includes('c')) subjectMatched = true; }
+                if (subj.includes('math')) { hasSubjectCheck = true; if (sStream.includes('m')) subjectMatched = true; }
+                if (subj.includes('biology')) { hasSubjectCheck = true; if (sStream.includes('b')) subjectMatched = true; }
+
+                if (hasSubjectCheck) return subjectMatched;
+
+                if (sStream.includes('pcmb') && (bName.includes('pcm') || bName.includes('pcb'))) return true;
+                if (bName.includes('pcmb') && (sStream.includes('pcm') || sStream.includes('pcb'))) return true;
+              }
+
+              if (bStd === sStd && bStd !== '' && !bName.includes('pcm') && !bName.includes('pcb')) return true;
+              return false;
+            };
+            const matchedBatches = batchesDataRes.value.filter(b => isMatch(b, stu));
+            setTodaysClasses(matchedBatches.map(b => ({
+              id: b.id || Math.random().toString(),
+              time: b.time || '10:00 AM',
+              date: b.date || '',
+              subject: b.subject,
+              teacher: b.teacher_name,
+              room: b.room || 'N/A',
+              status: 'Scheduled',
+              isOngoing: false
+            })));
+          }
         }
         if (deliveryDataRes?.status === 'fulfilled' && deliveryDataRes.value) {
           setBookDeliveryData(deliveryDataRes.value);
@@ -365,12 +385,14 @@ export default function StudentDashboard() {
     window.addEventListener('sa_notifications_updated', handleRealtimeUpdate);
     window.addEventListener('sa_timetable_updated', handleRealtimeUpdate);
     window.addEventListener('sa_daily_activities_updated', handleRealtimeUpdate);
+    window.addEventListener('sa:schedules-updated', handleRealtimeUpdate);
 
     return () => {
       window.removeEventListener('sa_lecture_cancelled', handleRealtimeUpdate);
       window.removeEventListener('sa_notifications_updated', handleRealtimeUpdate);
       window.removeEventListener('sa_timetable_updated', handleRealtimeUpdate);
       window.removeEventListener('sa_daily_activities_updated', handleRealtimeUpdate);
+      window.removeEventListener('sa:schedules-updated', handleRealtimeUpdate);
     };
   }, [user]);
 
@@ -401,7 +423,7 @@ export default function StudentDashboard() {
 
   const attendanceRate = totalDays > 0
     ? Number(((presentDays / totalDays) * 100).toFixed(1))
-    : (student?.attendancePercent != null ? Number(student.attendancePercent) : 94.2);
+    : (Number(student?.attendancePercent || 0) > 0 ? Number(student.attendancePercent) : 0);
 
   const scheduledExams = exams.filter(e => e.status === 'Scheduled' || !e.status);
   const upcomingExamsCount = scheduledExams.length > 0 ? scheduledExams.length : 0;
@@ -431,14 +453,14 @@ export default function StudentDashboard() {
       }, 0);
       return (totalScore / results.length).toFixed(1);
     }
-    return '82.0';
+    return '0.0';
   })();
 
-  // 2. Donut Chart Breakdown (Attendance Overview)
+  // 2. Donut Chart Breakdown (Attendance Overview — real DB counts only)
   const donutData = [
-    { name: 'Present', value: totalDays > 0 ? presentDays : 28, color: '#16a34a' },
-    { name: 'Absent', value: totalDays > 0 ? absentDays : 2, color: '#dc2626' },
-    { name: 'Late', value: totalDays > 0 ? lateDays : 0, color: '#f59e0b' }
+    { name: 'Present', value: presentDays, color: '#16a34a' },
+    { name: 'Absent', value: absentDays, color: '#dc2626' },
+    { name: 'Late', value: lateDays, color: '#f59e0b' }
   ];
 
   // 3. Upcoming Examinations List
@@ -498,40 +520,6 @@ export default function StudentDashboard() {
           </div>
         </div>
       </div>
-
-      {/* ========================================================================= */}
-      {/* 1.05 PARENT ADMISSION CONFIRMATION PENDING BANNER                         */}
-      {/* ========================================================================= */}
-      {student?.admission_confirmation_status === 'PENDING' && (
-        <div
-          className="rounded-4 p-3.5 p-md-4 border shadow-xs"
-          style={{
-            background: 'linear-gradient(135deg, #FFFBEB 0%, #FEF3C7 100%)',
-            borderColor: '#FCD34D',
-            borderLeft: '6px solid #D97706'
-          }}
-        >
-          <div className="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3">
-            <div>
-              <div className="fw-bold text-warning-emphasis d-flex align-items-center gap-2 mb-1">
-                <Clock size={18} />
-                <span>Admission Confirmation Pending Parent Acceptance</span>
-              </div>
-              <p className="small text-dark m-0">
-                Your admission is currently provisional. Please ask your parent/guardian to review the filled inquiry details and accept the Terms & Conditions to confirm admission.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => navigate(`/confirm-admission/${student.admission_confirmation_token || student.student_id || student.id}`)}
-              className="btn btn-sm fw-bold text-white border-0 px-3 py-2 rounded-3 text-nowrap flex-shrink-0"
-              style={{ backgroundColor: '#B45309' }}
-            >
-              Review Details & Accept Terms →
-            </button>
-          </div>
-        </div>
-      )}
 
       {/* ========================================================================= */}
       {/* 1.1 LECTURE CANCELLATION EMERGENCY ALERT BANNER                         */}
@@ -624,59 +612,6 @@ export default function StudentDashboard() {
         </div>
       )}
 
-      {/* Role-Based Profile Completion Alert Banner */}
-      {(!student?.profileCompleted || !student?.standard || student?.standard === 'Pending Selection') && (
-        <div
-          className="rounded-4 p-3.5 p-md-4 border shadow-xs"
-          style={{
-            background: 'linear-gradient(135deg, #FFF9F5 0%, #FFF3EC 100%)',
-            borderColor: '#FDBA74'
-          }}
-        >
-          <div className="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3">
-            <div className="d-flex align-items-start gap-3">
-              <div
-                className="rounded-circle d-flex align-items-center justify-content-center flex-shrink-0 mt-1"
-                style={{ width: '42px', height: '42px', backgroundColor: '#FFEDD5', color: '#EA580C' }}
-              >
-                <ShieldAlert size={22} />
-              </div>
-              <div>
-                <div className="d-flex align-items-center gap-2 mb-1 flex-wrap">
-                  <h5 className="fw-bold m-0 text-sa-charcoal" style={{ fontSize: '1.05rem' }}>
-                    Action Required: Complete Your Student Profile
-                  </h5>
-                  <span className="badge bg-warning text-dark px-2.5 py-1 rounded-pill small fw-semibold">
-                    Profile Incomplete
-                  </span>
-                </div>
-                <p className="text-muted small m-0 mb-2" style={{ maxWidth: '640px' }}>
-                  Your student admission was created by the Admin with your basic details and fees. Please complete your
-                  remaining personal, academic (standard & batch), and parent information from your profile.
-                </p>
-                <div className="d-flex align-items-center gap-3 text-muted small flex-wrap" style={{ fontSize: '0.78rem' }}>
-                  <span className="text-success fw-semibold">✓ Name & Contact (Set by Admin)</span>
-                  <span className="text-success fw-semibold">✓ Fee Structure (Set by Admin)</span>
-                  <span className="text-warning fw-semibold">• Personal & Academic Info (Pending)</span>
-                </div>
-              </div>
-            </div>
-
-            <div className="d-flex align-items-center flex-shrink-0">
-              <button
-                type="button"
-                className="btn text-white fw-semibold d-inline-flex align-items-center gap-2 px-3.5 py-2 rounded-3 shadow-xs"
-                style={{ backgroundColor: '#8B1216' }}
-                onClick={() => navigate('/student/profile')}
-              >
-                <span>Complete Profile Now</span>
-                <ArrowRight size={16} />
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* ========================================================================= */}
       {/* 2. TOP 4 KPI CARDS (Attendance, Upcoming Exams, Pending Fees, Overall Score) */}
       {/* ========================================================================= */}
@@ -703,8 +638,10 @@ export default function StudentDashboard() {
               <div className="fw-bold text-sa-charcoal brand-font" style={{ fontSize: '1.75rem', lineHeight: 1.15 }}>
                 {attendanceRate}%
               </div>
-              <span className="fw-semibold" style={{ fontSize: '0.76rem', color: '#168554' }}>
-                ▲ +5.2% from last month
+              <span className="fw-semibold" style={{ fontSize: '0.76rem', color: totalDays > 0 ? (attendanceRate >= 75 ? '#168554' : '#DC2626') : '#64748B' }}>
+                {totalDays > 0
+                  ? `${presentDays} of ${totalDays} lectures present`
+                  : 'No attendance recorded yet'}
               </span>
             </div>
           </div>
@@ -766,7 +703,7 @@ export default function StudentDashboard() {
               <div className="fw-bold text-sa-charcoal brand-font" style={{ fontSize: '1.75rem', lineHeight: 1.15 }}>
                 ₹{Number(pendingFeeAmount).toLocaleString('en-IN')}
               </div>
-              <div className="d-flex align-items-center justify-content-between mt-1">
+              <div className="d-flex flex-wrap align-items-center justify-content-between gap-1 mt-1">
                 <span className="fw-semibold" style={{ fontSize: '0.76rem', color: Number(pendingFeeAmount) > 0 ? '#DC2626' : '#168554' }}>
                   {Number(pendingFeeAmount) > 0 ? '▲ Outstanding Due' : '✓ No pending fees'}
                 </span>
@@ -805,12 +742,90 @@ export default function StudentDashboard() {
               <div className="fw-bold text-sa-charcoal brand-font" style={{ fontSize: '1.75rem', lineHeight: 1.15 }}>
                 {overallScore}%
               </div>
-              <span className="fw-semibold" style={{ fontSize: '0.76rem', color: '#168554' }}>
-                ▲ +6.8% from last term
+              <span className="fw-semibold" style={{ fontSize: '0.76rem', color: results.length > 0 ? '#168554' : '#64748B' }}>
+                {results.length > 0
+                  ? `Based on ${results.length} test result(s)`
+                  : 'No test results yet'}
               </span>
             </div>
           </div>
         </div>
+      </div>
+
+      {/* Live Batch Lecture Schedule (auto-reflects Admin updates & date overrides) */}
+      <LiveScheduleCard
+        mode="student"
+        branch={student?.branch || user?.branch || ''}
+        shift={student?.session || ''}
+        batch={student?.batch || student?.academic_batch || user?.batch || ''}
+        standard={student?.standard || user?.standard || ''}
+      />
+
+      {/* Batch Schedule Notifications & Recent Alerts (strictly filtered for this student's branch, shift & batch) */}
+      <div className="sa-card p-3 p-md-4 bg-white border rounded-4 shadow-xs">
+        <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3 pb-2 border-bottom">
+          <div className="d-flex align-items-center gap-2">
+            <Bell size={18} className="text-sa-primary" />
+            <div>
+              <h5 className="brand-font fw-bold text-sa-charcoal m-0 fs-6">
+                Batch Schedule &amp; Recent Notifications
+              </h5>
+              <span className="small text-muted" style={{ fontSize: '11.5px' }}>
+                Updates specific to your branch, shift &amp; batch
+              </span>
+            </div>
+          </div>
+          <span className="badge rounded-pill bg-danger-subtle text-danger border border-danger-subtle fw-semibold">
+            {notices.length} Alert{notices.length === 1 ? '' : 's'}
+          </span>
+        </div>
+
+        {notices.length === 0 ? (
+          <div className="p-3 rounded-3 border bg-light-subtle text-center small text-muted">
+            No batch schedule notifications or announcements for your batch yet.
+          </div>
+        ) : (
+          <div className="d-flex flex-column gap-2.5">
+            {notices.slice(0, 6).map((n, idx) => {
+              const isSched = String(n.category || '').toLowerCase().includes('schedule') || String(n.title || '').toLowerCase().includes('schedule');
+              const dateText = n.created_at || n.date || '';
+              const fmtDate = dateText ? new Date(dateText).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+              return (
+                <div
+                  key={n.id || n._id || idx}
+                  className="p-3 rounded-3 border"
+                  style={{
+                    backgroundColor: isSched ? '#FFF8F8' : '#F8FAFC',
+                    borderColor: isSched ? '#FECACA' : '#E2E8F0',
+                    borderLeft: `4px solid ${isSched ? '#8B1216' : '#3B82F6'}`
+                  }}
+                >
+                  <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1">
+                    <div className="d-flex align-items-center gap-1.5 flex-wrap">
+                      <span
+                        className="badge rounded-pill px-2 py-0.5 fw-semibold"
+                        style={{
+                          fontSize: '10.5px',
+                          backgroundColor: isSched ? '#FEE2E2' : '#DBEAFE',
+                          color: isSched ? '#8B1216' : '#1D4ED8'
+                        }}
+                      >
+                        {isSched ? 'Batch Schedule' : (n.category || 'Announcement')}
+                      </span>
+                      <span className="fw-bold text-sa-charcoal small">{n.title}</span>
+                    </div>
+                    {fmtDate && (
+                      <span className="text-muted" style={{ fontSize: '11px' }}>{fmtDate}</span>
+                    )}
+                  </div>
+                  <div className="small text-secondary" style={{ whiteSpace: 'pre-line', lineHeight: 1.45 }}>
+                    {n.content || n.message || ''}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );

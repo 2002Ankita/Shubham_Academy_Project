@@ -220,8 +220,34 @@ async def create_attendance(
     attendance_in: AttendanceCreate, 
     token: str = Depends(oauth2_scheme)
 ):
-    await get_current_user(token)
-    return await mark_attendance(attendance_in)
+    user = await get_current_user(token)
+    role = (getattr(user, "role", "") or "").upper().replace("-", "_")
+    if role not in {"ADMIN", "SUPER_ADMIN", "TEACHER"}:
+        raise HTTPException(status_code=403, detail="Not authorized to mark attendance")
+    valid_statuses = {"present", "absent", "late", "excused", "leave", "half day", "working", "checked out"}
+    if (attendance_in.status or "").strip().lower() not in valid_statuses:
+        raise HTTPException(status_code=400, detail=f"Invalid attendance status: {attendance_in.status}")
+    if not attendance_in.student_id and not attendance_in.teacher_id:
+        raise HTTPException(status_code=400, detail="Either student_id or teacher_id is required")
+    rec = await mark_attendance(attendance_in)
+    return {
+        "id": str(rec.id),
+        "student_id": str(attendance_in.student_id) if attendance_in.student_id else None,
+        "teacher_id": str(attendance_in.teacher_id) if attendance_in.teacher_id else None,
+        "date": rec.date,
+        "status": rec.status,
+        "rfid_scan_time": rec.rfid_scan_time,
+        "check_in_time": rec.check_in_time,
+        "check_out_time": rec.check_out_time,
+        "total_hours": rec.total_hours,
+        "remarks": rec.remarks,
+        "branch": rec.branch,
+        "academic_batch": rec.academic_batch,
+        "session": rec.session,
+        "batch": rec.batch,
+        "lecture_slot": rec.lecture_slot,
+        "subject": rec.subject,
+    }
 
 @router.put("/{attendance_id}")
 async def update_attendance(

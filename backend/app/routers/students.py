@@ -34,6 +34,8 @@ async def get_next_roll_number_endpoint(
 async def list_discount_approvals(status: Optional[str] = None, branch: Optional[str] = None, token: str = Depends(oauth2_scheme)):
     current_user = await get_current_user(token)
     user_role = getattr(current_user, "role", "").upper().replace("-", "_")
+    if user_role not in ["ADMIN", "SUPER_ADMIN"]:
+        raise HTTPException(status_code=403, detail="Access denied: Discount approvals are restricted to Admin and Super Admin.")
     user_branch = getattr(current_user, "branch", None)
     if user_role == "ADMIN" and user_branch:
         branch = user_branch
@@ -52,6 +54,8 @@ async def list_students(
 ):
     current_user = await get_current_user(token)
     user_role = getattr(current_user, "role", "").upper().replace("-", "_")
+    if user_role not in ["ADMIN", "SUPER_ADMIN", "TEACHER"]:
+        raise HTTPException(status_code=403, detail="Access denied: Students directory is restricted to staff.")
     user_branch = getattr(current_user, "branch", None)
     if user_role == "ADMIN" and user_branch:
         branch = user_branch

@@ -38,6 +38,8 @@ class Settings(BaseSettings):
     FAST2SMS_TEMPLATE_ABSENCE_ID: str = "55812"
     FAST2SMS_TEMPLATE_ADMISSION_CONSENT_ID: str = "55836"
     FAST2SMS_TEMPLATE_TEST_MARKS_ID: str = "56396"
+    FAST2SMS_TEMPLATE_TEST_MARKS_MP_ID: str = ""       # Optional MP-specific approved template (avoids hardcoded TP footer)
+    FAST2SMS_TEMPLATE_TEST_MARKS_GENERIC_ID: str = ""  # Optional branch-neutral v2 template ({{8}} = Branch)
     FAST2SMS_TEMPLATE_EARLY_LEAVE_ID: str = "56394"
     FAST2SMS_TEMPLATE_FULL_FEE_ID: str = "56393"
     

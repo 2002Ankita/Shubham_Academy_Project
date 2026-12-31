@@ -253,6 +253,7 @@ async def send_whatsapp_template_test(payload: dict, token: str = Depends(oauth2
             date_str=str(payload.get("date") or "26 December 2026"),
             marks_obtained=payload.get("marks_obtained") if payload.get("marks_obtained") is not None else 42,
             max_marks=payload.get("max_marks") if payload.get("max_marks") is not None else 50,
+            branch=str(payload.get("branch") or ""),
         )
     if tpl in (early_leave_tpl_id, "56394", "early_leave", "early_leave_notification"):
         if isinstance(custom_vars, list) and len(custom_vars) >= 9:

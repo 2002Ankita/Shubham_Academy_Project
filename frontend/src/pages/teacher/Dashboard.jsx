@@ -10,6 +10,7 @@ import curriculumService from '../../services/curriculumService';
 import teacherService from '../../services/teacherService';
 import notesService from '../../services/notesService';
 import notificationService from '../../services/notificationService';
+import LiveScheduleCard from '../../components/batches/LiveScheduleCard';
 import { useAuth } from '../../hooks/useAuth';
 import { toast } from 'react-toastify';
 import {
@@ -395,7 +396,7 @@ export default function TeacherDashboard() {
           }));
 
           setScheduleRows([...formattedRows, ...scheduledExams]);
-          setBatchesList(bList);
+          setBatchesList(branchBatches);
 
           // Notify teacher when lectures are scheduled & pending (e.g. 6 scheduled & 3 pending)
           const allCombined = [...formattedRows, ...scheduledExams];
@@ -1048,6 +1049,13 @@ export default function TeacherDashboard() {
       )}
 
       {/* Announce Class Modal (Also Added to Admin) */}
+      {/* Live Assigned Lectures Across Branches & Batches */}
+      <LiveScheduleCard
+        mode="teacher"
+        teacherId={user?.teacher_id || ''}
+        teacherName={user?.full_name || user?.name || ''}
+      />
+
       {showAnnounceClassModal && (
         <div
           className="position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center p-3"

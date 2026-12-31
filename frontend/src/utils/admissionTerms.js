@@ -8,9 +8,14 @@ export const ADMISSION_TERMS_AND_CONDITIONS = [
   '7. Students must adhere to Shubham Academy\'s code of conduct, RFID gate discipline, and campus rules at all times.'
 ];
 
+const DEFAULT_PUBLIC_APP_URL = 'https://shubham-academy-project.vercel.app';
+
 export const getAdmissionConfirmUrl = (tokenOrId) => {
+  const envBase = (import.meta?.env?.VITE_PUBLIC_APP_URL || '').trim().replace(/\/+$/, '');
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
-  return `${origin}/confirm-admission/${encodeURIComponent(tokenOrId || '')}`;
+  const isLocalOrigin = !origin || /localhost|127\.0\.0\.1|0\.0\.0\.0/i.test(origin);
+  const baseUrl = envBase || (isLocalOrigin ? DEFAULT_PUBLIC_APP_URL : origin);
+  return `${baseUrl}/confirm-admission/${encodeURIComponent(tokenOrId || '')}`;
 };
 
 export const buildAdmissionConfirmationMessage = (studentData = {}, parentLabel = 'Parent', isWhatsApp = true) => {
@@ -56,6 +61,10 @@ export const buildAdmissionConfirmationMessage = (studentData = {}, parentLabel 
         ? 'ताराबाई पार्क, कोल्हापूर'
         : `${branch}, कोल्हापूर`;
 
+    const booksTotal = Number(studentData.books_fee_total ?? studentData.booksFeeTotal ?? studentData.books_fee_paid ?? studentData.booksFeePaid ?? 0);
+    const booksPaid = Number(studentData.books_fee_paid ?? studentData.booksFeePaid ?? 0);
+    const booksRem = Number(studentData.books_fee_remaining ?? studentData.booksFeeRemaining ?? Math.max(0, booksTotal - booksPaid));
+
     return (
       `🙏 शुभम क्लासेस – The Path of Success\n\n` +
       `नमस्कार पालक/विद्यार्थी,\n\n` +
@@ -69,11 +78,17 @@ export const buildAdmissionConfirmationMessage = (studentData = {}, parentLabel 
       `📚 निवडलेले कोर्स\n` +
       `11 वी: ${subj11} | 12 वी: ${subj12}\n` +
       `CET: ${cetVal}\n\n` +
-      `💰 फी तपशील\n` +
+      `💰 फी तपशील (Tuition Fee)\n` +
       `एकूण फी: ₹${netFees.toLocaleString('en-IN')}\n` +
       `भरलेली फी: ₹${paidFees.toLocaleString('en-IN')}\n` +
-      `बाकी फी: ₹${remFees.toLocaleString('en-IN')}\n\n` +
-      `📝 P.D.C./चेक तपशील: ${pdcVal}\n\n` +
+      `बाकी फी: ₹${remFees.toLocaleString('en-IN')}\n` +
+      (booksTotal > 0 || booksPaid > 0
+        ? `\n📚 पुस्तकांची फी (Abhishek Traders - स्वतंत्र)\n` +
+          `एकूण पुस्तक फी: ₹${booksTotal.toLocaleString('en-IN')}\n` +
+          `भरलेली पुस्तक फी: ₹${booksPaid.toLocaleString('en-IN')}\n` +
+          `बाकी पुस्तक फी: ₹${booksRem.toLocaleString('en-IN')}\n`
+        : '') +
+      `\n📝 P.D.C./चेक तपशील: ${pdcVal}\n\n` +
       `📌 नियम व अटी:\n\n` +
       `1. एकदा घेतलेला प्रवेश रद्द होणार नाही.\n` +
       `2. भरलेली फी परत मिळणार नाही.\n` +
@@ -83,7 +98,7 @@ export const buildAdmissionConfirmationMessage = (studentData = {}, parentLabel 
       `मी, ${parentNameVal}, माझ्या पाल्याच्या ${name} प्रवेशासाठी वरील सर्व नियम व अटी वाचून मान्य करीत आहे.\n\n` +
       `मोबाईल: ${parentMobileDisplay}\n` +
       `संमती: ${consentStatus}\n\n` +
-      (confirmUrl ? `👉 ऑनलाइन संमती देण्यासाठी लिंक:\n${confirmUrl}\n\n` : '') +
+      (confirmUrl ? `\nऑनलाइन संमती देण्यासाठी लिंक:\n${confirmUrl}\n\n` : '') +
       `धन्यवाद!\n` +
       `शुभम क्लासेस, कोल्हापूर\n` +
       `The Path of Success`
@@ -91,4 +106,38 @@ export const buildAdmissionConfirmationMessage = (studentData = {}, parentLabel 
   }
 
   return `Dear Parent (${parentLabel}), review admission details for ${name} (${roll}, ${standard} - ${batch}, ${branch}, Net Fee: ₹${netFees.toLocaleString()}, Paid: ₹${paidFees.toLocaleString()}, Bal: ₹${remFees.toLocaleString()}) & accept Terms & Conditions to confirm admission: ${confirmUrl} - Shubham Academy`;
+};
+
+// Separate WhatsApp / Receipt Message exclusively for Books Fee – Abhishek Traders
+export const buildAbhishekTradersBooksMessage = (studentData = {}, parentLabel = 'Parent') => {
+  const name = studentData.full_name || studentData.fullName || studentData.name || 'Student';
+  const roll = studentData.student_id || studentData.rollNumber || '-';
+  const branch = studentData.branch || 'Tarabai Park';
+  const standard = studentData.standard || '11th Science';
+  const batch = studentData.academic_batch || studentData.academicBatch || studentData.batch || '-';
+  const inquiry = studentData.inquiry_details || {};
+  const booksTotal = Number(inquiry.books_fee_total ?? studentData.books_fee_total ?? studentData.booksFeeTotal ?? inquiry.books_fee_paid ?? studentData.books_fee_paid ?? studentData.booksFeePaid ?? 0);
+  const booksPaid = Number(inquiry.books_fee_paid ?? studentData.books_fee_paid ?? studentData.booksFeePaid ?? 0);
+  const booksRem = Number(inquiry.books_fee_remaining ?? studentData.books_fee_remaining ?? studentData.booksFeeRemaining ?? Math.max(0, booksTotal - booksPaid));
+  const receiptNo = studentData.books_receipt_number || studentData.booksReceiptNumber || '';
+  const payMode = studentData.books_fee_payment_mode || studentData.booksFeePaymentMode || '';
+
+  return (
+    `📚 *Abhishek Traders — Books Fee Receipt / पुस्तकांची फी पावती*\n\n` +
+    `Dear Parent (${parentLabel}),\n` +
+    `Here are the separate *Books Fee* details supplied by *Abhishek Traders*:\n\n` +
+    `👤 *Student Name:* ${name}\n` +
+    `🆔 *Roll / Admission ID:* ${roll}\n` +
+    `🏫 *Branch:* ${branch}\n` +
+    `📘 *Standard / Batch:* ${standard} • ${batch}\n` +
+    `🏪 *Books Supplier:* Abhishek Traders\n` +
+    (receiptNo ? `🧾 *Books Receipt No:* ${receiptNo}\n` : '') +
+    (payMode ? `💳 *Payment Mode:* ${payMode}\n` : '') +
+    `\n💰 *Books Fee Breakdown:*\n` +
+    `• Total Books Fee: *₹${booksTotal.toLocaleString('en-IN')}*\n` +
+    `• Books Fee Paid: *₹${booksPaid.toLocaleString('en-IN')}*\n` +
+    `• Books Fee Pending: *₹${booksRem.toLocaleString('en-IN')}*\n\n` +
+    `_Note: Books fee is billed and accounted separately under Abhishek Traders._\n` +
+    `Thank you!\n*Abhishek Traders / Shubham Academy*`
+  );
 };

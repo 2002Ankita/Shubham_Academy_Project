@@ -17,7 +17,7 @@ export default function Table({
             <tr>
               {columns.map((col, idx) => (
                 <th
-                  key={col.key || idx}
+                  key={`${col.key || 'col'}-${idx}`}
                   className={`text-${col.align || 'start'} text-nowrap`}
                   style={col.width ? { width: col.width } : {}}
                 >
@@ -43,9 +43,9 @@ export default function Table({
               </tr>
             ) : (
               data.map((row, rowIdx) => (
-                <tr key={row.id || rowIdx}>
+                <tr key={row.id != null ? `${row.id}-${rowIdx}` : `row-${rowIdx}`}>
                   {columns.map((col, colIdx) => (
-                    <td key={col.key || colIdx} className={`text-${col.align || 'start'}`}>
+                    <td key={`${col.key || 'col'}-${colIdx}`} className={`text-${col.align || 'start'}`}>
                       {col.render ? col.render(row[col.key], row, rowIdx) : (row[col.key] ?? '--')}
                     </td>
                   ))}

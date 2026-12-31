@@ -898,6 +898,7 @@ async def send_marks_notifications(user, req) -> dict:
                     date_str=exam_date_str,
                     marks_obtained=mark.marks_obtained,
                     max_marks=max_marks,
+                    branch=getattr(student_obj, "branch", None) or getattr(exam, "branch", None) or "",
                 )
             else:
                 dispatch_result = await notification_service.send_whatsapp(parent_mobile, msg)

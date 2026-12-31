@@ -221,6 +221,11 @@ export default function Sidebar({ isOpen, onClose, width, isStudent: propIsStude
   const [pendingOfflineCount, setPendingOfflineCount] = useState(0);
 
   useEffect(() => {
+    const r = (user?.role || '').toLowerCase().replace('-', '_');
+    const canSeeAdminBadges = r === 'admin' || r === 'super_admin' || r.includes('super');
+    if (!canSeeAdminBadges) {
+      return;
+    }
     let isMounted = true;
     const fetchPendingDiscounts = async () => {
       try {
@@ -259,7 +264,7 @@ export default function Sidebar({ isOpen, onClose, width, isStudent: propIsStude
       window.removeEventListener('sa_notifications_updated', handleUpdate);
       window.removeEventListener('sa_offline_fee_requests_updated', handleUpdate);
     };
-  }, []);
+  }, [user?.role]);
 
   const roleStr = (user?.role || '').toLowerCase().replace('-', '_');
   const isSuperAdmin = propIsSuperAdmin ?? (roleStr === 'super_admin' || roleStr.includes('super') || location.pathname.startsWith('/super-admin'));

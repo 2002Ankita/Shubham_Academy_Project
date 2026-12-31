@@ -1,6 +1,6 @@
 from beanie import Document
 from pydantic import BaseModel, Field
-from typing import Optional, List
+from typing import Optional, List, Dict
 from datetime import datetime
 
 
@@ -48,7 +48,9 @@ class LectureSchedule(Document):
     batch: Optional[str] = None
     from_date: str  # YYYY-MM-DD
     to_date: str    # YYYY-MM-DD
+    days: Optional[List[str]] = Field(default_factory=list)  # e.g. ["Monday", "Wednesday", "Friday"]
     lectures: List[LectureSlot] = Field(default_factory=list)
+    date_overrides: Dict[str, List[LectureSlot]] = Field(default_factory=dict)  # { "YYYY-MM-DD": [LectureSlot, ...] }
     status: Optional[str] = "Active"
     remarks: Optional[str] = None
     created_by: Optional[str] = None

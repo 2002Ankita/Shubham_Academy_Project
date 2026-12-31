@@ -11,7 +11,7 @@ import Input from '../../components/common/Input';
 import { useAuth } from '../../hooks/useAuth';
 import { toast } from 'react-toastify';
 import { formatStudentBatchDisplay } from '../../config/branchBatchConfig';
-import { getAdmissionConfirmUrl, buildAdmissionConfirmationMessage } from '../../utils/admissionTerms';
+import { getAdmissionConfirmUrl, buildAdmissionConfirmationMessage, buildAbhishekTradersBooksMessage } from '../../utils/admissionTerms';
 import {
   ArrowLeft,
   GraduationCap,
@@ -626,6 +626,17 @@ export default function StudentDetails() {
                       style={{ fontSize: '0.72rem' }}
                     >
                       💬 WA Mother
+                    </a>
+                  )}
+                  {(student.father_mobile || student.fatherPhone || student.parent_mobile) && (
+                    <a
+                      href={`https://wa.me/${((student.father_mobile || student.fatherPhone || student.parent_mobile).replace(/\D/g, '').length === 10 ? '91' : '') + (student.father_mobile || student.fatherPhone || student.parent_mobile).replace(/\D/g, '')}?text=${encodeURIComponent(buildAbhishekTradersBooksMessage(student, 'Father'))}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn btn-warning text-dark btn-sm py-1 px-2 fw-semibold"
+                      style={{ fontSize: '0.72rem' }}
+                    >
+                      📚 WA Books (Abhishek Traders)
                     </a>
                   )}
                 </div>

@@ -89,6 +89,14 @@ a:hover {
   font-size: 0.875rem;
 }
 
+.sa-time-select {
+  padding: 0.28rem 1.3rem 0.28rem 0.38rem !important;
+  background-position: right 0.28rem center !important;
+  background-size: 10px 10px !important;
+  font-size: 0.75rem !important;
+  min-width: 0;
+}
+
 .form-control:focus, .form-select:focus {
   border-color: var(--sa-primary-red);
   box-shadow: 0 0 0 0.2rem rgba(169, 31, 31, 0.15);

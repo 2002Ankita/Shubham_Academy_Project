@@ -77,6 +77,9 @@ async def get_accounts_summary_endpoint(
     for the Accounts dashboard across all academic years, including full calendar month breakdown.
     """
     current_user = await get_current_user(token)
+    role_norm = (getattr(current_user, "role", "") or "").lower().replace("-", "_")
+    if role_norm not in ["super_admin", "admin", "accounts_admin"]:
+        raise HTTPException(status_code=403, detail="Access denied: Accounts summary is restricted to Admin and Super Admin.")
     norm_branch = normalize_branch(branch or current_user.branch)
     
     import re
@@ -541,7 +544,10 @@ async def get_database_credentials_endpoint(
     """
     Returns the branch accounts credentials stored in the MongoDB 'branch_accounts' collection.
     """
-    await get_current_user(token)
+    current_user = await get_current_user(token)
+    role_norm = (getattr(current_user, "role", "") or "").lower().replace("-", "_")
+    if role_norm not in ["super_admin", "admin"]:
+        raise HTTPException(status_code=403, detail="Only Super Admin and Admin can view branch accounts metadata.")
     from app.core.accounts_config import ensure_branch_accounts_in_db
     await ensure_branch_accounts_in_db()
     
@@ -552,7 +558,7 @@ async def get_database_credentials_endpoint(
             "id": str(a.id),
             "branch": a.branch,
             "accounts_id": a.accounts_id,
-            "password": a.password,
+            "has_password": bool(a.password),
             "role": a.role,
             "updated_at": a.updated_at.isoformat() if a.updated_at else None,
             "database_collection": "branch_accounts",

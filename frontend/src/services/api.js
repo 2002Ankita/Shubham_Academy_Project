@@ -19,17 +19,12 @@ const api = axios.create({
 });
 
 api.interceptors.request.use((config) => {
-  let token = localStorage.getItem('accessToken');
-  if (!token) {
-    // Development fallback to avoid unauthenticated rejections
-    token = 'mock_token_admin';
-    try {
-      localStorage.setItem('accessToken', token);
-    } catch (_) {}
-  }
+  const token = localStorage.getItem('accessToken');
   if (token) {
     const cleanToken = token.trim().replace(/^Bearer\s+/i, '');
-    config.headers.Authorization = `Bearer ${cleanToken}`;
+    if (cleanToken && !cleanToken.toLowerCase().startsWith('mock_token')) {
+      config.headers.Authorization = `Bearer ${cleanToken}`;
+    }
   }
   return config;
 }, (error) => {
@@ -52,37 +47,15 @@ api.interceptors.response.use(
       }
     }
 
-    // 2. Authentication 401 recovery
-    if (error.response && error.response.status === 401 && originalRequest && !originalRequest._retry) {
-      originalRequest._retry = true;
-      try {
-        const savedUserStr = localStorage.getItem('user');
-        const savedUser = savedUserStr ? JSON.parse(savedUserStr) : null;
-        const targetEmail = savedUser?.email || 'admin@shubham.edu';
-
-        const loginRes = await axios.post(`${api.defaults.baseURL}/auth/login`, {
-          email: targetEmail,
-          password: 'password123'
-        });
-
-        const newToken = loginRes.data?.access_token || loginRes.data?.accessToken;
-        if (newToken) {
-          localStorage.setItem('accessToken', newToken);
-          originalRequest.headers.Authorization = `Bearer ${newToken}`;
-          return api(originalRequest);
-        }
-      } catch (refreshErr) {
-        console.warn('Auto token renewal failed:', refreshErr?.message);
-      }
-
-      // If token renewal fails and not in dev mock mode, clear session
-      const token = localStorage.getItem('accessToken');
-      if (token && !token.startsWith('mock_token')) {
-        localStorage.removeItem('accessToken');
-        localStorage.removeItem('user');
-        if (window.location.pathname !== '/login') {
-          window.location.href = '/login';
-        }
+    // 2. Authentication 401 handling: clear session and redirect to /login (never auto-login)
+    const reqUrl = String(originalRequest?.url || '');
+    const isAuthAttempt = reqUrl.includes('/auth/login') || reqUrl.includes('/auth/token') || reqUrl.includes('/auth/register');
+    if (error.response && error.response.status === 401 && !isAuthAttempt) {
+      localStorage.removeItem('accessToken');
+      localStorage.removeItem('user');
+      localStorage.removeItem('student_profile_data');
+      if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
+        window.location.href = '/login';
       }
     }
     return Promise.reject(error);

@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field
-from typing import Optional, List
+from typing import Optional, List, Dict
 from datetime import datetime
 
 
@@ -71,7 +71,9 @@ class LectureScheduleCreate(BaseModel):
     batch: Optional[str] = None
     from_date: str
     to_date: str
+    days: Optional[List[str]] = None
     lectures: List[LectureSlotSchema] = Field(..., min_length=1)
+    date_overrides: Optional[Dict[str, List[LectureSlotSchema]]] = None
     status: Optional[str] = "Active"
     remarks: Optional[str] = None
 
@@ -84,8 +86,16 @@ class LectureScheduleUpdate(BaseModel):
     batch: Optional[str] = None
     from_date: Optional[str] = None
     to_date: Optional[str] = None
+    days: Optional[List[str]] = None
     lectures: Optional[List[LectureSlotSchema]] = None
+    date_overrides: Optional[Dict[str, List[LectureSlotSchema]]] = None
     status: Optional[str] = None
+    remarks: Optional[str] = None
+
+
+class DateOverrideRequest(BaseModel):
+    date: str  # YYYY-MM-DD
+    lectures: List[LectureSlotSchema] = Field(..., min_length=1)
     remarks: Optional[str] = None
 
 
@@ -98,7 +108,9 @@ class LectureScheduleResponse(BaseModel):
     batch: Optional[str] = None
     from_date: str
     to_date: str
+    days: Optional[List[str]] = Field(default_factory=list)
     lectures: List[LectureSlotSchema] = []
+    date_overrides: Dict[str, List[LectureSlotSchema]] = Field(default_factory=dict)
     status: Optional[str] = "Active"
     remarks: Optional[str] = None
     created_by: Optional[str] = None

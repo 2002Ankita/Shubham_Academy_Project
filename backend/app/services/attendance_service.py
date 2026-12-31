@@ -137,8 +137,12 @@ async def mark_attendance(attendance_in: AttendanceCreate) -> Attendance:
     teacher = None
     if attendance_in.student_id:
         student = await resolve_student(str(attendance_in.student_id))
+        if not student:
+            raise HTTPException(status_code=404, detail=f"Student not found: {attendance_in.student_id}")
     if attendance_in.teacher_id:
         teacher = await resolve_teacher(str(attendance_in.teacher_id))
+        if not teacher:
+            raise HTTPException(status_code=404, detail=f"Teacher not found: {attendance_in.teacher_id}")
         
     # Inherit branch, academic_batch, session from student admission profile
     b_branch = attendance_in.branch or (student.branch if student else None)
@@ -960,10 +964,13 @@ async def update_attendance_record(record_id: str, data: dict) -> dict:
         record.total_hours = data["total_hours"]
 
     await record.save()
-    res = record.model_dump()
+    res = record.model_dump(exclude={"student", "teacher"})
     res["id"] = str(record.id)
+    if record.student:
+        s_id = record.student.id if hasattr(record.student, "id") else (record.student.ref.id if hasattr(record.student, "ref") else None)
+        res["student_id"] = str(s_id) if s_id else ""
     if record.teacher:
-        t_id = record.teacher.id if hasattr(record.teacher, "id") else getattr(record.teacher.ref, "id", None)
+        t_id = record.teacher.id if hasattr(record.teacher, "id") else (record.teacher.ref.id if hasattr(record.teacher, "ref") else None)
         res["teacher_id"] = str(t_id) if t_id else ""
     if record.date:
         res["date"] = record.date.replace(tzinfo=timezone.utc).isoformat()

@@ -342,6 +342,31 @@ export const curriculumService = {
   deleteLectureSchedule: async (id) => {
     const res = await api.delete(`/daily-activities/schedules/${id}`);
     return res.data;
+  },
+
+  getScheduleSubjects: async () => {
+    const res = await api.get('/daily-activities/schedules/subjects');
+    return Array.isArray(res.data) ? res.data : [];
+  },
+
+  getScheduleTeachers: async (params = {}) => {
+    const res = await api.get('/daily-activities/schedules/teachers', { params });
+    return Array.isArray(res.data) ? res.data : [];
+  },
+
+  getEffectiveSchedules: async (params = {}) => {
+    const res = await api.get('/daily-activities/schedules/effective', { params });
+    return res.data || { date: params.date || '', schedules: [], lectures: [] };
+  },
+
+  setScheduleDateOverride: async (id, data) => {
+    const res = await api.put(`/daily-activities/schedules/${id}/date-override`, data);
+    return res.data;
+  },
+
+  deleteScheduleDateOverride: async (id, overrideDate) => {
+    const res = await api.delete(`/daily-activities/schedules/${id}/date-override/${overrideDate}`);
+    return res.data;
   }
 };
 

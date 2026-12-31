@@ -1211,6 +1211,30 @@ async def save_branch_upi_scanner(scanner_in: BranchUpiScannerCreate, user_name:
 
 async def create_offline_fee_request(req_in: OfflineFeeRequestCreate) -> OfflineFeeRequestResponse:
     norm_branch = normalize_branch_name(req_in.branch)
+    # Prevent duplicate pending offline requests for the same student/amount/reference
+    if req_in.cheque_number and str(req_in.cheque_number).strip():
+        dup = await OfflineFeeRequest.find_one(
+            OfflineFeeRequest.student_id == req_in.student_id,
+            OfflineFeeRequest.cheque_number == str(req_in.cheque_number).strip(),
+            OfflineFeeRequest.status == "PENDING"
+        )
+        if dup:
+            raise HTTPException(
+                status_code=409,
+                detail=f"Duplicate request prevented: reference '{req_in.cheque_number}' is already pending verification."
+            )
+    dup_same = await OfflineFeeRequest.find_one(
+        OfflineFeeRequest.student_id == req_in.student_id,
+        OfflineFeeRequest.amount == req_in.amount,
+        OfflineFeeRequest.payment_mode == req_in.payment_mode,
+        OfflineFeeRequest.notes == req_in.notes,
+        OfflineFeeRequest.status == "PENDING"
+    )
+    if dup_same:
+        raise HTTPException(
+            status_code=409,
+            detail="A matching offline fee request for this student and amount is already pending verification."
+        )
     req = OfflineFeeRequest(
         student_id=req_in.student_id,
         student_name=req_in.student_name,
@@ -1308,29 +1332,9 @@ async def verify_offline_fee_request(
         raise HTTPException(status_code=404, detail="Offline fee request not found")
 
     if req.status == "APPROVED":
-        return OfflineFeeRequestResponse(
-            id=str(req.id),
-            student_id=req.student_id,
-            student_name=req.student_name,
-            roll_number=req.roll_number,
-            branch=req.branch,
-            batch=req.batch,
-            standard=req.standard,
-            amount=req.amount,
-            payment_mode=req.payment_mode,
-            cheque_number=req.cheque_number,
-            bank_name=req.bank_name,
-            cheque_date=req.cheque_date,
-            depositor_name=req.depositor_name,
-            notes=req.notes,
-            collected_by_faculty=req.collected_by_faculty,
-            status=req.status,
-            receipt_no=req.receipt_no,
-            admin_remarks=req.admin_remarks,
-            created_at=req.created_at,
-            verified_at=req.verified_at,
-            verified_by=req.verified_by
-        )
+        raise HTTPException(status_code=409, detail="This payment request has already been approved.")
+    if req.status == "REJECTED":
+        raise HTTPException(status_code=400, detail="Cannot verify a rejected payment request.")
 
     # Collect fee through official add_fee_payment
     amount_to_collect = verified_amount if verified_amount and verified_amount > 0 else req.amount
@@ -1368,22 +1372,9 @@ async def verify_offline_fee_request(
     )
     
     receipt_no = f"REC-{str(req.id)[-6:].upper()}"
-    try:
-        payment_res = await add_fee_payment(fee_in)
-        if payment_res and 'id' in payment_res:
-            receipt_no = f"REC-{payment_res['id'][-6:].upper()}"
-    except Exception as fee_err:
-        print(f"Offline fee payment notice: {fee_err}")
-        # Direct student balance update fallback if add_fee_payment encountered strict constraint
-        if student_obj:
-            try:
-                curr_paid = float(getattr(student_obj, "paid_fees", 0.0) or 0.0)
-                tot_fee = float(getattr(student_obj, "total_fees", 0.0) or 0.0)
-                student_obj.paid_fees = curr_paid + amount_to_collect
-                student_obj.remaining_fees = max(0.0, tot_fee - student_obj.paid_fees)
-                await student_obj.save()
-            except Exception as e2:
-                print(f"Direct student fee fallback notice: {e2}")
+    payment_res = await add_fee_payment(fee_in)
+    if payment_res and "id" in payment_res:
+        receipt_no = f"REC-{payment_res['id'][-6:].upper()}"
     
     req.status = "APPROVED"
     req.receipt_no = receipt_no

@@ -446,13 +446,15 @@ class NotificationProviderService:
         date_str: str,
         marks_obtained: Any,
         max_marks: Any,
+        branch: str = "",
     ) -> Dict[str, Any]:
-        """Template 56396: test_marks_notification ({{1}}..{{7}})."""
-        template_id = (
-            os.getenv("FAST2SMS_TEMPLATE_TEST_MARKS_ID", "").strip()
-            or getattr(settings, "FAST2SMS_TEMPLATE_TEST_MARKS_ID", "")
-            or "56396"
-        )
+        """
+        Send test marks WhatsApp notification safely without wrong branch footer.
+        - Uses FAST2SMS_TEMPLATE_TEST_MARKS_GENERIC_ID (8 vars including {{8}}=Branch) when configured.
+        - For Mangalwar Peth: uses FAST2SMS_TEMPLATE_TEST_MARKS_MP_ID (7 vars) if configured;
+          otherwise blocks template 56396 because its approved Meta footer hardcodes 'Tarabai Park Branch'.
+        - For Tarabai Park (or unspecified): uses approved template 56396.
+        """
         m_obt = (
             str(int(marks_obtained))
             if isinstance(marks_obtained, (int, float)) and float(marks_obtained).is_integer()
@@ -463,18 +465,57 @@ class NotificationProviderService:
             if isinstance(max_marks, (int, float)) and float(max_marks).is_integer()
             else str(max_marks)
         )
+        base_vars = [
+            standard,
+            student_name,
+            subject,
+            topic_name,
+            date_str,
+            m_obt,
+            m_max,
+        ]
+        generic_id = (
+            os.getenv("FAST2SMS_TEMPLATE_TEST_MARKS_GENERIC_ID", "").strip()
+            or getattr(settings, "FAST2SMS_TEMPLATE_TEST_MARKS_GENERIC_ID", "")
+        )
+        if generic_id:
+            return await self.send_fast2sms_whatsapp_template(
+                numbers=numbers,
+                message_id=generic_id,
+                variables=base_vars + [branch or "Shubham Academy"],
+            )
+
+        is_mangalwar = "mangal" in str(branch or "").lower()
+        mp_id = (
+            os.getenv("FAST2SMS_TEMPLATE_TEST_MARKS_MP_ID", "").strip()
+            or getattr(settings, "FAST2SMS_TEMPLATE_TEST_MARKS_MP_ID", "")
+        )
+        if is_mangalwar:
+            if mp_id:
+                return await self.send_fast2sms_whatsapp_template(
+                    numbers=numbers,
+                    message_id=mp_id,
+                    variables=base_vars,
+                )
+            return {
+                "success": False,
+                "status": "blocked_branch_mismatch",
+                "message": (
+                    "Blocked sending template 56396 to Mangalwar Peth student because its approved footer "
+                    "hardcodes 'Tarabai Park Branch'. Configure FAST2SMS_TEMPLATE_TEST_MARKS_GENERIC_ID "
+                    "(branch-neutral v2) or FAST2SMS_TEMPLATE_TEST_MARKS_MP_ID in environment variables."
+                ),
+            }
+
+        template_id = (
+            os.getenv("FAST2SMS_TEMPLATE_TEST_MARKS_ID", "").strip()
+            or getattr(settings, "FAST2SMS_TEMPLATE_TEST_MARKS_ID", "")
+            or "56396"
+        )
         return await self.send_fast2sms_whatsapp_template(
             numbers=numbers,
             message_id=template_id,
-            variables=[
-                standard,
-                student_name,
-                subject,
-                topic_name,
-                date_str,
-                m_obt,
-                m_max,
-            ],
+            variables=base_vars,
         )
 
     async def send_early_leave_whatsapp(

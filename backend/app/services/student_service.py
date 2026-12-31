@@ -436,15 +436,22 @@ async def create_student(student_in: Any, current_user: Optional[User] = None) -
         raw_branch, raw_batch, raw_academic_batch, raw_session
     )
 
-    # Parse and normalize Institution / Center Type per branch:
-    # Tarabai Park -> "Shubham Academy", "Shubham Coaching Classes"
-    # Mangalvar Peth -> "Shubham Tutorial", "Shubham Academy"
-    raw_center_type = (
-        data.get("center_type") or data.get("centerType") or
-        data.get("institution_name") or data.get("institutionName") or
-        data.get("sub_branch") or data.get("subBranch")
-    )
-    norm_center_type = normalize_center_type(raw_center_type, norm_branch)
+    # Parse and enforce strict canonical Institution / Firm mapping per Branch + Standard/Session:
+    # Tarabai Park 11th        -> Shubham Coaching Classes (SHUBHAM_COACHING_TP)
+    # Tarabai Park 12th        -> Shubham Academy (SHUBHAM_ACADEMY_TP)
+    # Mangalwar Peth Morning   -> Shubham Tutorial (SHUBHAM_TUTORIAL_MP)
+    # Mangalwar Peth Afternoon -> Shubham Academy (SHUBHAM_ACADEMY_MP)
+    from app.core.firms import derive_canonical_firm
+    canonical_firm_obj = derive_canonical_firm(norm_branch, norm_std, norm_session)
+    if canonical_firm_obj:
+        norm_center_type = canonical_firm_obj["firm_name"]
+    else:
+        raw_center_type = (
+            data.get("center_type") or data.get("centerType") or
+            data.get("institution_name") or data.get("institutionName") or
+            data.get("sub_branch") or data.get("subBranch")
+        )
+        norm_center_type = normalize_center_type(raw_center_type, norm_branch)
 
     try:
         validate_branch_batch_selection(norm_branch, norm_batch, norm_session)
@@ -892,15 +899,21 @@ async def create_student(student_in: Any, current_user: Optional[User] = None) -
         initial_target_adm = admissions_list[0] if admissions_list else None
         raw_init_firm_code = data.get("initial_fee_firm_code") or data.get("initialFeeFirmCode")
         raw_init_firm_name = data.get("initial_fee_firm_name") or data.get("initialFeeFirmName")
-        init_firm = resolve_firm(
-            firm_code=raw_init_firm_code,
-            firm_name=raw_init_firm_name,
-            branch=norm_branch,
-            standard=initial_target_adm.standard if initial_target_adm else norm_std,
-            session=norm_session,
-            account_type=student.center_type,
-            allow_fallback=True,
+        init_std_val = initial_target_adm.standard if initial_target_adm else norm_std
+        # Prefer explicit firm_code override if provided; otherwise enforce canonical firm from Branch + Standard/Session
+        init_firm = resolve_firm(firm_code=raw_init_firm_code) if raw_init_firm_code else derive_canonical_firm(
+            norm_branch, init_std_val, norm_session
         )
+        if not init_firm:
+            init_firm = resolve_firm(
+                firm_code=raw_init_firm_code,
+                firm_name=raw_init_firm_name,
+                branch=norm_branch,
+                standard=init_std_val,
+                session=norm_session,
+                account_type=student.center_type,
+                allow_fallback=True,
+            )
         if init_firm and current_user:
             u_role_init = (getattr(current_user, "role", "") or "").upper().replace("-", "_")
             u_br_init = normalize_branch_canonical(getattr(current_user, "branch", None))

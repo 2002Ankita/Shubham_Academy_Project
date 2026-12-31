@@ -46,6 +46,10 @@ services:
         value: "55836"
       - key: FAST2SMS_TEMPLATE_TEST_MARKS_ID
         value: "56396"
+      - key: FAST2SMS_TEMPLATE_TEST_MARKS_GENERIC_ID
+        sync: false
+      - key: FAST2SMS_TEMPLATE_TEST_MARKS_MP_ID
+        sync: false
       - key: FAST2SMS_TEMPLATE_EARLY_LEAVE_ID
         value: "56394"
       - key: FAST2SMS_TEMPLATE_FULL_FEE_ID

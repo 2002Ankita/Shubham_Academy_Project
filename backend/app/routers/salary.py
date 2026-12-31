@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from typing import List
 from app.schemas.salary import SalaryPaymentResponse, SalaryUpdateRequest, SalaryDisburseRequest, FirmTeacherSalaryCreate
 from app.services.salary_service import (
@@ -14,9 +14,15 @@ from app.routers.auth import oauth2_scheme
 
 router = APIRouter(prefix="/salary", tags=["Salary"])
 
+def _require_salary_admin(user):
+    role_norm = (getattr(user, "role", "") or "").lower().replace("-", "_")
+    if role_norm not in ["super_admin", "admin", "accounts_admin"]:
+        raise HTTPException(status_code=403, detail="Access denied: Salary management is restricted to Admin and Super Admin.")
+
 @router.get("", response_model=List[SalaryPaymentResponse])
 async def list_salaries(branch: str = None, token: str = Depends(oauth2_scheme)):
     current_user = await get_current_user(token)
+    _require_salary_admin(current_user)
     return await get_all_salaries(branch=branch, current_user=current_user)
 
 @router.get("/me", response_model=List[SalaryPaymentResponse])
@@ -27,11 +33,13 @@ async def list_my_salaries(token: str = Depends(oauth2_scheme)):
 @router.post("/firm-payment", response_model=SalaryPaymentResponse)
 async def create_firm_salary_endpoint(req: FirmTeacherSalaryCreate, token: str = Depends(oauth2_scheme)):
     current_user = await get_current_user(token)
+    _require_salary_admin(current_user)
     return await create_firm_teacher_salary_payment(req, current_user=current_user)
 
 @router.put("/{id}", response_model=SalaryPaymentResponse)
 async def update_salary_endpoint(id: str, req: SalaryUpdateRequest, token: str = Depends(oauth2_scheme)):
-    await get_current_user(token)
+    current_user = await get_current_user(token)
+    _require_salary_admin(current_user)
     return await update_salary(
         id,
         req.baseSalary,
@@ -55,6 +63,7 @@ async def update_salary_endpoint(id: str, req: SalaryUpdateRequest, token: str =
 @router.post("/disburse/{id}", response_model=SalaryPaymentResponse)
 async def disburse_salary_endpoint(id: str, req: SalaryDisburseRequest = None, token: str = Depends(oauth2_scheme)):
     current_user = await get_current_user(token)
+    _require_salary_admin(current_user)
     amount = req.amount if req else None
     payment_mode = req.paymentMode if req and req.paymentMode else "Online"
     account_type = req.accountType if req else None
@@ -78,6 +87,7 @@ async def disburse_salary_endpoint(id: str, req: SalaryDisburseRequest = None, t
 
 @router.post("/generate/{month}")
 async def generate_salaries_endpoint(month: str, token: str = Depends(oauth2_scheme)):
-    await get_current_user(token)
+    current_user = await get_current_user(token)
+    _require_salary_admin(current_user)
     await generate_monthly_salaries(month)
     return {"message": f"Drafts generated for {month}"}

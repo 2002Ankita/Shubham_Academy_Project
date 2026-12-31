@@ -42,7 +42,7 @@ export default function Modal({
       style={{ backgroundColor: 'rgba(37, 37, 37, 0.65)', backdropFilter: 'blur(3px)', zIndex: 1060 }}
     >
       <div
-        className={`modal-dialog modal-dialog-centered ${getSizeClass()}`}
+        className={`modal-dialog modal-dialog-centered modal-dialog-scrollable ${getSizeClass()}`}
         style={maxWidth ? { maxWidth } : undefined}
       >
         <div className="modal-content sa-card border-0 shadow-lg">

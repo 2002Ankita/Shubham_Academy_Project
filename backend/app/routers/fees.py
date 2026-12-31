@@ -44,6 +44,11 @@ from app.routers.auth import oauth2_scheme
 
 router = APIRouter(prefix="/fees", tags=["Fees"])
 
+def _require_fee_admin(user):
+    role_norm = (getattr(user, "role", "") or "").upper().replace("-", "_")
+    if role_norm not in ["ADMIN", "SUPER_ADMIN", "ACCOUNTS_ADMIN"]:
+        raise HTTPException(status_code=403, detail="Access denied: Fee administration requires Admin or Super Admin role.")
+
 @router.get("/upi-scanner", response_model=BranchUpiScannerResponse)
 async def get_upi_scanner(branch: Optional[str] = None, token: str = Depends(oauth2_scheme)):
     current_user = await get_current_user(token)
@@ -54,6 +59,7 @@ async def get_upi_scanner(branch: Optional[str] = None, token: str = Depends(oau
 @router.post("/upi-scanner", response_model=BranchUpiScannerResponse)
 async def update_upi_scanner(scanner_in: BranchUpiScannerCreate, token: str = Depends(oauth2_scheme)):
     current_user = await get_current_user(token)
+    _require_fee_admin(current_user)
     user_name = getattr(current_user, "full_name", "Academic Admin")
     return await save_branch_upi_scanner(scanner_in, user_name=user_name)
 
@@ -82,6 +88,7 @@ async def verify_request(
     token: str = Depends(oauth2_scheme)
 ):
     current_user = await get_current_user(token)
+    _require_fee_admin(current_user)
     verifier_name = getattr(current_user, "full_name", "Academic Admin")
     return await verify_offline_fee_request(
         request_id=request_id,
@@ -98,6 +105,7 @@ async def reject_request(
     token: str = Depends(oauth2_scheme)
 ):
     current_user = await get_current_user(token)
+    _require_fee_admin(current_user)
     verifier_name = getattr(current_user, "full_name", "Academic Admin")
     return await reject_offline_fee_request(
         request_id=request_id,
@@ -107,7 +115,8 @@ async def reject_request(
 
 @router.post("/structures", response_model=FeeStructureResponse)
 async def add_fee_structure(structure_in: FeeStructureCreate, token: str = Depends(oauth2_scheme)):
-    await get_current_user(token)
+    current_user = await get_current_user(token)
+    _require_fee_admin(current_user)
     return await create_fee_structure(structure_in)
 
 @router.get("/structures", response_model=List[FeeStructureResponse])
@@ -121,22 +130,26 @@ async def list_fee_structures(branch: Optional[str] = None, token: str = Depends
 
 @router.put("/structures/{structure_id}", response_model=FeeStructureResponse)
 async def edit_fee_structure(structure_id: str, structure_in: FeeStructureUpdate, token: str = Depends(oauth2_scheme)):
-    await get_current_user(token)
+    current_user = await get_current_user(token)
+    _require_fee_admin(current_user)
     return await update_fee_structure(structure_id, structure_in)
 
 @router.delete("/structures/{structure_id}")
 async def remove_fee_structure(structure_id: str, token: str = Depends(oauth2_scheme)):
-    await get_current_user(token)
+    current_user = await get_current_user(token)
+    _require_fee_admin(current_user)
     return await delete_fee_structure(structure_id)
 
 @router.post("/structures/seed-defaults")
 async def seed_fee_structures(token: str = Depends(oauth2_scheme)):
-    await get_current_user(token)
+    current_user = await get_current_user(token)
+    _require_fee_admin(current_user)
     return await seed_default_fee_structures()
 
 @router.post("", response_model=FeePaymentResponse)
 async def collect_fee(payment_in: FeePaymentCreate, token: str = Depends(oauth2_scheme)):
     current_user = await get_current_user(token)
+    _require_fee_admin(current_user)
     return await add_fee_payment(payment_in, current_user=current_user)
 
 @router.get("", response_model=List[FeePaymentResponse])

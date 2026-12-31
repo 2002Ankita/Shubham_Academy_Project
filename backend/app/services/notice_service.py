@@ -66,7 +66,9 @@ async def get_notices(
 
         # For student role: exclude faculty-only notices and restrict student-specific notices
         if user_role == "student":
-            if any("teacher" in a and "student" not in a and "all" not in a for a in n_aud_list):
+            has_student_or_all = any("student" in a or "all" in a for a in n_aud_list)
+            has_teacher_or_admin_only = any(("teacher" in a or "super_admin" in a or a == "admin") for a in n_aud_list)
+            if has_teacher_or_admin_only and not has_student_or_all:
                 continue
             if n_stu_id or n_stu_name:
                 id_ok = bool(n_stu_id and (str(n_stu_id) == str(stu_id_str) or str(n_stu_id).lower() == str(stu_roll_str) or (current_user and str(n_stu_id) == str(current_user.id))))

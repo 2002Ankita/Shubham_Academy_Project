@@ -168,6 +168,34 @@ def get_firm(firm_code: Optional[str]) -> Optional[Dict[str, Any]]:
     return FIRM_BY_CODE.get(str(firm_code).strip().upper())
 
 
+def derive_canonical_firm(
+    branch: Optional[str],
+    standard: Optional[str] = None,
+    session: Optional[str] = None,
+) -> Optional[Dict[str, Any]]:
+    """
+    Derive the strict canonical firm from Branch + Standard/Session:
+      - Mangalwar Peth Morning   -> SHUBHAM_TUTORIAL_MP
+      - Mangalwar Peth Afternoon -> SHUBHAM_ACADEMY_MP
+      - Tarabai Park 11th        -> SHUBHAM_COACHING_TP
+      - Tarabai Park 12th        -> SHUBHAM_ACADEMY_TP
+    """
+    br = normalize_branch_canonical(branch)
+    std_short = normalize_standard_short(standard)
+    sess_low = str(session or "").strip().lower()
+    if br == "Mangalvar Peth":
+        if "after" in sess_low or "evening" in sess_low or "pm" in sess_low:
+            return FIRM_BY_CODE["SHUBHAM_ACADEMY_MP"]
+        return FIRM_BY_CODE["SHUBHAM_TUTORIAL_MP"]
+    if br == "Tarabai Park":
+        if std_short == "11th":
+            return FIRM_BY_CODE["SHUBHAM_COACHING_TP"]
+        if std_short == "12th":
+            return FIRM_BY_CODE["SHUBHAM_ACADEMY_TP"]
+        return FIRM_BY_CODE["SHUBHAM_COACHING_TP"]
+    return None
+
+
 def resolve_firm(
     firm_code: Optional[str] = None,
     firm_name: Optional[str] = None,

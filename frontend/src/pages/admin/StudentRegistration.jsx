@@ -2406,9 +2406,9 @@ export default function StudentRegistration() {
               </div>
 
               <div className="d-flex justify-content-between border-bottom pb-2">
-                <span className="text-muted">Gross Total (Tuition + Books):</span>
+                <span className="text-muted">Tuition Fee (Gross):</span>
                 <span className="fw-bold text-sa-charcoal">
-                  ₹{(Number(formData.originalFees || formData.totalFees || 0) + (Number(formData.booksFeeTotal) || Number(formData.booksFeePaid) || 0)).toLocaleString()}
+                  ₹{Number(formData.originalFees || formData.totalFees || 0).toLocaleString('en-IN')}
                 </span>
               </div>
 
@@ -2416,7 +2416,7 @@ export default function StudentRegistration() {
                 <div className="d-flex justify-content-between border-bottom pb-2">
                   <span className="text-muted">Recommended Discount:</span>
                   <span className="fw-bold text-success">
-                    -₹{Number(formData.discountAmount).toLocaleString()}
+                    -₹{Number(formData.discountAmount).toLocaleString('en-IN')}
                     <span className="badge bg-warning-subtle text-warning ms-1" style={{ fontSize: '0.7rem' }}>
                       Pending Approval
                     </span>
@@ -2425,37 +2425,62 @@ export default function StudentRegistration() {
               )}
 
               <div className="d-flex justify-content-between border-bottom pb-2">
-                <span className="text-muted">Net Payable (Course + Books):</span>
+                <span className="text-muted">Tuition Net Payable:</span>
                 <span className="fw-bold text-sa-charcoal">
-                  ₹{(Number(formData.totalFees || 0) + (Number(formData.booksFeeTotal) || Number(formData.booksFeePaid) || 0)).toLocaleString()}
+                  ₹{Number(formData.totalFees || 0).toLocaleString('en-IN')}
                 </span>
               </div>
 
               <div className="d-flex justify-content-between border-bottom pb-2">
-                <span className="text-muted">Total Paid (Tuition + Books):</span>
-                <span className="fw-bold text-success">
-                  ₹{(Number(formData.paidFees || 0) + (Number(formData.booksFeePaid) || 0)).toLocaleString()}
+                <span className="text-muted">Tuition Paid / Remaining:</span>
+                <span>
+                  <strong className="text-success">₹{Number(formData.paidFees || 0).toLocaleString('en-IN')}</strong>
+                  {' / '}
+                  <strong className="text-danger">₹{Number(formData.remainingFees || 0).toLocaleString('en-IN')}</strong>
+                </span>
+              </div>
+
+              {/* Separate Books Fee Box — Abhishek Traders */}
+              <div className="p-2.5 rounded-3 border" style={{ backgroundColor: '#FFFBEB', borderColor: '#FDE68A' }}>
+                <div className="fw-bold text-warning-emphasis small mb-1.5">
+                  📚 Books Fee — Abhishek Traders (Separate)
+                </div>
+                <div className="d-flex justify-content-between small py-0.5">
+                  <span className="text-muted">Books Total:</span>
+                  <span className="fw-bold text-dark">
+                    ₹{Number(formData.booksFeeTotal || formData.booksFeePaid || 0).toLocaleString('en-IN')}
+                  </span>
+                </div>
+                <div className="d-flex justify-content-between small py-0.5">
+                  <span className="text-muted">Books Paid:</span>
+                  <span className="fw-bold text-success">
+                    ₹{Number(formData.booksFeePaid || 0).toLocaleString('en-IN')}
+                  </span>
+                </div>
+                <div className="d-flex justify-content-between small py-0.5">
+                  <span className="text-muted">Books Remaining:</span>
+                  <span className="fw-bold text-danger">
+                    ₹{Math.max(0, (Number(formData.booksFeeTotal) || Number(formData.booksFeePaid) || 0) - (Number(formData.booksFeePaid) || 0)).toLocaleString('en-IN')}
+                  </span>
+                </div>
+              </div>
+
+              <div className="d-flex justify-content-between border-bottom pb-2">
+                <span className="text-muted">Combined Total (Tuition + Books):</span>
+                <span className="fw-bold text-sa-charcoal">
+                  ₹{(Number(formData.totalFees || 0) + (Number(formData.booksFeeTotal) || Number(formData.booksFeePaid) || 0)).toLocaleString('en-IN')}
                 </span>
               </div>
 
               <div className="d-flex justify-content-between border-bottom pb-2">
-                <span className="text-muted">Total Remaining Balance:</span>
+                <span className="text-muted">Combined Remaining Balance:</span>
                 <span className="fw-bold text-danger">
                   ₹{(
                     Number(formData.remainingFees || 0) +
                     Math.max(0, (Number(formData.booksFeeTotal) || Number(formData.booksFeePaid) || 0) - (Number(formData.booksFeePaid) || 0))
-                  ).toLocaleString()}
+                  ).toLocaleString('en-IN')}
                 </span>
               </div>
-
-              {(Number(formData.booksFeeTotal) > 0 || Number(formData.booksFeePaid) > 0) && (
-                <div className="d-flex justify-content-between border-bottom pb-2">
-                  <span className="text-muted">Books Fee (Abhishek Traders):</span>
-                  <span className="fw-bold text-warning-emphasis">
-                    ₹{Number(formData.booksFeePaid || 0).toLocaleString()} / ₹{Number(formData.booksFeeTotal || formData.booksFeePaid || 0).toLocaleString()}
-                  </span>
-                </div>
-              )}
 
               <div className="d-flex justify-content-between border-bottom pb-2">
                 <span className="text-muted">Default Password:</span>

@@ -129,12 +129,12 @@ async def generate_excel_export(module: str, current_user: User, branch_filter: 
             paid_f = float(s.paid_fees or 0)
             bal = max(0.0, total_f - paid_f)
             rows.append([
-                s.roll_number or s.student_id or "N/A",
-                s.name or "N/A",
+                getattr(s, "student_id", None) or str(s.id),
+                getattr(s, "full_name", None) or "N/A",
                 s.standard or "General",
-                s.academic_batch or "Regular",
+                s.academic_batch or s.batch or "Regular",
                 s.branch or "Tarabai Park",
-                s.parent_mobile or s.contact_number or "N/A",
+                s.parent_mobile or s.father_mobile or s.mobile_number or "N/A",
                 total_f,
                 paid_f,
                 bal,
@@ -142,21 +142,29 @@ async def generate_excel_export(module: str, current_user: User, branch_filter: 
             ])
 
     elif module.lower() in ["fees", "fee"]:
-        headers = ["Receipt ID", "Student Name", "Roll Number", "Campus Branch", "Amount Paid (₹)", "Payment Mode", "Date", "Fee Head", "Remarks"]
+        headers = ["Receipt ID", "Student Name", "Roll Number", "Campus Branch", "Firm", "Amount Paid (₹)", "Payment Mode", "Date", "Installment", "Remarks"]
         query = {}
         if target_branch:
             query["branch"] = {"$regex": f"^{target_branch}", "$options": "i"}
         payments = await FeePayment.find(query).to_list()
+        all_students = await Student.find_all().to_list()
+        stu_map = {str(st.id): st for st in all_students}
         for p in payments:
+            st_obj = None
+            if getattr(p, "student", None):
+                ref = getattr(p.student, "ref", None)
+                sid = str(getattr(ref, "id", None)) if ref else str(getattr(p.student, "id", ""))
+                st_obj = stu_map.get(sid)
             rows.append([
                 p.transaction_reference or p.receipt_number or str(p.id),
-                p.student_name or "Student",
-                p.roll_number or "N/A",
+                getattr(st_obj, "full_name", None) or getattr(p, "parent_name", None) or "Student",
+                getattr(st_obj, "student_id", None) or "N/A",
                 p.branch or "Kolhapur",
+                getattr(p, "firm_name", None) or getattr(p, "firm_code", None) or "Unassigned",
                 float(p.amount_paid or 0),
                 p.payment_method or "Counter",
                 p.payment_date.strftime("%d-%m-%Y") if p.payment_date else "N/A",
-                p.fee_category or "Tuition Fee",
+                f"#{p.installment_number}" if getattr(p, "installment_number", None) else "—",
                 p.remarks or ""
             ])
 

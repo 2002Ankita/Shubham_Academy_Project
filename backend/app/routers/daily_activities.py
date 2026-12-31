@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
-from typing import List, Optional, Tuple
-from datetime import datetime
+from typing import List, Optional, Tuple, Dict, Any
+from datetime import datetime, timezone, timedelta
 import re
 from bson import ObjectId
 from app.models.daily_activity import DailyActivity, LectureSchedule, LectureSlot
@@ -12,6 +12,7 @@ from app.schemas.daily_activity import (
     LectureScheduleCreate,
     LectureScheduleUpdate,
     LectureScheduleResponse,
+    DateOverrideRequest,
 )
 from app.core.branch_config import normalize_branch, normalize_session, BRANCH_MANGALWAR, SESSIONS
 from fastapi.security import OAuth2PasswordBearer
@@ -443,10 +444,412 @@ async def _check_conflicting_schedule(
             )
 
 
+async def _check_teacher_overlaps(
+    lectures: List[LectureSlot],
+    branch: str,
+    shift: Optional[str],
+    batch: Optional[str],
+    from_date: str,
+    to_date: str,
+    exclude_id: Optional[str] = None,
+    specific_date: Optional[str] = None,
+):
+    """Prevent assigning the same teacher to overlapping lectures across ALL branches, shifts, and batches."""
+    existing_list = await LectureSchedule.find_all().to_list()
+
+    def _teacher_key_matches(slot_a: LectureSlot, slot_b: LectureSlot) -> bool:
+        id_a = (slot_a.lecturer_id or "").strip()
+        id_b = (slot_b.lecturer_id or "").strip()
+        if id_a and id_b:
+            return id_a == id_b
+        name_a = re.sub(r"\s+", " ", (slot_a.lecturer_name or "").strip().lower())
+        name_b = re.sub(r"\s+", " ", (slot_b.lecturer_name or "").strip().lower())
+        return bool(name_a and name_b and name_a == name_b)
+
+    for ex in existing_list:
+        if (ex.status or "Active").lower() in ("inactive", "cancelled", "deleted"):
+            continue
+        if exclude_id and str(ex.id) == str(exclude_id):
+            continue
+
+        # Date window overlap check
+        if specific_date:
+            if not (ex.from_date <= specific_date <= ex.to_date):
+                continue
+            ex_overrides = getattr(ex, "date_overrides", None) or {}
+            ex_slots = ex_overrides.get(specific_date, ex.lectures)
+            conflict_dates = specific_date
+        else:
+            if not (ex.from_date <= to_date and from_date <= ex.to_date):
+                continue
+            ex_slots = ex.lectures
+            conflict_dates = f"{max(from_date, ex.from_date)} to {min(to_date, ex.to_date)}"
+
+        for new_lec in lectures:
+            ns = _parse_time_to_minutes(new_lec.start_time)
+            ne = _parse_time_to_minutes(new_lec.end_time)
+            for ex_lec in (ex_slots or []):
+                if not _teacher_key_matches(new_lec, ex_lec):
+                    continue
+                es = _parse_time_to_minutes(ex_lec.start_time)
+                ee = _parse_time_to_minutes(ex_lec.end_time)
+                if ns < ee and es < ne:
+                    ex_shift_lbl = f" • {ex.shift} Batch" if ex.shift else ""
+                    ex_batch_lbl = f" • {ex.batch}" if ex.batch else ""
+                    raise HTTPException(
+                        status_code=409,
+                        detail=(
+                            f"Teacher conflict: {new_lec.lecturer_name} is already assigned to "
+                            f"{ex.branch}{ex_shift_lbl}{ex_batch_lbl} "
+                            f"({ex_lec.subject or 'Lecture'} • {ex_lec.start_time}–{ex_lec.end_time}) "
+                            f"overlapping with Lecture {new_lec.lecture_number} ({new_lec.start_time}–{new_lec.end_time}) "
+                            f"on {conflict_dates}."
+                        ),
+                    )
+
+
 def _schedule_to_response(sched: LectureSchedule) -> LectureScheduleResponse:
     d = sched.dict(exclude={"id", "_id"})
     d["id"] = str(sched.id)
+    if d.get("date_overrides") is None:
+        d["date_overrides"] = {}
     return LectureScheduleResponse(**d)
+
+
+async def _publish_schedule_notice(
+    sched: LectureSchedule,
+    action: str = "Scheduled",
+    specific_date: Optional[str] = None,
+    override_lectures: Optional[List[LectureSlot]] = None,
+    created_by_user=None,
+):
+    """Automatically push a Batch Schedule notification to Student & Teacher Dashboards (MongoDB Notice)."""
+    try:
+        from app.models.notices import Notice
+
+        slots = override_lectures if override_lectures is not None else (sched.lectures or [])
+        shift_label = f" • {sched.shift} Batch" if sched.shift else ""
+        batch_label = f" • {sched.batch}" if sched.batch else ""
+        days_label = f" • Days: {', '.join(d[:3] for d in sched.days)}" if getattr(sched, "days", None) else ""
+        date_label = specific_date if specific_date else f"{sched.from_date} to {sched.to_date}{days_label}"
+        def _fmt_12h(t_str: str) -> str:
+            try:
+                mins = _parse_time_to_minutes(t_str)
+                h24, m = mins // 60, mins % 60
+                mer = "PM" if h24 >= 12 else "AM"
+                h12 = 12 if (h24 % 12 == 0) else (h24 % 12)
+                return f"{h12:02d}:{m:02d} {mer}"
+            except Exception:
+                return t_str
+
+        lecture_lines = [
+            f"Lec {s.lecture_number}: {_fmt_12h(s.start_time)}–{_fmt_12h(s.end_time)} | {s.subject or 'Lecture'} ({s.lecturer_name})"
+            for s in slots
+        ]
+        summary_text = "\n".join(lecture_lines)
+        notice = Notice(
+            title=f"📅 Batch Schedule {action}: {sched.branch}{shift_label}{batch_label} ({date_label})",
+            content=(
+                f"Batch lecture schedule has been {action.lower()} for {sched.branch}{shift_label}{batch_label} "
+                f"({date_label}).\n\n{summary_text}"
+            ),
+            target_audiences=["STUDENT", "TEACHER", "ADMIN"],
+            category="Batch Schedule",
+            priority="High",
+            branch=sched.branch,
+            batch=f"{sched.batch} ({sched.shift} Batch)" if (sched.batch and sched.shift) else (sched.batch or (f"{sched.shift} Batch" if sched.shift else "All Batches")),
+            target_batches=[sched.batch] if sched.batch else [],
+            standard=sched.standard,
+            created_by=created_by_user,
+        )
+        await notice.insert()
+    except Exception as e:
+        print(f"[ScheduleNotice] Could not create schedule notice: {e}")
+
+
+@router.get("/schedules/subjects", response_model=List[str])
+async def list_schedule_subjects(token: Optional[str] = Depends(oauth2_scheme_optional)):
+    """Dynamically fetch unique subject names from existing MongoDB records (no hardcoded list)."""
+    if token:
+        try:
+            await get_current_user(token)
+        except Exception:
+            pass
+
+    subjects_map: Dict[str, str] = {}
+
+    def _add_subj(raw: Optional[str]):
+        if not raw:
+            return
+        for part in re.split(r"[,/&]+", str(raw)):
+            clean = re.sub(r"\s+", " ", part).strip()
+            if not clean or len(clean) < 2 or clean.lower() in ("all", "general", "none", "n/a", "tbd"):
+                continue
+            key = clean.lower()
+            if key not in subjects_map:
+                subjects_map[key] = clean
+
+    try:
+        tds = await TopicDuration.find_all().to_list()
+        for td in tds:
+            _add_subj(getattr(td, "subject", None))
+    except Exception:
+        pass
+
+    try:
+        from app.models.batch import Batch
+        for b in await Batch.find_all().to_list():
+            _add_subj(getattr(b, "subject", None))
+    except Exception:
+        pass
+
+    try:
+        from app.models.teacher import Teacher
+        for t in await Teacher.find_all().to_list():
+            _add_subj(getattr(t, "subject", None))
+    except Exception:
+        pass
+
+    try:
+        from app.models.marks import Exam
+        for ex in await Exam.find_all().to_list():
+            _add_subj(getattr(ex, "subject", None))
+    except Exception:
+        pass
+
+    try:
+        from app.models.material import Material
+        for m in await Material.find_all().to_list():
+            _add_subj(getattr(m, "subject", None))
+    except Exception:
+        pass
+
+    try:
+        for da in await DailyActivity.find_all().to_list():
+            _add_subj(getattr(da, "subject", None))
+    except Exception:
+        pass
+
+    try:
+        for ls in await LectureSchedule.find_all().to_list():
+            for lec in (ls.lectures or []):
+                _add_subj(getattr(lec, "subject", None))
+    except Exception:
+        pass
+
+    return sorted(subjects_map.values(), key=lambda x: x.lower())
+
+
+@router.get("/schedules/teachers")
+async def list_schedule_teachers(
+    branch: Optional[str] = None,
+    token: Optional[str] = Depends(oauth2_scheme_optional),
+):
+    """Dynamically fetch registered teachers directly from MongoDB."""
+    if token:
+        try:
+            await get_current_user(token)
+        except Exception:
+            pass
+
+    from app.models.teacher import Teacher
+    from app.models.user import User
+
+    teachers = await Teacher.find_all().to_list()
+    results = []
+    for t in teachers:
+        full_name = None
+        email = None
+        if getattr(t, "user", None):
+            try:
+                if hasattr(t.user, "full_name") and t.user.full_name:
+                    full_name = t.user.full_name
+                    email = getattr(t.user, "email", None)
+                else:
+                    uid = t.user.ref.id if hasattr(t.user, "ref") and t.user.ref else getattr(t.user, "id", None)
+                    if uid:
+                        u_doc = await User.get(uid)
+                        if u_doc:
+                            full_name = u_doc.full_name
+                            email = u_doc.email
+            except Exception:
+                pass
+        if not full_name:
+            full_name = getattr(t, "full_name", None) or getattr(t, "name", None) or getattr(t, "teacher_id", None)
+        if not full_name:
+            continue
+
+        t_branch = getattr(t, "branch", None) or ""
+        if branch and branch not in ("All", "ALL"):
+            norm_req = normalize_branch(branch)
+            norm_t = normalize_branch(t_branch)
+            if norm_t and norm_req and norm_t != norm_req:
+                # Still include teachers explicitly flagged cross-branch or without branch restriction
+                pass
+
+        results.append({
+            "id": str(t.id),
+            "teacher_id": getattr(t, "teacher_id", None) or "",
+            "name": full_name,
+            "subject": getattr(t, "subject", None) or "",
+            "branch": t_branch,
+            "email": email or "",
+        })
+
+    results.sort(key=lambda x: x["name"].lower())
+    return results
+
+
+@router.get("/schedules/effective")
+async def get_effective_lecture_schedules(
+    date: Optional[str] = Query(None, description="Target date YYYY-MM-DD (defaults to today IST)"),
+    branch: Optional[str] = None,
+    shift: Optional[str] = None,
+    batch: Optional[str] = None,
+    standard: Optional[str] = None,
+    teacher_id: Optional[str] = None,
+    teacher_name: Optional[str] = None,
+    token: Optional[str] = Depends(oauth2_scheme_optional),
+):
+    """
+    Resolve effective lecture schedules for a specific date, applying any date-specific
+    override without altering the base from_date..to_date schedule.
+    Powers both Student Dashboard and Teacher Dashboard.
+    """
+    current_user = None
+    if token:
+        try:
+            current_user = await get_current_user(token)
+        except Exception:
+            pass
+
+    if not date:
+        ist_now = datetime.now(timezone.utc) + timedelta(hours=5, minutes=30)
+        target_date = ist_now.strftime("%Y-%m-%d")
+    else:
+        try:
+            target_date = datetime.strptime(date.strip(), "%Y-%m-%d").date().isoformat()
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid date format. Use YYYY-MM-DD.")
+
+    query: Dict[str, Any] = {
+        "from_date": {"$lte": target_date},
+        "to_date": {"$gte": target_date},
+    }
+    if branch and branch not in ("All", "ALL"):
+        norm_br = normalize_branch(branch)
+        if norm_br:
+            query["branch"] = norm_br
+    if shift and shift not in ("All", "ALL"):
+        norm_sh = normalize_session(shift)
+        if norm_sh:
+            query["shift"] = norm_sh
+
+    schedules = await LectureSchedule.find(query).sort("branch", "shift", "-created_at").to_list()
+
+    user_role = (getattr(current_user, "role", "") or "").upper().replace("-", "_") if current_user else ""
+    q_batch = (batch or "").strip().lower()
+    q_std = (standard or "").strip().lower()
+    q_tid = (teacher_id or "").strip()
+    q_tname = re.sub(r"\s+", " ", (teacher_name or "").strip().lower())
+    if not q_tname and user_role == "TEACHER" and current_user:
+        q_tname = re.sub(r"\s+", " ", (getattr(current_user, "full_name", "") or "").strip().lower())
+
+    flat_lectures = []
+    matched_schedules = []
+    for s in schedules:
+        if (s.status or "Active").lower() in ("inactive", "cancelled", "deleted"):
+            continue
+
+        # Exact batch/stream & standard match (check pcmb before pcm/pcb so PCM != PCMB!)
+        def _extract_stream(txt: str) -> str:
+            low = (txt or "").lower()
+            if "pcmb" in low:
+                return "pcmb"
+            if "pcb" in low:
+                return "pcb"
+            if "pcm" in low:
+                return "pcm"
+            return ""
+
+        if q_batch and s.batch:
+            sb = s.batch.strip().lower()
+            if sb not in ("all", "all batches"):
+                q_str = _extract_stream(q_batch)
+                s_str = _extract_stream(sb)
+                if q_str and s_str:
+                    if q_str != s_str:
+                        continue
+                elif q_batch not in sb and sb not in q_batch:
+                    continue
+        if q_std and s.standard:
+            ss = s.standard.strip().lower()
+            s_num = "12" if "12" in ss else ("11" if "11" in ss else "")
+            q_num = "12" if "12" in q_std else ("11" if "11" in q_std else "")
+            if s_num and q_num and s_num != q_num:
+                continue
+
+        overrides = getattr(s, "date_overrides", None) or {}
+        is_override = target_date in overrides
+        # Respect weekday schedule days unless a specific date override exists
+        sched_days = [str(d).strip().lower() for d in (getattr(s, "days", None) or []) if str(d).strip()]
+        if not is_override and sched_days:
+            target_weekday = datetime.strptime(target_date, "%Y-%m-%d").strftime("%A").lower()
+            target_short = target_weekday[:3]
+            if not any(d == target_weekday or d[:3] == target_short for d in sched_days):
+                continue
+        effective_slots = overrides[target_date] if is_override else (s.lectures or [])
+
+        # If filtering for a teacher, keep only lectures assigned to that teacher
+        kept_slots = []
+        for slot in effective_slots:
+            if q_tid or q_tname:
+                sid = (slot.lecturer_id or "").strip()
+                sname = re.sub(r"\s+", " ", (slot.lecturer_name or "").strip().lower())
+                id_match = bool(q_tid and sid and q_tid == sid)
+                name_match = bool(q_tname and sname and (q_tname == sname or q_tname in sname or sname in q_tname))
+                if not (id_match or name_match):
+                    continue
+            kept_slots.append(slot)
+            flat_lectures.append({
+                "schedule_id": str(s.id),
+                "date": target_date,
+                "branch": s.branch,
+                "shift": s.shift,
+                "standard": s.standard,
+                "batch": s.batch,
+                "from_date": s.from_date,
+                "to_date": s.to_date,
+                "is_date_override": is_override,
+                "lecture_number": slot.lecture_number,
+                "start_time": slot.start_time,
+                "end_time": slot.end_time,
+                "subject": slot.subject or "",
+                "lecturer_name": slot.lecturer_name,
+                "lecturer_id": slot.lecturer_id,
+                "topic": slot.topic or "",
+            })
+
+        if kept_slots:
+            matched_schedules.append({
+                "id": str(s.id),
+                "title": s.title,
+                "branch": s.branch,
+                "shift": s.shift,
+                "standard": s.standard,
+                "batch": s.batch,
+                "from_date": s.from_date,
+                "to_date": s.to_date,
+                "is_date_override": is_override,
+                "lectures": [sl.dict() for sl in kept_slots],
+            })
+
+    flat_lectures.sort(key=lambda x: (x["start_time"], x["lecture_number"]))
+    return {
+        "date": target_date,
+        "schedules": matched_schedules,
+        "lectures": flat_lectures,
+    }
 
 
 @router.get("/schedules", response_model=List[LectureScheduleResponse])
@@ -503,6 +906,7 @@ async def create_lecture_schedule(
     batch_clean = (schedule_in.batch or "").strip() or None
 
     await _check_conflicting_schedule(norm_branch, norm_shift, batch_clean, from_date, to_date)
+    await _check_teacher_overlaps(lectures, norm_branch, norm_shift, batch_clean, from_date, to_date)
 
     sched = LectureSchedule(
         title=(schedule_in.title or "").strip() or None,
@@ -512,7 +916,9 @@ async def create_lecture_schedule(
         batch=batch_clean,
         from_date=from_date,
         to_date=to_date,
+        days=list(schedule_in.days) if schedule_in.days else [],
         lectures=lectures,
+        date_overrides={},
         status=schedule_in.status or "Active",
         remarks=(schedule_in.remarks or "").strip() or None,
         created_by=getattr(user, "full_name", None) or getattr(user, "email", None),
@@ -520,6 +926,7 @@ async def create_lecture_schedule(
         updated_at=datetime.utcnow(),
     )
     await sched.insert()
+    await _publish_schedule_notice(sched, action="Scheduled", created_by_user=user)
     return _schedule_to_response(sched)
 
 
@@ -583,6 +990,9 @@ async def update_lecture_schedule(
     await _check_conflicting_schedule(
         norm_branch, norm_shift, batch_clean, from_date, to_date, exclude_id=str(sched.id)
     )
+    await _check_teacher_overlaps(
+        lectures, norm_branch, norm_shift, batch_clean, from_date, to_date, exclude_id=str(sched.id)
+    )
 
     sched.branch = norm_branch
     sched.shift = norm_shift
@@ -594,6 +1004,8 @@ async def update_lecture_schedule(
         sched.title = (update_data["title"] or "").strip() or None
     if "standard" in update_data:
         sched.standard = (update_data["standard"] or "").strip() or None
+    if "days" in update_data and update_data["days"] is not None:
+        sched.days = list(update_data["days"])
     if "status" in update_data and update_data["status"]:
         sched.status = update_data["status"]
     if "remarks" in update_data:
@@ -601,6 +1013,90 @@ async def update_lecture_schedule(
     sched.updated_at = datetime.utcnow()
 
     await sched.save()
+    await _publish_schedule_notice(sched, action="Updated", created_by_user=user)
+    return _schedule_to_response(sched)
+
+
+@router.put("/schedules/{schedule_id}/date-override", response_model=LectureScheduleResponse)
+async def set_schedule_date_override(
+    schedule_id: str,
+    override_in: DateOverrideRequest,
+    token: Optional[str] = Depends(oauth2_scheme_optional),
+):
+    """Override lectures for a single specific date without modifying the full date-range schedule."""
+    user, role = await _require_admin_user(token)
+    if not ObjectId.is_valid(schedule_id):
+        raise HTTPException(status_code=404, detail="Lecture schedule not found")
+    sched = await LectureSchedule.get(ObjectId(schedule_id))
+    if not sched:
+        raise HTTPException(status_code=404, detail="Lecture schedule not found")
+
+    user_branch = normalize_branch(getattr(user, "branch", None))
+    if role == "ADMIN" and user_branch and normalize_branch(sched.branch) != user_branch:
+        raise HTTPException(status_code=403, detail="Cannot edit a schedule belonging to another branch.")
+
+    try:
+        target_date = datetime.strptime(override_in.date.strip(), "%Y-%m-%d").date().isoformat()
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid date format. Use YYYY-MM-DD.")
+
+    if not (sched.from_date <= target_date <= sched.to_date):
+        raise HTTPException(
+            status_code=400,
+            detail=f"Override date ({target_date}) must fall within schedule range ({sched.from_date} to {sched.to_date}).",
+        )
+
+    lectures = _validate_and_normalize_lectures(override_in.lectures)
+    await _check_teacher_overlaps(
+        lectures,
+        sched.branch,
+        sched.shift,
+        sched.batch,
+        target_date,
+        target_date,
+        exclude_id=str(sched.id),
+        specific_date=target_date,
+    )
+
+    overrides = dict(getattr(sched, "date_overrides", None) or {})
+    overrides[target_date] = lectures
+    sched.date_overrides = overrides
+    sched.updated_at = datetime.utcnow()
+    await sched.save()
+    await _publish_schedule_notice(
+        sched,
+        action=f"Date Update ({target_date})",
+        specific_date=target_date,
+        override_lectures=lectures,
+        created_by_user=user,
+    )
+    return _schedule_to_response(sched)
+
+
+@router.delete("/schedules/{schedule_id}/date-override/{override_date}", response_model=LectureScheduleResponse)
+async def delete_schedule_date_override(
+    schedule_id: str,
+    override_date: str,
+    token: Optional[str] = Depends(oauth2_scheme_optional),
+):
+    """Remove a date-specific override, reverting that date back to the base schedule."""
+    user, role = await _require_admin_user(token)
+    if not ObjectId.is_valid(schedule_id):
+        raise HTTPException(status_code=404, detail="Lecture schedule not found")
+    sched = await LectureSchedule.get(ObjectId(schedule_id))
+    if not sched:
+        raise HTTPException(status_code=404, detail="Lecture schedule not found")
+
+    user_branch = normalize_branch(getattr(user, "branch", None))
+    if role == "ADMIN" and user_branch and normalize_branch(sched.branch) != user_branch:
+        raise HTTPException(status_code=403, detail="Cannot edit a schedule belonging to another branch.")
+
+    overrides = dict(getattr(sched, "date_overrides", None) or {})
+    if override_date in overrides:
+        overrides.pop(override_date)
+        sched.date_overrides = overrides
+        sched.updated_at = datetime.utcnow()
+        await sched.save()
     return _schedule_to_response(sched)
 
 

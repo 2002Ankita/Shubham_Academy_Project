@@ -73,7 +73,11 @@ export function isPermittedForStudent(notif, studentUser = null) {
   const type = String(notif.type || '').toLowerCase();
   const details = String(notif.details || notif.content || notif.message || '').toLowerCase();
   const recipient = String(notif.recipient_label || notif.recipient || '').toLowerCase();
-  const targetAud = String(notif.targetAudience || notif.target_audiences?.[0] || '').toLowerCase();
+  const targetAud = String(
+    Array.isArray(notif.target_audiences) && notif.target_audiences.length > 0
+      ? notif.target_audiences.join(' ')
+      : (notif.targetAudience || '')
+  ).toLowerCase();
   const notifBranch = String(notif.branch || '').toLowerCase();
 
   // 1. ABSOLUTELY BLOCKED FOR STUDENTS:

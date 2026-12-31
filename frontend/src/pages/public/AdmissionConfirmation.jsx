@@ -12,11 +12,14 @@ import {
   IndianRupee,
   ShieldCheck,
   AlertCircle,
-  UserCheck
+  UserCheck,
+  BookOpen,
+  Printer,
+  MessageCircle
 } from 'lucide-react';
 import studentService from '../../services/studentService';
 import notificationService from '../../services/notificationService';
-import { ADMISSION_TERMS_AND_CONDITIONS } from '../../utils/admissionTerms';
+import { ADMISSION_TERMS_AND_CONDITIONS, buildAbhishekTradersBooksMessage } from '../../utils/admissionTerms';
 
 export default function AdmissionConfirmation() {
   const { token } = useParams();
@@ -121,6 +124,18 @@ export default function AdmissionConfirmation() {
   const paidFees = Number(inquiry.paid_fees ?? student.paid_fees ?? 0);
   const remFees = Number(inquiry.remaining_fees ?? student.remaining_fees ?? Math.max(0, totalFees - paidFees));
 
+  const booksTotal = Number(inquiry.books_fee_total ?? student.books_fee_total ?? inquiry.books_fee_paid ?? student.books_fee_paid ?? 0);
+  const booksPaid = Number(inquiry.books_fee_paid ?? student.books_fee_paid ?? 0);
+  const booksRem = Number(inquiry.books_fee_remaining ?? student.books_fee_remaining ?? Math.max(0, booksTotal - booksPaid));
+  const combinedTotal = totalFees + booksTotal;
+  const combinedPaid = paidFees + booksPaid;
+  const combinedRem = remFees + booksRem;
+  const fatherDigits = String(fatherMobile || '').replace(/\D/g, '');
+  const fatherWaTarget = fatherDigits.length === 10 ? `91${fatherDigits}` : fatherDigits;
+  const booksWaUrl = fatherWaTarget
+    ? `https://wa.me/${fatherWaTarget}?text=${encodeURIComponent(buildAbhishekTradersBooksMessage(student, 'Father'))}`
+    : null;
+
   return (
     <div className="min-vh-100 py-4 px-3 px-md-4" style={{ backgroundColor: '#F8FAFC' }}>
       <div className="container" style={{ maxWidth: '860px' }}>
@@ -135,14 +150,23 @@ export default function AdmissionConfirmation() {
                 <GraduationCap size={28} style={{ color: '#8B1216' }} />
               </div>
               <div>
-                <h4 className="fw-bold m-0">Shubham Academy</h4>
-                <p className="m-0 opacity-75 small">Official Admission Confirmation & Parent Acceptance Portal</p>
+                <h4 className="fw-bold m-0 text-white">Shubham Academy</h4>
+                <p className="m-0 opacity-75 small text-white">Official Admission Confirmation & Parent Acceptance Portal</p>
               </div>
             </div>
-            <span className="badge bg-white text-dark rounded-pill px-3 py-2 fw-semibold align-self-start align-self-sm-center">
-              <Building2 size={13} className="me-1" />
-              {branch} Campus
-            </span>
+            <div className="d-flex flex-wrap align-items-center gap-2 align-self-start align-self-sm-center">
+              <button
+                type="button"
+                className="btn btn-sm btn-light fw-semibold d-print-none d-inline-flex align-items-center gap-1"
+                onClick={() => window.print()}
+              >
+                <Printer size={14} /> Print
+              </button>
+              <span className="badge bg-white text-dark rounded-pill px-3 py-2 fw-semibold">
+                <Building2 size={13} className="me-1" />
+                {branch} Campus
+              </span>
+            </div>
           </div>
 
           {/* Status Banner */}
@@ -236,9 +260,56 @@ export default function AdmissionConfirmation() {
                     <span className="text-muted">Amount Paid:</span>
                     <span className="fw-bold text-success">₹{paidFees.toLocaleString()}</span>
                   </div>
-                  <div className="d-flex justify-content-between py-1 small">
-                    <span className="text-muted">Remaining Balance:</span>
-                    <span className="fw-bold text-danger">₹{remFees.toLocaleString()}</span>
+                  <div className="d-flex justify-content-between py-1 border-bottom small">
+                    <span className="text-muted">Remaining Tuition Balance:</span>
+                    <span className="fw-bold text-danger">₹{remFees.toLocaleString('en-IN')}</span>
+                  </div>
+
+                  {/* Separate Books Fee Breakdown — Abhishek Traders */}
+                  <div className="mt-2 p-2.5 rounded-2 border" style={{ backgroundColor: '#FFFBEB', borderColor: '#FDE68A' }}>
+                    <div className="d-flex align-items-center justify-content-between gap-2 mb-1.5">
+                      <span className="small fw-bold text-warning-emphasis d-inline-flex align-items-center gap-1">
+                        <BookOpen size={13} /> Books Fee (Abhishek Traders)
+                      </span>
+                      {booksWaUrl && (
+                        <a
+                          href={booksWaUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="btn btn-xs btn-success fw-semibold d-print-none d-inline-flex align-items-center gap-1"
+                          style={{ fontSize: '10.5px', padding: '2px 7px' }}
+                        >
+                          <MessageCircle size={11} /> WA Books Msg
+                        </a>
+                      )}
+                    </div>
+                    <div className="d-flex justify-content-between small py-0.5">
+                      <span className="text-muted">Books Fee Total:</span>
+                      <span className="fw-semibold text-dark">₹{booksTotal.toLocaleString('en-IN')}</span>
+                    </div>
+                    <div className="d-flex justify-content-between small py-0.5">
+                      <span className="text-muted">Books Fee Paid:</span>
+                      <span className="fw-bold text-success">₹{booksPaid.toLocaleString('en-IN')}</span>
+                    </div>
+                    <div className="d-flex justify-content-between small py-0.5">
+                      <span className="text-muted">Books Fee Remaining:</span>
+                      <span className="fw-bold text-danger">₹{booksRem.toLocaleString('en-IN')}</span>
+                    </div>
+                  </div>
+
+                  <div className="mt-2 pt-2 border-top d-flex flex-column gap-1 small">
+                    <div className="d-flex justify-content-between">
+                      <span className="fw-semibold text-dark">Combined Payable (Tuition + Books):</span>
+                      <span className="fw-bold text-dark">₹{combinedTotal.toLocaleString('en-IN')}</span>
+                    </div>
+                    <div className="d-flex justify-content-between">
+                      <span className="text-muted">Combined Paid / Remaining:</span>
+                      <span>
+                        <strong className="text-success">₹{combinedPaid.toLocaleString('en-IN')}</strong>
+                        {' / '}
+                        <strong className="text-danger">₹{combinedRem.toLocaleString('en-IN')}</strong>
+                      </span>
+                    </div>
                   </div>
                 </div>
               </div>

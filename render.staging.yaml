@@ -1,0 +1,53 @@
+# Isolated Staging Render Blueprint (DO NOT point at production MongoDB Atlas or live WhatsApp parent numbers!)
+# Connect this blueprint ONLY to a NEW Render Web Service tracking branch: staging/rc-2026-12
+services:
+  - type: web
+    name: shubham-academy-api-staging
+    runtime: python
+    branch: staging/rc-2026-12
+    rootDir: backend
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: DATABASE_NAME
+        value: shubham_academy_staging
+      - key: ALGORITHM
+        value: HS256
+      - key: ACCESS_TOKEN_EXPIRE_MINUTES
+        value: "1440"
+      - key: MONGODB_URL
+        sync: false   # Provide isolated staging MongoDB URI (NOT production!)
+      - key: SECRET_KEY
+        generateValue: true
+      - key: ALLOWED_ORIGINS
+        sync: false   # Provide ONLY the staging Vercel preview URL
+      - key: ALLOWED_ORIGIN_REGEX
+        value: ^https://[a-zA-Z0-9-]+\.vercel\.app$
+      - key: FAST2SMS_API_KEY
+        sync: false   # Leave blank in staging to guarantee zero live parent messages!
+      - key: FAST2SMS_SENDER_PHONE
+        value: "+918888200091"
+      - key: FAST2SMS_PHONE_NUMBER_ID
+        sync: false
+      - key: FAST2SMS_TEMPLATE_TEST_SCHEDULE_ID
+        value: "55802"
+      - key: FAST2SMS_TEMPLATE_FEE_REMINDER_ID
+        value: "55791"
+      - key: FAST2SMS_TEMPLATE_ABSENCE_ID
+        value: "55812"
+      - key: FAST2SMS_TEMPLATE_ADMISSION_CONSENT_ID
+        value: "55836"
+      - key: FAST2SMS_TEMPLATE_TEST_MARKS_ID
+        value: "56396"
+      - key: FAST2SMS_TEMPLATE_TEST_MARKS_GENERIC_ID
+        sync: false   # Set once branch-neutral v2 template is approved by Meta
+      - key: FAST2SMS_TEMPLATE_TEST_MARKS_MP_ID
+        sync: false
+      - key: FAST2SMS_TEMPLATE_EARLY_LEAVE_ID
+        value: "56394"
+      - key: FAST2SMS_TEMPLATE_FULL_FEE_ID
+        value: "56393"

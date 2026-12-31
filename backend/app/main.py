@@ -65,16 +65,18 @@ app.add_middleware(
     expose_headers=["*"],
 )
 
-import traceback
+import logging
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
+_logger = logging.getLogger(__name__)
+
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
-    traceback.print_exc()
+    _logger.exception("Unhandled error on %s %s", request.method, request.url.path)
     return JSONResponse(
         status_code=500,
-        content={"detail": f"{type(exc).__name__}: {str(exc)}"}
+        content={"detail": "An internal server error occurred. Please try again later."}
     )
 
 from app.routers import (

@@ -58,3 +58,18 @@ async def ping_db() -> str:
         return "connected"
     except Exception:
         return "disconnected"
+
+
+def get_gridfs_bucket(bucket_name: str = "study_materials"):
+    """Return an AsyncGridFSBucket backed by the active MongoDB connection."""
+    from gridfs.asynchronous import AsyncGridFSBucket
+    if _mongo_client is None:
+        raise RuntimeError("MongoDB client is not initialized.")
+    return AsyncGridFSBucket(_mongo_client[settings.DATABASE_NAME], bucket_name=bucket_name)
+
+
+def get_database():
+    """Return the active async MongoDB database handle."""
+    if _mongo_client is None:
+        raise RuntimeError("MongoDB client is not initialized.")
+    return _mongo_client[settings.DATABASE_NAME]

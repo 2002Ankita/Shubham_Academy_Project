@@ -666,7 +666,7 @@ export default function EnterMarks() {
               style={{ height: '38px', borderRadius: '8px', borderColor: '#D9E1EA', fontSize: '12.5px' }}
               aria-label="Filter by Batch or Class"
             >
-              {batchOptions.map(b => <option key={b} value={b}>{b}</option>)}
+              {batchOptions.map((b, idx) => <option key={`${b}-${idx}`} value={b}>{b}</option>)}
             </select>
           </div>
 
@@ -679,7 +679,7 @@ export default function EnterMarks() {
               style={{ height: '38px', borderRadius: '8px', borderColor: '#D9E1EA', fontSize: '12.5px' }}
               aria-label="Filter by Subject"
             >
-              {subjectOptions.map(s => <option key={s} value={s}>{s}</option>)}
+              {subjectOptions.map((s, idx) => <option key={`${s}-${idx}`} value={s}>{s}</option>)}
             </select>
           </div>
 
@@ -692,7 +692,7 @@ export default function EnterMarks() {
               style={{ height: '38px', borderRadius: '8px', borderColor: '#D9E1EA', fontSize: '12.5px' }}
               aria-label="Filter by Examination"
             >
-              {examOptions.map(e => <option key={e} value={e}>{e}</option>)}
+              {examOptions.map((e, idx) => <option key={`${e}-${idx}`} value={e}>{e}</option>)}
             </select>
           </div>
 
