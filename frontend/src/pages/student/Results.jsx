@@ -179,12 +179,12 @@ export default function StudentResults() {
       </div>
 
       {/* Published Mark Sheets Section */}
-      <div className="sa-card p-4">
-        <div className="d-flex align-items-center justify-content-between mb-3">
+      <div className="sa-card p-3 p-md-4">
+        <div className="d-flex flex-column flex-sm-row align-items-start align-items-sm-center justify-content-between gap-1 gap-sm-2 mb-3">
           <h5 className="brand-font fw-bold text-sa-charcoal m-0 fs-6">
             Evaluation Ledger & Subject Breakdown
           </h5>
-          <span className="small text-sa-muted">
+          <span className="small text-sa-muted flex-shrink-0">
             Showing {results.length} published records
           </span>
         </div>

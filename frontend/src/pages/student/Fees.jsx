@@ -642,8 +642,8 @@ export default function StudentFees() {
       </div>
 
       {/* 1. Header */}
-      <div className="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-end gap-3 w-100">
-        <div className="w-100" style={{ minWidth: 0 }}>
+      <div className="d-flex flex-column flex-lg-row justify-content-between align-items-start align-items-lg-end gap-3 w-100">
+        <div className="flex-grow-1" style={{ minWidth: 0 }}>
           <h3 className="brand-font fw-extrabold text-sa-charcoal m-0 fs-4">
             My Academic Fees & Receipts
           </h3>
@@ -655,7 +655,8 @@ export default function StudentFees() {
           <Button 
             variant="primary" 
             icon={CreditCard} 
-            className="w-100 w-md-auto flex-shrink-0"
+            className="align-self-stretch align-self-lg-auto flex-shrink-0 justify-content-center"
+            style={{ maxWidth: '100%', whiteSpace: 'normal' }}
             onClick={handleOpenPaymentModal}
           >
             Pay Installment (₹ {pendingFeesCalculated.toLocaleString()} Left)

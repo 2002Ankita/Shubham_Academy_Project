@@ -780,8 +780,8 @@ export default function Header({ onToggleSidebar, globalDateFilter, setGlobalDat
                             transition: 'all 0.18s cubic-bezier(0.16, 1, 0.3, 1)'
                           }}
                         >
-                          <div className="d-flex align-items-center justify-content-between gap-2">
-                            <div className="d-flex align-items-center gap-1.5 flex-grow-1 min-w-0">
+                          <div className="d-flex align-items-center justify-content-between gap-2" style={{ minWidth: 0 }}>
+                            <div className="d-flex align-items-center gap-1.5 flex-grow-1 flex-wrap" style={{ minWidth: 0 }}>
                               <span
                                 className="badge rounded-pill fw-bold"
                                 style={{ backgroundColor: '#FEF08A', color: '#854D0E', fontSize: '0.68rem', padding: '0.25em 0.55em' }}
@@ -872,8 +872,8 @@ export default function Header({ onToggleSidebar, globalDateFilter, setGlobalDat
                           }}
                           onClick={() => handleNotificationClick(item)}
                         >
-                          <div className="d-flex align-items-center justify-content-between gap-2">
-                            <div className="d-flex align-items-center gap-1.5 flex-grow-1 min-w-0">
+                          <div className="d-flex align-items-center justify-content-between gap-2" style={{ minWidth: 0 }}>
+                            <div className="d-flex align-items-center gap-1.5 flex-grow-1 flex-wrap" style={{ minWidth: 0 }}>
                               <span
                                 className="badge rounded-pill fw-bold"
                                 style={{
@@ -934,8 +934,8 @@ export default function Header({ onToggleSidebar, globalDateFilter, setGlobalDat
                           }}
                           onClick={() => handleNotificationClick(item)}
                         >
-                          <div className="d-flex align-items-center justify-content-between gap-2">
-                            <div className="d-flex align-items-center gap-1.5 flex-grow-1 min-w-0">
+                          <div className="d-flex align-items-center justify-content-between gap-2" style={{ minWidth: 0 }}>
+                            <div className="d-flex align-items-center gap-1.5 flex-grow-1 flex-wrap" style={{ minWidth: 0 }}>
                               <span
                                 className="badge rounded-pill fw-bold"
                                 style={{
@@ -991,8 +991,8 @@ export default function Header({ onToggleSidebar, globalDateFilter, setGlobalDat
                           }}
                           onClick={() => handleNotificationClick(item)}
                         >
-                          <div className="d-flex align-items-center justify-content-between gap-2">
-                            <div className="d-flex align-items-center gap-1.5 flex-grow-1 min-w-0">
+                          <div className="d-flex align-items-center justify-content-between gap-2" style={{ minWidth: 0 }}>
+                            <div className="d-flex align-items-center gap-1.5 flex-grow-1 flex-wrap" style={{ minWidth: 0 }}>
                               <span
                                 className="badge rounded-pill fw-bold"
                                 style={{
@@ -1047,8 +1047,8 @@ export default function Header({ onToggleSidebar, globalDateFilter, setGlobalDat
                           }}
                           onClick={() => handleNotificationClick(item)}
                         >
-                          <div className="d-flex align-items-center justify-content-between gap-2">
-                            <div className="d-flex align-items-center gap-1.5 flex-grow-1 min-w-0">
+                          <div className="d-flex align-items-center justify-content-between gap-2" style={{ minWidth: 0 }}>
+                            <div className="d-flex align-items-center gap-1.5 flex-grow-1 flex-wrap" style={{ minWidth: 0 }}>
                               <span
                                 className="badge rounded-pill fw-bold d-inline-flex align-items-center gap-1"
                                 style={{
@@ -1108,8 +1108,8 @@ export default function Header({ onToggleSidebar, globalDateFilter, setGlobalDat
                           }}
                           onClick={() => handleNotificationClick(item)}
                         >
-                          <div className="d-flex align-items-center justify-content-between gap-2">
-                            <div className="d-flex align-items-center gap-1.5 flex-grow-1 min-w-0">
+                          <div className="d-flex align-items-center justify-content-between gap-2" style={{ minWidth: 0 }}>
+                            <div className="d-flex align-items-center gap-1.5 flex-grow-1 flex-wrap" style={{ minWidth: 0 }}>
                               <span
                                 className="badge rounded-pill fw-bold d-inline-flex align-items-center gap-1"
                                 style={{
@@ -1174,8 +1174,8 @@ export default function Header({ onToggleSidebar, globalDateFilter, setGlobalDat
                           }}
                           onClick={() => handleNotificationClick(item)}
                         >
-                          <div className="d-flex align-items-center justify-content-between gap-2">
-                            <div className="d-flex align-items-center gap-1.5 flex-grow-1 min-w-0">
+                          <div className="d-flex align-items-center justify-content-between gap-2" style={{ minWidth: 0 }}>
+                            <div className="d-flex align-items-center gap-1.5 flex-grow-1 flex-wrap" style={{ minWidth: 0 }}>
                               <span
                                 className="badge rounded-pill fw-bold d-inline-flex align-items-center gap-1"
                                 style={{
@@ -1255,10 +1255,10 @@ export default function Header({ onToggleSidebar, globalDateFilter, setGlobalDat
                         }}
                         onClick={() => handleNotificationClick(item)}
                       >
-                        <div className="d-flex align-items-center justify-content-between gap-2">
-                          <div className="d-flex align-items-center gap-2 flex-grow-1 min-w-0 pe-2">
+                        <div className="d-flex align-items-start justify-content-between gap-2" style={{ minWidth: 0 }}>
+                          <div className="d-flex align-items-start gap-2 flex-grow-1" style={{ minWidth: 0 }}>
                             <span
-                              className="rounded-circle bg-danger flex-shrink-0"
+                              className="rounded-circle bg-danger flex-shrink-0 mt-1.5"
                               style={{
                                 width: '6.5px',
                                 height: '6.5px',
@@ -1266,8 +1266,8 @@ export default function Header({ onToggleSidebar, globalDateFilter, setGlobalDat
                               }}
                             />
                             <span
-                              className="fw-semibold text-sa-charcoal text-truncate d-block"
-                              style={{ fontSize: '0.81rem' }}
+                              className="fw-semibold text-sa-charcoal d-block"
+                              style={{ fontSize: '0.81rem', lineHeight: 1.3, wordBreak: 'break-word' }}
                               title={item.title}
                             >
                               {item.title}
@@ -1321,7 +1321,7 @@ export default function Header({ onToggleSidebar, globalDateFilter, setGlobalDat
                             </span>
                           )}
                           {item.details && (
-                            <span className="text-sa-muted text-truncate" style={{ fontSize: '0.70rem', maxWidth: '240px' }}>
+                            <span className="text-sa-muted d-block w-100" style={{ fontSize: '0.70rem', lineHeight: 1.35, wordBreak: 'break-word' }}>
                               {item.details}
                             </span>
                           )}

@@ -275,7 +275,7 @@ async def check_in_teacher(attendance_in: AttendanceCreate) -> dict:
         remarks=attendance_in.remarks
     )
     await attendance.insert()
-    res = attendance.model_dump()
+    res = attendance.model_dump(exclude={"teacher", "student", "id"})
     res["id"] = str(attendance.id)
     res["teacher_id"] = str(teacher.id)
     return res
@@ -840,7 +840,7 @@ async def mark_manual_teacher_attendance(data: dict) -> dict:
         if data.get("remarks"):
             existing.remarks = data["remarks"]
         await existing.save()
-        res = existing.model_dump()
+        res = existing.model_dump(exclude={"teacher", "student", "id"})
         res["id"] = str(existing.id)
         res["teacher_id"] = str(teacher.id)
         return res
@@ -855,7 +855,7 @@ async def mark_manual_teacher_attendance(data: dict) -> dict:
         remarks=data.get("remarks")
     )
     await attendance.insert()
-    res = attendance.model_dump()
+    res = attendance.model_dump(exclude={"teacher", "student", "id"})
     res["id"] = str(attendance.id)
     res["teacher_id"] = str(teacher.id)
     return res

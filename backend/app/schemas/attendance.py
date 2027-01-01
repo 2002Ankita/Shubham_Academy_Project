@@ -1,6 +1,6 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, BeforeValidator
 from datetime import datetime
-from typing import List, Optional
+from typing import Annotated, List, Optional
 
 class AttendanceCreate(BaseModel):
     student_id: Optional[str] = None
@@ -20,7 +20,7 @@ class AttendanceCreate(BaseModel):
     subject: Optional[str] = None
 
 class AttendanceResponse(AttendanceCreate):
-    id: str
+    id: Annotated[str, BeforeValidator(lambda v: str(v) if v is not None else "")]
 
 class TeacherAttendanceRecord(BaseModel):
     id: str

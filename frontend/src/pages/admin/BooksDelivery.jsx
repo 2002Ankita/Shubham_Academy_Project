@@ -832,8 +832,8 @@ export default function BooksDelivery() {
               <button
                 type="button"
                 className={`btn btn-sm flex-fill py-2 d-flex align-items-center justify-content-center gap-2 fw-bold rounded-2 ${newDelivery.recipientType === 'Student'
-                    ? 'btn-danger text-white'
-                    : 'btn-light border text-sa-charcoal'
+                  ? 'btn-danger text-white'
+                  : 'btn-light border text-sa-charcoal'
                   }`}
                 style={newDelivery.recipientType === 'Student' ? { backgroundColor: '#8B1216', borderColor: '#8B1216' } : {}}
                 onClick={() => setNewDelivery({ ...newDelivery, recipientType: 'Student', recipientId: '', recipientName: '' })}
@@ -845,8 +845,8 @@ export default function BooksDelivery() {
               <button
                 type="button"
                 className={`btn btn-sm flex-fill py-2 d-flex align-items-center justify-content-center gap-2 fw-bold rounded-2 ${newDelivery.recipientType === 'Teacher'
-                    ? 'btn-danger text-white'
-                    : 'btn-light border text-sa-charcoal'
+                  ? 'btn-danger text-white'
+                  : 'btn-light border text-sa-charcoal'
                   }`}
                 style={newDelivery.recipientType === 'Teacher' ? { backgroundColor: '#8B1216', borderColor: '#8B1216' } : {}}
                 onClick={() => setNewDelivery({ ...newDelivery, recipientType: 'Teacher', recipientId: '', recipientName: '' })}
@@ -1101,8 +1101,8 @@ export default function BooksDelivery() {
                 <button
                   type="button"
                   className={`btn btn-sm flex-fill py-2 d-flex align-items-center justify-content-center gap-2 fw-bold rounded-2 ${editingDelivery.recipientType === 'Student'
-                      ? 'btn-danger text-white'
-                      : 'btn-light border text-sa-charcoal'
+                    ? 'btn-danger text-white'
+                    : 'btn-light border text-sa-charcoal'
                     }`}
                   style={editingDelivery.recipientType === 'Student' ? { backgroundColor: '#8B1216', borderColor: '#8B1216' } : {}}
                   onClick={() => setEditingDelivery({ ...editingDelivery, recipientType: 'Student' })}
@@ -1114,8 +1114,8 @@ export default function BooksDelivery() {
                 <button
                   type="button"
                   className={`btn btn-sm flex-fill py-2 d-flex align-items-center justify-content-center gap-2 fw-bold rounded-2 ${editingDelivery.recipientType === 'Teacher'
-                      ? 'btn-danger text-white'
-                      : 'btn-light border text-sa-charcoal'
+                    ? 'btn-danger text-white'
+                    : 'btn-light border text-sa-charcoal'
                     }`}
                   style={editingDelivery.recipientType === 'Teacher' ? { backgroundColor: '#8B1216', borderColor: '#8B1216' } : {}}
                   onClick={() => setEditingDelivery({ ...editingDelivery, recipientType: 'Teacher' })}
